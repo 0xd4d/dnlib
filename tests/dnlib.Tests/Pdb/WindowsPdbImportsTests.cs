@@ -80,7 +80,9 @@ End Class
 		}
 
 		// Writes a Windows PDB and reads it. An error fails the test.
-		static ModuleDefMD WriteAndLoad(ModuleDef module, params string[] expectedWarnings) {
+		static ModuleDefMD WriteAndLoad(ModuleDef module, params string[] expectedWarnings) => WriteAndLoad(module, out _, expectedWarnings);
+
+		static ModuleDefMD WriteAndLoad(ModuleDef module, out CompiledAssembly written, params string[] expectedWarnings) {
 			var logger = new WarningCollector();
 			module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
 			var pdb = new MemoryStream();
@@ -89,7 +91,8 @@ End Class
 			Assert.Equal(expectedWarnings.Length, logger.Warnings.Count);
 			for (int i = 0; i < expectedWarnings.Length; i++)
 				Assert.Contains(expectedWarnings[i], logger.Warnings[i], StringComparison.Ordinal);
-			return RoundTrip.LoadWithPdb(image.ToArray(), pdb.ToArray());
+			written = new CompiledAssembly(image.ToArray(), pdb.ToArray());
+			return Load(written);
 		}
 
 		// Debuggers and Pdb2Pdb only read the strings of the first scope in the method's root scope
@@ -475,6 +478,137 @@ End Class
 				Assert.Equal("@F:System.Collections|", GetVisualBasicImports(written, name));
 		}
 
+		const string StateMachineSource = @"
+Public Class S
+	Public Shared Iterator Function Numbers(n As Integer) As System.Collections.Generic.IEnumerable(Of Integer)
+		Dim hoisted As Integer = n
+		Yield hoisted
+		Yield hoisted
+	End Function
+	Public Shared Function Nested(a As Integer) As Integer
+		Dim x As Integer = a
+		If a > 1 Then
+			Dim inner As Integer = x
+			x += inner
+		End If
+		Return x
+	End Function
+End Class
+";
+
+		const string CSharpStateMachineSource = @"
+using System.Collections.Generic;
+public class T {
+	public static IEnumerable<int> CsNumbers(int n) { int hoisted = n; yield return hoisted; yield return hoisted; }
+	public static int CsNested(int a) { int x = a; { int inner = x; x += inner; } return x; }
+}
+";
+
+		// All scopes and their locals. A VB file's hoisted locals aren't locals of the body.
+		static string GetScopes(ModuleDefMD module, CompiledAssembly assembly, string typeName) {
+			using var reader = dnlib.DotNet.Pdb.SymbolReaderFactory.Create(PdbReaderOptions.None, module.Metadata, assembly.Pdb!)!;
+			reader.Initialize(module);
+			var text = new System.Text.StringBuilder();
+			void Add(dnlib.DotNet.Pdb.Symbols.SymbolScope scope) {
+				text.Append(FormattableString.Invariant($"({scope.StartOffset}-{scope.EndOffset}"));
+				foreach (var local in scope.Locals)
+					text.Append(' ').Append(local.Name);
+				foreach (var child in scope.Children)
+					Add(child);
+				text.Append(')');
+			}
+			var type = module.Find(typeName, isReflectionName: true)!;
+			foreach (var method in type.Methods.Concat(type.NestedTypes.SelectMany(a => a.Methods))) {
+				if (reader.GetMethod(method, 1)?.RootScope is not { } root)
+					continue;
+				text.Append(method.Name).Append(' ');
+				Add(root);
+				foreach (var info in method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>())
+					text.Append(" hoisted ").Append(string.Join(",", info.Scopes.Select(a => a.Start?.Offset + "-" + a.End?.Offset)));
+				text.AppendLine();
+			}
+			return text.ToString();
+		}
+
+		// C# and VB types are merged into one module.
+		// Fixed in this commit: the module's language was used for all methods. The VB imports were written as C# imports and the
+		// other way around, or they were an error. The locals of a VB state machine weren't converted.
+		[Theory]
+		[InlineData(PdbKind.Portable, "C#")]
+		[InlineData(PdbKind.Portable, "VB")]
+		[InlineData(PdbKind.Portable, "new")]
+		[InlineData(PdbKind.Windows, "C#")]
+		[InlineData(PdbKind.Windows, "VB")]
+		[InlineData(PdbKind.Windows, "new")]
+		public void EachMethodHasTheImportsOfItsLanguage(PdbKind kind, string what) {
+			SkipUnlessWindows();
+			static CompiledAssembly Compile(PdbKind kind) => CompileVisualBasic(VisualBasicSource + StateMachineSource, kind, rootNamespace: "Root");
+			using var vbModule = Load(Compile(kind));
+			using var csModule = Load(CompileCSharp(CSharpStateMachineSource, kind));
+			ModuleDef target;
+			if (what == "new") {
+				target = new ModuleDefUser("New.dll", null, csModule.CorLibTypes.AssemblyRef);
+				new AssemblyDefUser("New").Modules.Add(target);
+				target.CreatePdbState(PdbFileKind.WindowsPDB);
+				MoveTypes(csModule, target);
+				MoveTypes(vbModule, target);
+			}
+			else {
+				target = what == "C#" ? csModule : vbModule;
+				MoveTypes(what == "C#" ? vbModule : csModule, target);
+			}
+			using var written = WriteAndLoad(target, out var assembly);
+			Assert.Equal("@F:System|@F:System.Text|*Root|Root", GetVisualBasicImports(written, "Third"));
+			Assert.Equal("[USystem.Collections.Generic]", GetCSharpImports(written, "CsNested"));
+			Assert.Contains(GetScopes(written, assembly, "T").Split('\n'), a => a.StartsWith("MoveNext ", StringComparison.Ordinal) && a.Contains(" hoisted "));
+			// The hoisted locals of a VB Windows PDB aren't read
+			if (kind == PdbKind.Portable) {
+				var expected = Compile(PdbKind.Windows);
+				using var expectedModule = Load(expected);
+				var expectedScopes = GetScopes(expectedModule, expected, "Root.S");
+				Assert.Contains("$VB$ResumableLocal_hoisted$", expectedScopes, StringComparison.Ordinal);
+				Assert.Equal(expectedScopes, GetScopes(written, assembly, "Root.S"));
+			}
+		}
+
+		// The end of a scope is inclusive if the file has a VB document, also if it's a C# method.
+		// Fixed in this commit: a document that isn't in PdbState.Documents wasn't checked, so all nested scopes were one byte too long
+		[Fact]
+		public void ScopeEndsAreInclusiveIfAMovedMethodHasAVisualBasicDocument() {
+			SkipUnlessWindows();
+			var csharp = CompileCSharp(CSharpStateMachineSource);
+			using var module = Load(csharp);
+			using var vbModule = Load(isVisualBasic: true);
+			using var original = Load(csharp);
+			MoveTypes(vbModule, module);
+			using var written = WriteAndLoad(module);
+			static string GetEnds(ModuleDef module) {
+				var root = GetMethod(module, "CsNested").Body!.PdbMethod!.Scope!;
+				var inner = root.Scopes[0].Scopes[0];
+				return FormattableString.Invariant($"{root.Scopes[0].End?.Offset} {inner.Start?.Offset}-{inner.End?.Offset}");
+			}
+			Assert.Equal(GetEnds(original), GetEnds(written));
+		}
+
+		// Fixed in this commit: they were written as C# imports
+		[Fact]
+		public void ImportScopeOfAVisualBasicMethodInAWindowsPdbIsConverted() {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: true);
+			foreach (var name in new[] { "First", "Second" }) {
+				var scope = GetMethod(module, name).Body!.PdbMethod!.Scope!;
+				scope.Scopes[0].Namespaces.Clear();
+				scope.ImportScope = new PdbImportScope { Parent = new PdbImportScope() };
+				scope.ImportScope.Imports.Add(new PdbImportNamespace("New"));
+			}
+			// Third has the imports of First or Second
+			GetMethod(module, "Third").Body!.PdbMethod = null;
+			using var written = WriteAndLoad(module);
+			foreach (var name in new[] { "First", "Second" })
+				Assert.Equal("@F:New|", GetVisualBasicImports(written, name));
+			Assert.Empty(GetMethod(written, "First").CustomDebugInfos.OfType<PdbUsingGroupsCustomDebugInfo>());
+		}
+
 		static ModuleDefUser CreateModule(ModuleDef other) {
 			var module = new ModuleDefUser("New.dll", null, other.CorLibTypes.AssemblyRef);
 			new AssemblyDefUser("New").Modules.Add(module);
@@ -571,6 +705,98 @@ End Class
 			using var written = WriteAndLoad(module, moveMethodWithImports ? [] : [.. names.Select(a => lost)]);
 			foreach (var name in names)
 				Assert.Equal(moveMethodWithImports ? VisualBasicImports : string.Empty, GetVisualBasicImports(written, name));
+		}
+
+		static void RemoveSequencePoints(ModuleDef module) {
+			foreach (var method in module.GetTypes().SelectMany(a => a.Methods)) {
+				if (method.Body is not { } body)
+					continue;
+				Assert.NotNull(body.PdbMethod);
+				foreach (var instr in body.Instructions)
+					body.SetSequencePoint(instr, null);
+			}
+		}
+
+		// The language of a method without sequence points is the language of the module that it was read from.
+		// Fixed in this commit: the C# imports were an error if it was moved to a VB module, and the VB imports were written as C# imports
+		[Theory]
+		[InlineData(PdbKind.Portable, true)]
+		[InlineData(PdbKind.Portable, false)]
+		[InlineData(PdbKind.Windows, true)]
+		[InlineData(PdbKind.Windows, false)]
+		public void ImportsOfAMovedMethodWithoutSequencePointsAreWritten(PdbKind targetKind, bool moveCSharp) {
+			SkipUnlessWindows();
+			using var csModule = Load(CompileWithAlias("P", "Lib1", moveCSharp ? PdbKind.Portable : targetKind));
+			using var vbModule = Load(CompileVisualBasic(VisualBasicSource, moveCSharp ? targetKind : PdbKind.Portable, rootNamespace: "Root"));
+			var target = moveCSharp ? vbModule : csModule;
+			var source = moveCSharp ? csModule : vbModule;
+			RemoveSequencePoints(source);
+			MoveTypes(source, target);
+			using var written = WriteAndLoad(target);
+			Assert.Equal("[XL|ELib L]ZL Lib1", GetCSharpImports(written, "PFirst"));
+			Assert.Equal("[USystem][XL|ELib L]ZL Lib1", GetCSharpImports(written, "PThird"));
+			Assert.Equal("@F:System|@F:System.Text|*Root|Root", GetVisualBasicImports(written, "Third"));
+		}
+
+		[Fact]
+		public void DefaultNamespaceOfADisposedModuleIsAWarning() {
+			SkipUnlessWindows();
+			var source = Load(CompileVisualBasic(VisualBasicSource, PdbKind.Portable, rootNamespace: "Root"));
+			ReadEverything(source);
+			var module = CreateModule(source);
+			MoveTypes(source, module);
+			source.Dispose();
+			using var written = WriteAndLoad(module, "The default namespace of a VB project isn't written");
+			Assert.Equal("@F:System|@F:System.Text|Root", GetVisualBasicImports(written, "Third"));
+		}
+
+		// A Windows PDB of a VB file has no default namespace: C# imports were always written without an error
+		[Fact]
+		public void CSharpImportOfAVisualBasicMethodInAWindowsPdbIsAWarning() {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: true);
+			var type = GetMethod(module, "Third").DeclaringType!;
+			module.Types.Remove(GetMethod(module, "First").DeclaringType!);
+			var root = type.FindMethod("Third")!.Body!.PdbMethod!.Scope!;
+			root.Scopes[0].Namespaces.Clear();
+			root.ImportScope = new PdbImportScope { Parent = new PdbImportScope() };
+			root.ImportScope.Imports.Add(new PdbImportAssemblyReferenceAlias("L"));
+			root.ImportScope.Imports.Add(new PdbImportNamespace("New"));
+			using var written = WriteAndLoad(module, "VB import isn't supported by Windows PDB files");
+			Assert.Equal("@F:New|", GetVisualBasicImports(written, "Third"));
+		}
+
+		// A new or C# module never failed if it had VB methods with long names
+		[Theory]
+		[InlineData("local", "Local name is too long")]
+		[InlineData("namespace", "Namespace (using) is too long")]
+		public void LongNameInAVisualBasicMethodInANewModuleIsAWarning(string what, string expectedWarning) {
+			SkipUnlessWindows();
+			using var source = Load(CompileVisualBasic(StateMachineSource, PdbKind.Portable));
+			var type = source.Find("S", isReflectionName: true)!;
+			if (what == "local") {
+				var field = type.NestedTypes.SelectMany(a => a.Fields).Single(a => a.Name.String.StartsWith("$VB$ResumableLocal_hoisted$", StringComparison.Ordinal));
+				field.Name = field.Name.Replace("hoisted", new string('a', 2100));
+			}
+			else
+				type.Namespace = new string('a', 2100);
+			var module = CreateModule(source);
+			MoveTypes(source, module);
+			using var written = WriteAndLoad(module, expectedWarning);
+			Assert.NotEmpty(GetMethod(written, "Nested").Body!.GetSequencePoints());
+		}
+
+		// The hoisted local scopes of a VB module were never written, so an invalid scope of a C# method isn't an error
+		[Fact]
+		public void InvalidHoistedLocalScopeOfACSharpMethodInAVisualBasicModuleIsAWarning() {
+			SkipUnlessWindows();
+			using var module = Load(CompileVisualBasic(VisualBasicSource, PdbKind.Portable));
+			using var source = Load(CompileCSharp(CSharpStateMachineSource, PdbKind.Portable));
+			var moveNext = source.GetTypes().SelectMany(a => a.Methods).Single(a => a.Name == "MoveNext");
+			moveNext.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single().Scopes[0] = new StateMachineHoistedLocalScope(OpCodes.Nop.ToInstruction(), null);
+			MoveTypes(source, module);
+			using var written = WriteAndLoad(module, "The hoisted local scopes aren't written");
+			Assert.Equal("[USystem.Collections.Generic]", GetCSharpImports(written, "CsNested"));
 		}
 	}
 }

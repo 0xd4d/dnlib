@@ -430,11 +430,12 @@ namespace dnlib.DotNet.Pdb {
 		internal Compiler Compiler { get; }
 
 		/// <summary>
-		/// The compiler according to the documents that this instance has now. A PDB writer uses it: a reader of
+		/// The compiler according to the documents that will be written. A PDB writer uses it: a reader of
 		/// the written file only has its documents.
 		/// </summary>
 		/// <param name="module">Module</param>
-		internal Compiler GetCompilerOfDocuments(ModuleDef module) => CalculateCompiler(module, Documents);
+		/// <param name="documents">All documents that will be written</param>
+		internal static Compiler GetCompilerOfDocuments(ModuleDef module, IEnumerable<PdbDocument> documents) => CalculateCompiler(module, documents);
 
 		internal void InitializeMethodBody(ModuleDefMD module, MethodDef ownerMethod, CilBody body) {
 			var reader = this.reader;

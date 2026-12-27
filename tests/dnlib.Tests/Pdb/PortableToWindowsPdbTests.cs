@@ -551,7 +551,7 @@ public class C {
 
 		// All messages are passed to log
 		static ImportScopeConverter CreateConverter(ModuleDef module, Action<string, object?[]> log, long? maxTotalSize = null) {
-			var converter = new ImportScopeConverter(module, null, log, log);
+			var converter = new ImportScopeConverter(module, log, log, log);
 			if (maxTotalSize is not null)
 				converter.MaxTotalSize = maxTotalSize.Value;
 			return converter;
@@ -570,7 +570,7 @@ public class C {
 				scope.Imports.Add(new PdbImportNamespace("Namespace"));
 			Action<string, object?[]> throwError = (format, args) => throw new InvalidOperationException(format);
 			var warnings = new List<string>();
-			var converter = new ImportScopeConverter(module, null, throwError, (format, args) => warnings.Add(format)) { MaxTotalSize = 50 };
+			var converter = new ImportScopeConverter(module, throwError, (format, args) => warnings.Add(format), throwError) { MaxTotalSize = 50 };
 			Assert.Null(converter.Convert(method, scope));
 			Assert.StartsWith("Too many imports", Assert.Single(warnings), StringComparison.Ordinal);
 		}

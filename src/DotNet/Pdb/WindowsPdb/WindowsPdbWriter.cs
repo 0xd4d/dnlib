@@ -21,7 +21,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly HashSet<PdbScope> visitedScopes;
 		InstructionOffsetCache? externalInstructionOffsets;
 		readonly PdbCustomDebugInfoWriterContext customDebugInfoWriterContext;
-		readonly int localsEndScopeIncValue;
+		int localsEndScopeIncValue;
 		// The state machine type of a kickoff method of an iterator or async method (see GetStateMachineTypes())
 		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
 		// Debug info of a portable PDB that's stored in another way in a Windows PDB
@@ -31,6 +31,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly Action<string, object?[]> warning;
 		// The methods that were moved from a disposed module. The key is the original rid.
 		readonly Dictionary<ModuleDef, Dictionary<uint, MethodDef>> disposedModuleToMethods = [];
+		// Problems with VB debug info. The methods of a module without a default namespace were always written like C# methods,
+		// so the write must not fail if they're VB methods.
+		readonly Action<string, object?[]> vbError;
+		// Only the VB compiler writes the default namespace, but not to a Windows PDB
+		readonly bool hasDefaultNamespace;
+		// The language of the methods without sequence points
+		readonly Dictionary<ModuleDef, bool> moduleToIsVisualBasic = [];
+		readonly Dictionary<ModuleDef, string> moduleToDefaultNamespace = [];
 		long hoistedLocalsSteps;
 		// The dynamic locals and tuple element names of the current method's locals and constants
 		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
@@ -48,17 +56,80 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
 			error = Error;
 			warning = Warning;
-			TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? defaultNamespace);
-			importScopeConverter = new ImportScopeConverter(module, defaultNamespace is null ? null : defaultNamespace.Namespace ?? string.Empty, Error, Warning);
+			hasDefaultNamespace = TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? _);
+			vbError = hasDefaultNamespace ? error : warning;
+			importScopeConverter = new ImportScopeConverter(module, error, warning, vbError);
 			importForwards = new CSharpImportForwards(IsWritten, static scope => GetNamespaces(scope, out _), Warning);
 			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
 			try {
-				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments(module)) ? 1 : 0;
 				writer.Initialize(metadata);
 			}
 			catch {
 				writer.Dispose();
 				throw;
+			}
+		}
+
+		// The language of a module, according to the PDB that was read
+		bool IsVisualBasicModule(ModuleDef methodModule) {
+			// It's not known if the module was disposed: use the language of the written module
+			if (methodModule is ModuleDefMD { Metadata: null } || methodModule.PdbState is not PdbState methodPdbState)
+				return hasDefaultNamespace;
+			if (TryGetCustomDebugInfo(methodModule, out PdbDefaultNamespaceCustomDebugInfo? _))
+				return true;
+			bool result = false;
+			foreach (var doc in methodPdbState.Documents) {
+				if (doc.Language != PdbDocumentConstants.LanguageVisualBasic)
+					return false;
+				result = true;
+			}
+			return result;
+		}
+
+		// A module can have both C# and VB methods if types were moved to it from another module
+		bool IsVisualBasic(MethodDef method, CilBody body) {
+			var instrs = body.Instructions;
+			for (int i = 0; i < instrs.Count; i++) {
+				if (body.GetSequencePoint(instrs[i])?.Document is PdbDocument doc && doc.Language != Guid.Empty)
+					return doc.Language == PdbDocumentConstants.LanguageVisualBasic;
+			}
+			var methodModule = PdbUtils.GetOriginalModule(method);
+			if (!moduleToIsVisualBasic.TryGetValue(methodModule, out bool isVisualBasic))
+				moduleToIsVisualBasic.Add(methodModule, isVisualBasic = IsVisualBasicModule(methodModule));
+			return isVisualBasic;
+		}
+
+		// Gets the default namespace of the VB project that the method is from
+		string GetDefaultNamespace(MethodDef method) {
+			var methodModule = PdbUtils.GetOriginalModule(method);
+			if (!moduleToDefaultNamespace.TryGetValue(methodModule, out var result)) {
+				PdbDefaultNamespaceCustomDebugInfo? defaultNamespace = null;
+				if (methodModule is ModuleDefMD { Metadata: null })
+					Warning("The default namespace of a VB project isn't written: module {0} was disposed. Method {1} ({2:X8}) and maybe others need it.", methodModule, method, method.MDToken.Raw);
+				else
+					TryGetCustomDebugInfo(methodModule, out defaultNamespace);
+				moduleToDefaultNamespace.Add(methodModule, result = defaultNamespace?.Namespace ?? string.Empty);
+			}
+			return result;
+		}
+
+		// The user can add sequence points with documents that aren't in PdbState.Documents, eg. if the method is from another module
+		IEnumerable<PdbDocument> GetWrittenDocuments() {
+			foreach (var doc in pdbState.Documents)
+				yield return doc;
+			PdbDocument? lastDoc = null;
+			foreach (var type in module.GetTypes()) {
+				if (type is null)
+					continue;
+				foreach (var method in type.Methods) {
+					if (method?.Body is not CilBody body)
+						continue;
+					var instrs = body.Instructions;
+					for (int i = 0; i < instrs.Count; i++) {
+						if (body.GetSequencePoint(instrs[i])?.Document is PdbDocument doc && (object)doc != lastDoc)
+							yield return lastDoc = doc;
+					}
+				}
 			}
 		}
 
@@ -102,6 +173,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		public void Write() {
 			writer.SetUserEntryPoint(GetUserEntryPointToken());
+
+			localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, PdbState.GetCompilerOfDocuments(module, GetWrittenDocuments())) ? 1 : 0;
 
 			// Define all documents first, like the compilers do: also those that no sequence point uses (eg. a file
 			// with only enums or interfaces). They have a checksum and can have embedded source code. This is also
@@ -408,16 +481,20 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			visitedScopes.Clear();
 			dynamicLocals.Locals.Clear();
 			tupleElementNames.Names.Clear();
-			var imports = scope?.ImportScope is PdbImportScope importScope && MustConvertImports(method, scope) ? importScopeConverter.Convert(method, importScope) : null;
-			var importStrings = GetImportStrings(method, imports, out bool isForwarded);
+			bool isVisualBasic = IsVisualBasic(method, body);
+			var imports = scope?.ImportScope is PdbImportScope importScope && MustConvertImports(method, scope) ?
+				importScopeConverter.Convert(method, importScope, isVisualBasic ? GetDefaultNamespace(method) : null) : null;
+			var importStrings = GetImportStrings(method, imports, isVisualBasic, out bool isForwarded);
 			VisualBasicHoistedLocals? hoistedLocals = null;
-			if (importScopeConverter.IsVisualBasic && scope is not null)
-				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, Error);
+			if (isVisualBasic && scope is not null)
+				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, vbError);
 			// Readers and debuggers only read the namespaces of the top-level scope that's written
 			PdbScope? namespacesScope = null;
 			var namespaces = scope is null ? null : GetNamespaces(scope, out namespacesScope);
 			GetPseudoCustomDebugInfos(method, method.CustomDebugInfos, cdiBuilder, out var asyncMethod);
 			importForwards.Update(method, ref namespaces, cdiBuilder);
+			if (hasDefaultNamespace && !isVisualBasic)
+				RemoveInvalidHoistedLocalScopes(method, cdiBuilder);
 			if (scope is null && namespaces?.Count > 0)
 				scope = new PdbScope();
 			// The native writer needs exactly one top-level scope and it must cover the whole method
@@ -435,7 +512,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			else
 				WriteScope(ref info, scope, 0, 0, (int)info.BodySize, isRoot: true, importStrings: importStrings, namespaces: namespaces, namespacesScope: namespacesScope, hoistedLocals: hoistedLocals);
 
-			if (imports is not null && !importScopeConverter.IsVisualBasic)
+			if (imports is not null && !isVisualBasic)
 				AddImportInfos(method, imports, isForwarded, cdiBuilder);
 			if (hoistedLocals is not null)
 				cdiBuilder.RemoveAll(static a => a.Kind == PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes);
@@ -465,6 +542,21 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 
 			writer.CloseMethod();
+		}
+
+		// It's an error if they're written. A VB module's hoisted local scopes were always left out if there were no VB locals, so
+		// it can't be an error if it's a C# method that was moved to a VB module.
+		void RemoveInvalidHoistedLocalScopes(MethodDef method, List<PdbCustomDebugInfo> infos) {
+			int index = infos.FindIndex(static a => a is PdbStateMachineHoistedLocalScopesCustomDebugInfo);
+			if (index < 0)
+				return;
+			foreach (var scope in ((PdbStateMachineHoistedLocalScopesCustomDebugInfo)infos[index]).Scopes) {
+				if (scope.IsSynthesizedLocal || (scope.Start is not null && instrToOffset.ContainsKey(scope.Start) && (scope.End is null || instrToOffset.ContainsKey(scope.End))))
+					continue;
+				Warning("The hoisted local scopes aren't written, maybe an instruction was removed from the body. Method {0} ({1:X8})", method, method.MDToken.Raw);
+				infos.RemoveAt(index);
+				return;
+			}
 		}
 
 		// Gets the namespaces of the method. The Windows PDB reader returns the method as the root scope, and the namespaces are
@@ -506,7 +598,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// The first method with the imports gets the strings and the others refer to it: a VB method with a string and
 		// a C# method with custom debug info
-		List<string>? GetImportStrings(MethodDef method, WindowsPdbImports? imports, out bool isForwarded) {
+		List<string>? GetImportStrings(MethodDef method, WindowsPdbImports? imports, bool isVisualBasic, out bool isForwarded) {
 			isForwarded = false;
 			if (imports is null)
 				return null;
@@ -520,7 +612,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 			else {
 				isForwarded = true;
-				if (importScopeConverter.IsVisualBasic)
+				if (isVisualBasic)
 					result.Add("@" + new MDToken(MD.Table.Method, metadata.GetRid(imports.Method)).Raw.ToString(CultureInfo.InvariantCulture));
 			}
 			if (imports.Aliases.Method is null)
@@ -931,7 +1023,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (hoistedLocals is not null && hoistedLocals.TryGetLocals(scope, out var scopeHoistedLocals)) {
 				uint localsToken = metadata.GetLocalVarSigToken(info.Method);
 				foreach (var hoistedLocal in scopeHoistedLocals) {
-					if (IsValidLocalName(info.Method, hoistedLocal.Value))
+					if (IsValidLocalName(info.Method, hoistedLocal.Value, vbError))
 						writer.DefineLocalVariable(hoistedLocal.Value, 0, localsToken, 1, (uint)hoistedLocal.Key, 0, 0, (uint)startOffset, (uint)endOffset);
 				}
 			}
@@ -994,8 +1086,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				}
 			}
 			if (importStrings is not null) {
+				bool isVisualBasic = IsVisualBasic(info.Method, info.Method.Body!);
 				foreach (var importString in importStrings)
-					WriteNamespace(ref info, importString, error);
+					WriteNamespace(ref info, importString, isVisualBasic ? vbError : error);
 			}
 			var scopeNamespaces = namespaces ?? (scope == namespacesScope ? Array2.Empty<string>() : scope.Namespaces);
 			int count = scopeNamespaces.Count;
@@ -1184,7 +1277,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// A local without a name and without attributes isn't written
 				if (attrs == 0 && local.Name.Length == 0)
 					continue;
-				if (!IsValidLocalName(method, local.Name))
+				if (!IsValidLocalName(method, local.Name, error))
 					continue;
 				writer.DefineLocalVariable(local.Name, attrs,
 								token, 1, (uint)local.Index, 0, 0, startOffset, endOffset);
@@ -1193,14 +1286,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 		}
 
-		bool IsValidLocalName(MethodDef method, string name) {
+		static bool IsValidLocalName(MethodDef method, string name, Action<string, object?[]> report) {
 			if (HasNulChar(name)) {
-				Error("Local name contains a NUL char: {0}. Method {1} ({2:X8})", name.Replace("\0", "\\0"), method, method.MDToken.Raw);
+				report("Local name contains a NUL char: {0}. Method {1} ({2:X8})", [name.Replace("\0", "\\0"), method, method.MDToken.Raw]);
 				return false;
 			}
 			if (IsTooLongForWindowsPdb(name, out int size)) {
-				Error("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-					size, MaxNameSize, method, method.MDToken.Raw);
+				report("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+					[size, MaxNameSize, method, method.MDToken.Raw]);
 				return false;
 			}
 			return true;

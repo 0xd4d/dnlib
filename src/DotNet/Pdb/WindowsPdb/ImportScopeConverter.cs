@@ -43,9 +43,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly ModuleDef module;
 		readonly Action<string, object?[]> error;
 		readonly Action<string, object?[]> warning;
-		// The default namespace of a VB project, null if it's not a VB file
-		readonly string? vbDefaultNamespace;
-		// The key is the import scope, and the VB namespace of the method
+		// Problems with VB imports, see WindowsPdbWriter
+		readonly Action<string, object?[]> vbError;
+		// The key is the import scope, and the VB namespaces of the project and the method or an empty string if it's C#
 		readonly Dictionary<PdbImportScope, Dictionary<string, WindowsPdbImports>> scopeToImports = [];
 		// Different scopes can have the same strings
 		readonly Dictionary<string, WindowsPdbImports> stringsToImports = new(StringComparer.Ordinal);
@@ -64,16 +64,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// The aliases of another project that the current import scope needs
 		readonly List<PdbAliasAssemblyReference> otherReferences = [];
 
-		/// <summary>
-		/// <c>true</c> if it's a VB file. Only the VB compiler writes the default namespace.
-		/// </summary>
-		public bool IsVisualBasic => vbDefaultNamespace is not null;
-
-		public ImportScopeConverter(ModuleDef module, string? vbDefaultNamespace, Action<string, object?[]> error, Action<string, object?[]> warning) {
+		public ImportScopeConverter(ModuleDef module, Action<string, object?[]> error, Action<string, object?[]> warning, Action<string, object?[]> vbError) {
 			this.module = module;
-			this.vbDefaultNamespace = vbDefaultNamespace;
 			this.error = error;
 			this.warning = warning;
+			this.vbError = vbError;
 		}
 
 		// The compiler writes the assembly unless the type is in this module, also if it's the corlib
@@ -90,14 +85,18 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// Converts the import scope of a method. Methods with the same imports get the same instance. Returns <c>null</c> if
 		/// there are too many imports.
 		/// </summary>
-		public WindowsPdbImports? Convert(MethodDef method, PdbImportScope importScope) {
-			var methodNamespace = IsVisualBasic ? GetNamespace(method) : string.Empty;
+		/// <param name="method">Method</param>
+		/// <param name="importScope">Its import scope</param>
+		/// <param name="vbDefaultNamespace">The default namespace of the VB project, or <c>null</c> if it's not a VB method</param>
+		public WindowsPdbImports? Convert(MethodDef method, PdbImportScope importScope, string? vbDefaultNamespace = null) {
+			var methodNamespace = vbDefaultNamespace is not null ? GetNamespace(method) : string.Empty;
+			var namespaceKey = vbDefaultNamespace is not null ? vbDefaultNamespace + "\0" + methodNamespace : string.Empty;
 			if (!scopeToImports.TryGetValue(importScope, out var namespaceToImports))
 				scopeToImports.Add(importScope, namespaceToImports = new(StringComparer.Ordinal));
-			if (namespaceToImports.TryGetValue(methodNamespace, out var imports))
+			if (namespaceToImports.TryGetValue(namespaceKey, out var imports))
 				return imports;
 
-			imports = Create(importScope, methodNamespace);
+			imports = Create(importScope, methodNamespace, vbDefaultNamespace);
 			if (imports is null) {
 				if (!reportedTotalSize) {
 					reportedTotalSize = true;
@@ -105,17 +104,19 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				}
 				return null;
 			}
-			var key = GetKey(imports);
+			var key = GetKey(imports, vbDefaultNamespace is not null);
 			if (stringsToImports.TryGetValue(key, out var sameImports))
 				imports = sameImports;
 			else
 				stringsToImports.Add(key, imports);
-			namespaceToImports.Add(methodNamespace, imports);
+			namespaceToImports.Add(namespaceKey, imports);
 			return imports;
 		}
 
-		static string GetKey(WindowsPdbImports imports) {
+		static string GetKey(WindowsPdbImports imports, bool isVisualBasic) {
 			var sb = new StringBuilder();
+			if (isVisualBasic)
+				sb.Append("VB");
 			foreach (var group in imports.Groups)
 				sb.Append((int)group).Append(',');
 			// The strings are written as zero terminated strings
@@ -139,7 +140,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		// Returns null if there are too many imports
-		WindowsPdbImports? Create(PdbImportScope importScope, string methodNamespace) {
+		WindowsPdbImports? Create(PdbImportScope importScope, string methodNamespace, string? vbDefaultNamespace) {
+			bool isVisualBasic = vbDefaultNamespace is not null;
 			if (totalSize > MaxTotalSize)
 				return null;
 			totalSize += methodNamespace.Length + (vbDefaultNamespace?.Length ?? 0);
@@ -164,7 +166,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					if (import is PdbImportAssemblyReferenceAlias { Alias: not null } declaredAlias)
 						declaredAliases.Add(declaredAlias.Alias);
 					// VB has no extern aliases
-					else if (!IsVisualBasic && import is PdbAliasAssemblyReference alias) {
+					else if (!isVisualBasic && import is PdbAliasAssemblyReference alias) {
 						(references ??= []).Add(alias);
 						onlyProjectHasAliases &= scope == scopes[scopes.Count - 1];
 					}
@@ -189,7 +191,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("PDB import is null");
 						continue;
 					}
-					var s = IsVisualBasic ? ToVisualBasicString(import, isProject) : ToCSharpString(import, declaredAliases, aliases);
+					var s = isVisualBasic ? ToVisualBasicString(import, isProject) : ToCSharpString(import, declaredAliases, aliases);
 					totalSize += (s?.Length ?? 0) + 16;
 					if (s is null)
 						continue;
@@ -210,7 +212,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					count++;
 				}
 
-				if (IsVisualBasic) {
+				if (isVisualBasic) {
 					// It has no prefix and it's written even if it's the global namespace
 					if (isProject)
 						result.Strings.Add(methodNamespace);
@@ -312,7 +314,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return prefix + "X:" + ns.Alias + "=" + ns.TargetNamespace;
 
 			default:
-				Error("VB import isn't supported by Windows PDB files: {0}", import.Kind);
+				vbError("VB import isn't supported by Windows PDB files: {0}", [import.Kind]);
 				return null;
 			}
 		}
