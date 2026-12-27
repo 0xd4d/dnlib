@@ -144,7 +144,6 @@ namespace dnlib.DotNet {
 		DataReader reader;
 		readonly uint caBlobOffset;
 		readonly GenericParamContext gpContext;
-		GenericArguments? genericArguments;
 		RecursionCounter recursionCounter;
 		bool verifyReadAllBytes;
 		// true if the blob is in the module's metadata: its type names are the names the types had when the module was loaded
@@ -281,7 +280,6 @@ namespace dnlib.DotNet {
 			caBlobOffset = offset;
 			isOriginalData = true;
 			reader = readerModule.BlobStream.CreateReader(offset);
-			genericArguments = null;
 			recursionCounter = new RecursionCounter();
 			verifyReadAllBytes = false;
 			this.gpContext = gpContext;
@@ -292,7 +290,6 @@ namespace dnlib.DotNet {
 			this.isOriginalData = isOriginalData;
 			caBlobOffset = 0;
 			this.reader = reader;
-			genericArguments = null;
 			recursionCounter = new RecursionCounter();
 			verifyReadAllBytes = false;
 			this.gpContext = gpContext;
@@ -305,10 +302,10 @@ namespace dnlib.DotNet {
 			if (methodSig is null || methodSig.IsInvalid)
 				throw new CABlobParserException("ctor is null or not a method");
 
-			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis) {
-				genericArguments = new GenericArguments();
-				genericArguments.PushTypeArgs(gis.GenericArguments);
-			}
+			// Not null if it's a generic attribute, eg. [My<int>(1)]
+			IList<TypeSig>? typeArgs = null;
+			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
+				typeArgs = gis.GenericArguments;
 
 			var methodSigParams = methodSig.Params;
 			bool isEmpty = methodSigParams.Count == 0 && reader.Position == reader.Length;
@@ -318,7 +315,8 @@ namespace dnlib.DotNet {
 			var ctorArgs = new List<CAArgument>(methodSigParams.Count);
 			int count = methodSigParams.Count;
 			for (int i = 0; i < count; i++)
-				ctorArgs.Add(ReadFixedArg(FixTypeSig(methodSigParams[i])));
+				// T can be anywhere in the parameter's type, eg. T[] or an enum nested in a generic type: Owner<T>.Kind
+				ctorArgs.Add(ReadFixedArg(GenericTypeArgsSubstitutor.Substitute(methodSigParams[i], typeArgs).RemovePinnedAndModifiers()));
 
 			// Some tools don't write the next ushort if there are no named arguments. That's not accepted if the
 			// underlying type of an enum was guessed: a 16-bit enum value followed by the ushort is also 4 bytes,
@@ -364,14 +362,6 @@ namespace dnlib.DotNet {
 				namedArgs.Add(ReadNamedArgument());
 			}
 			return namedArgs;
-		}
-
-		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemovePinnedAndModifiers()).RemovePinnedAndModifiers();
-
-		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
-			if (genericArguments is null)
-				return type;
-			return genericArguments.Resolve(type);
 		}
 
 		CAArgument ReadFixedArg(TypeSig? argType) {
@@ -705,21 +695,10 @@ namespace dnlib.DotNet {
 		CAArgument ReadArrayArgument(ArraySigBase arrayType) {
 			if (!recursionCounter.Increment())
 				throw new CABlobParserException("Too much recursion");
-			var elementType = arrayType.Next;
-			if (genericArguments is not null) {
-				// The argument's type is eg. int[] and not T[] if the attribute type is a generic instance type
-				elementType = FixTypeSig(elementType);
-				if (elementType != arrayType.Next) {
-					if (arrayType is ArraySig mdArrayType)
-						arrayType = new ArraySig(elementType, mdArrayType.Rank, mdArrayType.Sizes, mdArrayType.LowerBounds);
-					else
-						arrayType = new SZArraySig(elementType);
-				}
-			}
 			var arg = new CAArgument(arrayType);
 
 			int arrayCount = reader.ReadInt32();
-			var readElementType = FixTypeSig(elementType);
+			var readElementType = arrayType.Next.RemovePinnedAndModifiers();
 			if (arrayCount == -1) { // -1 if it's null
 			}
 			else if (arrayCount < 0 || (uint)arrayCount > reader.BytesLeft / (uint)GetMinimumElementSize(readElementType))

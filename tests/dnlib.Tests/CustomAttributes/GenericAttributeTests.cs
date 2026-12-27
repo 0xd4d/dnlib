@@ -177,5 +177,44 @@ namespace dnlib.Tests.CustomAttributes {
 			var elements = Assert.IsType<IList<CAArgument>>(second.Value, exactMatch: false);
 			Assert.Equal((short)0, Assert.Single(elements).Value);
 		}
+
+		const string GenericParameterInParameterTypeSource = @"
+using System;
+public class Owner<T> {
+	public enum Kind : byte { First, Second = 5 }
+}
+public sealed class MyAttribute<T> : Attribute {
+	public MyAttribute(Owner<T>.Kind kind, Owner<T>.Kind[] kinds) { }
+	public MyAttribute(T[] values) { }
+}
+[My<int>(Owner<int>.Kind.Second, new[] { Owner<int>.Kind.First })]
+public class C { }
+[My<string>(new[] { ""a"" })]
+public class D { }
+";
+
+		// Fixed in this commit: only a parameter type T was replaced with the generic argument, so the type of the first
+		// argument was Owner<T>.Kind and not Owner<int>.Kind, unlike the type of the same value in a named argument
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void GenericParameterCanBeAnywhereInTheTypeOfAParameter(bool written) {
+			var image = CSharpCompiler.Compile(GenericParameterInParameterTypeSource).Image;
+			if (written)
+				image = RoundTrip.CheckWithNewMetadata(image);
+			using var module = ModuleDefMD.Load(image);
+
+			var arguments = Assert.Single(module.Find("C", isReflectionName: true)!.CustomAttributes).ConstructorArguments;
+			Assert.Equal(new[] { "Owner`1/Kind<System.Int32>", "Owner`1/Kind<System.Int32>[]" }, arguments.Select(a => a.Type.FullName));
+			Assert.Equal((byte)5, arguments[0].Value);
+			var element = Assert.Single(Assert.IsType<IList<CAArgument>>(arguments[1].Value, exactMatch: false));
+			Assert.Equal("Owner`1/Kind<System.Int32>", element.Type.FullName);
+			Assert.Equal((byte)0, element.Value);
+			var strings = Assert.Single(Assert.Single(module.Find("D", isReflectionName: true)!.CustomAttributes).ConstructorArguments);
+			Assert.Equal("System.String[]", strings.Type.FullName);
+			// The constructor isn't changed
+			var constructor = module.Find("C", isReflectionName: true)!.CustomAttributes[0].Constructor!;
+			Assert.IsType<GenericVar>(Assert.IsType<GenericInstSig>(constructor.MethodSig!.Params[0]).GenericArguments[0]);
+		}
 	}
 }
