@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
 using dnlib.TestUtils;
 using Xunit;
@@ -19,7 +20,7 @@ namespace dnlib.Tests.Pdb {
 		const string Source = @"
 public abstract class Code {
 	public static int Method(int a) {
-		int b = a + 1;
+		int b = a + 1000;
 		return b * 2;
 	}
 
@@ -51,6 +52,54 @@ public abstract class Code {
 			blob.WriteUInt32(resumeOffset);
 			blob.WriteCompressedInteger(moveNextRid);
 			return blob;
+		}
+
+		// Fixed in this commit: it was the end of the method if it's inside an instruction. A normal local scope ends at the next
+		// instruction.
+		[Fact]
+		public void EndOfAHoistedLocalScopeCanBeInsideAnInstruction() {
+			uint endOffset = 0;
+			int index;
+			using (var module = Load((builder, metadata) => { })) {
+				var instructions = GetMethod(module, "Method").Body!.Instructions;
+				// The ldc.i4 1000
+				index = instructions.IndexOf(instructions.First(a => a.GetSize() > 1));
+				endOffset = instructions[index].Offset + 1;
+			}
+			using (var module = Load((builder, metadata) => {
+				var blob = new BlobBuilder();
+				blob.WriteUInt32(0);
+				blob.WriteUInt32(endOffset);
+				AddInfo(builder, RawPortablePdb.GetMethod(metadata, "Method"), CustomDebugInfoGuids.StateMachineHoistedLocalScopes, blob);
+			})) {
+				var method = GetMethod(module, "Method");
+				var scope = Assert.Single(Assert.Single(method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>()).Scopes);
+				Assert.Same(method.Body!.Instructions[0], scope.Start);
+				Assert.NotNull(scope.End);
+				Assert.Same(method.Body.Instructions[index + 1], scope.End);
+			}
+		}
+
+		// Fixed in this commit: all instructions were searched for each scope
+		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
+		public void ManyHoistedLocalScopesThatEndInsideAnInstructionAreFast() {
+			const int count = 100000;
+			var body = new CilBody();
+			for (int i = 0; i < count; i++)
+				body.Instructions.Add(OpCodes.Ldc_I4.ToInstruction(1));
+			body.Instructions.Add(null!);
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			body.UpdateInstructionOffsets();
+			int sorted = 0;
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			for (int i = 0; i < count; i++) {
+				int index = count - 1 - i % 100;
+				var expected = index + 1 == count ? body.Instructions[count + 1] : body.Instructions[index + 1];
+				Assert.Same(expected, PdbUtils.GetEndInstruction(body.Instructions, (uint)index * 5 + 2, ref sorted));
+			}
+			// It took more than 20 seconds
+			Assert.InRange(watch.Elapsed.TotalSeconds, 0, 10);
+			Assert.Null(PdbUtils.GetEndInstruction(body.Instructions, count * 5 + 1, ref sorted));
 		}
 
 		// The async stepping info of a MoveNext method becomes an async method info that has the kickoff

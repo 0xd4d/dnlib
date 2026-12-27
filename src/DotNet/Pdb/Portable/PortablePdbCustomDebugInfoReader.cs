@@ -168,7 +168,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				}
 				else {
 					var start = GetInstruction(startOffset);
-					var end = GetInstruction(startOffset + length);
+					var end = PdbUtils.GetEndInstruction(bodyOpt.Instructions, startOffset + length, ref bodyOffsetsSorted);
 					Debug2.AssertInput(start is not null);
 					if (start is null)
 						return null;

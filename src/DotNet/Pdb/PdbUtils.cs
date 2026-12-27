@@ -51,6 +51,46 @@ namespace dnlib.DotNet.Pdb {
 			return null;
 		}
 
+		/// <summary>
+		/// Finds the first instruction that isn't in a scope that ends at IL offset <paramref name="offset"/> (exclusive). The
+		/// offset can be inside of the scope's last instruction, eg. Mono.Cecil writes such scopes.
+		/// </summary>
+		/// <param name="instructions">Instructions</param>
+		/// <param name="offset">End offset of the scope</param>
+		/// <param name="sorted">See <see cref="GetInstruction"/></param>
+		/// <returns>The instruction or <c>null</c> if it's the end of the method</returns>
+		public static Instruction? GetEndInstruction(IList<Instruction> instructions, uint offset, ref int sorted) {
+			var result = GetInstruction(instructions, offset, ref sorted);
+			if (result is not null)
+				return result;
+			int count = instructions.Count;
+			int start = 0;
+			if (sorted == 1) {
+				// Find the first instruction after the offset. A null instruction is skipped by the loop below.
+				int lo = 0, hi = count - 1;
+				while (lo <= hi) {
+					int mid = lo + (hi - lo) / 2;
+					int j = mid;
+					while (j >= lo && instructions[j] is null)
+						j--;
+					if (j < lo || instructions[j].Offset < offset)
+						lo = mid + 1;
+					else
+						hi = j - 1;
+				}
+				start = lo;
+			}
+			for (int i = start; i < count; i++) {
+				var instr = instructions[i];
+				if (instr is not null && instr.Offset > offset && (result is null || instr.Offset < result.Offset)) {
+					result = instr;
+					if (sorted == 1)
+						break;
+				}
+			}
+			return result;
+		}
+
 		static bool AreOffsetsSorted(IList<Instruction> instructions) {
 			int count = instructions.Count;
 			Instruction? prev = null;

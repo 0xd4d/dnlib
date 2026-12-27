@@ -154,7 +154,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope());
 					else {
 						var start = GetInstruction(startOffset);
-						var end = GetInstruction(unchecked(endOffset + 1));
+						var end = PdbUtils.GetEndInstruction(bodyOpt.Instructions, unchecked(endOffset + 1), ref bodyOffsetsSorted);
 						// It can be at the end of the method
 						if (isEmpty)
 							end = start ??= bodyOpt.Instructions.Count == 0 ? null : bodyOpt.Instructions[bodyOpt.Instructions.Count - 1];

@@ -24,13 +24,17 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static List<PdbCustomDebugInfo> Read(params byte[][] records) {
+			var body = new CilBody();
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			return Read(body, records);
+		}
+
+		static List<PdbCustomDebugInfo> Read(CilBody body, params byte[][] records) {
 			var module = new ModuleDefUser("test.dll");
 			var type = new TypeDefUser("Type");
 			module.Types.Add(type);
 			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
 			type.Methods.Add(method);
-			var body = new CilBody();
-			body.Instructions.Add(OpCodes.Ret.ToInstruction());
 			method.Body = body;
 
 			var data = new byte[] { 4, (byte)records.Length, 0, 0 }.Concat(records.SelectMany(a => a)).ToArray();
@@ -40,6 +44,37 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static byte[] GetData(PdbCustomDebugInfo info) => Assert.IsType<PdbEditAndContinueLocalSlotMapCustomDebugInfo>(info).Data;
+
+		// The end is inclusive. Files that were written by Mono.Cecil have a scope { 0, 1 } if the local was created by the compiler.
+		// Fixed in this commit: it was the end of the method if it's inside an instruction
+		[Theory]
+		[InlineData(0, 0, -1, -1)]
+		[InlineData(0, 1, 0, 1)]
+		[InlineData(0, 4, 0, 1)]
+		[InlineData(0, 5, 0, 2)]
+		[InlineData(5, 5, 1, 2)]
+		[InlineData(5, 6, 1, 3)]
+		[InlineData(5, 7, 1, 3)]
+		[InlineData(5, 9, 1, 4)]
+		[InlineData(5, 10, 1, -1)]
+		[InlineData(5, 100, 1, -1)]
+		public void EndOfAHoistedLocalScopeCanBeInsideAnInstruction(int start, int end, int startIndex, int endIndex) {
+			var body = new CilBody();
+			body.Instructions.Add(OpCodes.Ldc_I4.ToInstruction(0x12345678)); // 0
+			body.Instructions.Add(OpCodes.Pop.ToInstruction()); // 5
+
+			body.Instructions.Add(OpCodes.Ldc_I4_S.ToInstruction((sbyte)1)); // 6
+
+			body.Instructions.Add(OpCodes.Ldc_I4_S.ToInstruction((sbyte)1)); // 8
+
+			body.Instructions.Add(OpCodes.Ret.ToInstruction()); // 10
+
+			body.UpdateInstructionOffsets();
+			var info = Read(body, Record(PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes, 0, [.. LittleEndian.GetBytes(1), .. LittleEndian.GetBytes(start), .. LittleEndian.GetBytes(end)]));
+			var scope = Assert.Single(Assert.IsType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>(Assert.Single(info)).Scopes);
+			Assert.Same(startIndex < 0 ? null : body.Instructions[startIndex], scope.Start);
+			Assert.Same(endIndex < 0 ? null : body.Instructions[endIndex], scope.End);
+		}
 
 		[Fact]
 		public void PaddingIsNotPartOfTheData() {
