@@ -351,6 +351,46 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal((uint)userStrings.Data.Length, module.USStream.StreamLength);
 		}
 
+		// Mono reads the bytes that are in the file after the section's data, not zeros. The user string was empty.
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR, "", 0U)]
+		[InlineData(CLRRuntimeReaderKind.Mono, "UserString", 0xCCCCCCCCU)]
+		public void TheHeaderAndTheMetadataCanEndAfterTheSectionsDataIfTheFileIsReadLikeMono(CLRRuntimeReaderKind runtime, string expected, uint expectedSize) {
+			var image = CSharpCompiler.Compile("public static class C { public static string M() => \"UserString\"; }").Image;
+			var block = new MetadataBlock(image);
+			var userStrings = block.GetStream("#US");
+			block.RemoveStream("#US");
+			block.Streams.Add(userStrings);
+			var metadata = block.CreateMetadata();
+			int directoryOffset, metadataDirectoryOffset;
+			byte[] header;
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				header = [.. image.Skip(headers.CorHeaderStartOffset).Take(0x48)];
+				Assert.Equal(PEMagic.PE32, headers.PEHeader!.Magic);
+				directoryOffset = headers.PEHeaderStartOffset + 96 + 14 * 8;
+				metadataDirectoryOffset = headers.CorHeaderStartOffset + 8;
+			}
+			// It's the last stream: a zero byte, the length of the string, the string. The section's data ends before the length.
+			int stringOffset = metadata.Length - userStrings.Data.Length + 2;
+			Assert.Equal((byte)'U', metadata[stringOffset]);
+			var withMetadata = AddSection(image, metadata, out uint rva);
+			using (var peReader = new PEReader(ImmutableArray.Create(withMetadata))) {
+				var headers = peReader.PEHeaders;
+				int sectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + (headers.SectionHeaders.Length - 1) * sectionHeaderSize;
+				LittleEndian.GetBytes(stringOffset - 1).CopyTo(withMetadata, sectionHeader + sizeOfRawDataOffset);
+			}
+			LittleEndian.GetBytes(rva).CopyTo(withMetadata, metadataDirectoryOffset);
+			LittleEndian.GetBytes((uint)metadata.Length).CopyTo(withMetadata, metadataDirectoryOffset + 4);
+			using (var module = ModuleDefMD.Load(withMetadata, new ModuleCreationOptions(runtime)))
+				Assert.Equal(expected, module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[0].Operand);
+
+			var withHeader = AddSectionBeforeOtherData(image, [.. header.Take(0x40)], addOtherData: true, out rva);
+			LittleEndian.GetBytes(rva).CopyTo(withHeader, directoryOffset);
+			using (var module = ModuleDefMD.Load(withHeader, new ModuleCreationOptions(runtime)))
+				Assert.Equal(expectedSize, module.Metadata.ImageCor20Header.ManagedNativeHeader.Size);
+		}
+
 		// Data that ends in the next section: the first section's data, the zeros after it and the data of the next
 		// section, like in memory
 		[Fact]

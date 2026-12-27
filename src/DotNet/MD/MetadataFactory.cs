@@ -109,7 +109,7 @@ namespace dnlib.DotNet.MD {
 				// ToFileOffset() returns 0 if the RVA is invalid
 				if (peImage.ToFileOffset(dotNetDir.VirtualAddress) == 0)
 					throw new BadImageFormatException("Invalid .NET data directory RVA");
-				if (peImage is not PEImage pe || !pe.TryCreateReaderWithZeros(dotNetDir.VirtualAddress, 0x48, keepFileOffset: true, out var cor20HeaderReader))
+				if (IsReadFromFile(peImage, runtime, dotNetDir.VirtualAddress, 0x48) || peImage is not PEImage pe || !pe.TryCreateReaderWithZeros(dotNetDir.VirtualAddress, 0x48, keepFileOffset: true, out var cor20HeaderReader))
 					cor20HeaderReader = peImage.CreateReader(dotNetDir.VirtualAddress, 0x48);
 				var cor20Header = new ImageCor20Header(ref cor20HeaderReader, verify && runtime == CLRRuntimeReaderKind.CLR);
 				if (cor20Header.Metadata.VirtualAddress == 0)
@@ -118,7 +118,7 @@ namespace dnlib.DotNet.MD {
 				if (peImage.ToFileOffset(mdRva) == 0)
 					throw new BadImageFormatException("Invalid .NET metadata RVA");
 				// Don't use the size field, Mono ignores it. Create a reader that can read to EOF.
-				var mdReaderFactory = CreateReaderFactoryWithZeros(peImage, cor20Header.Metadata);
+				var mdReaderFactory = IsReadFromFile(peImage, runtime, mdRva, cor20Header.Metadata.Size) ? null : CreateReaderFactoryWithZeros(peImage, cor20Header.Metadata);
 				var mdHeaderReader = mdReaderFactory is null ? peImage.CreateReader(mdRva) : CreateReader(mdReaderFactory, (uint)peImage.ToFileOffset(mdRva));
 				var mdHeader = new MetadataHeader(ref mdHeaderReader, runtime, verify);
 				if (verify) {
@@ -177,6 +177,12 @@ namespace dnlib.DotNet.MD {
 		}
 
 		static DataReader CreateReader(DataReaderFactory factory, uint offset) => factory.CreateReader(offset, factory.Length - offset);
+
+		// Mono reads the data that is in the file, also after the end of the section's data. There are no zeros like in a file that
+		// Windows maps. It doesn't load the file if the data ends after the end of the file.
+		// See mono: metadata/image.c / load_cli_header(), load_metadata_ptrs()
+		static bool IsReadFromFile(IPEImage peImage, CLRRuntimeReaderKind runtime, RVA rva, uint size) =>
+			runtime == CLRRuntimeReaderKind.Mono && (ulong)peImage.ToFileOffset(rva) + size <= peImage.DataReaderFactory.Length;
 
 		// If the end of the metadata isn't in the section's data in the file, it's in the zeros that follow it in memory
 		// (Windows maps a file). Returns the file up to the end of the section's data and the zeros, or null if all of the
