@@ -590,6 +590,20 @@ namespace dnlib.DotNet {
 		public static ElementType GetElementType(this TypeSig? a) => a is null ? ElementType.End : a.ElementType;
 
 		/// <summary>
+		/// Checks if it's <c>void</c>, with or without modifiers. The CLR also treats <c>valuetype System.Void</c>
+		/// (a token instead of <see cref="ElementType.Void"/>) as <c>void</c>: a method with that return type returns nothing.
+		/// </summary>
+		/// <param name="a">this</param>
+		internal static bool IsSystemVoid(this TypeSig? a) {
+			a = a.RemovePinnedAndModifiers();
+			return a.GetElementType() == ElementType.Void ||
+				a is ValueTypeSig { TypeDefOrRef: { DeclaringType: null } type } && type is not TypeSpec &&
+				type.Name == systemVoidName && type.Namespace == systemVoidNamespace && type.DefinitionAssembly.IsCorLib();
+		}
+		static readonly UTF8String systemVoidNamespace = new("System");
+		static readonly UTF8String systemVoidName = new("Void");
+
+		/// <summary>
 		/// Gets the full name of the type
 		/// </summary>
 		/// <param name="a">this</param>

@@ -558,7 +558,7 @@ namespace dnlib.DotNet {
 		/// For async methods, the stack should be empty in the case of <c>Task</c> or <c>ValueTask</c>, or the type argument in the case of <c>Task&lt;T&gt;</c> or <c>ValueTask&lt;T&gt;</c>.
 		/// <seealso href="https://github.com/dotnet/runtime/blob/main/docs/design/specs/runtime-async.md"/>
 		/// </remarks>
-		public bool HasReturnType => ReturnType.RemovePinnedAndModifiers().GetElementType() != ElementType.Void;
+		public bool HasReturnType => !ReturnType.IsSystemVoid();
 
 		/// <summary>
 		/// Gets/sets the method semantics attributes. If you remove/add a method to a property or

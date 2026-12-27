@@ -346,8 +346,6 @@ namespace dnlib.DotNet.Emit {
 			};
 		}
 
-		static bool IsSystemVoid(TypeSig? type) => type.RemovePinnedAndModifiers().GetElementType() == ElementType.Void;
-
 		/// <summary>
 		/// Updates <paramref name="stack"/> with the new stack size
 		/// </summary>
@@ -410,7 +408,7 @@ namespace dnlib.DotNet.Emit {
 			if (sig is null || sig.IsInvalid)
 				return;
 			bool implicitThis = sig.ImplicitThis;
-			if (!IsSystemVoid(sig.RetType) || (code == Code.Newobj && sig.HasThis))
+			if (!sig.RetType.IsSystemVoid() || (code == Code.Newobj && sig.HasThis))
 				pushes++;
 
 			pops += sig.Params.Count;

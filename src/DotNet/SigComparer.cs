@@ -5114,15 +5114,13 @@ exit:;
 			if (mi is not null)
 				result = Equals(a, mi.ReturnParameter, b.DeclaringType);
 			else if (b is ConstructorInfo) // It has no return parameter and no modifiers
-				result = ModifiersEquals(a, Type.EmptyTypes, Type.EmptyTypes, out var a2) && IsSystemVoid(a2);
+				result = ModifiersEquals(a, Type.EmptyTypes, Type.EmptyTypes, out var a2) && a2.IsSystemVoid();
 			else
 				result = false;
 
 			recursionCounter.Decrement();
 			return result;
 		}
-
-		static bool IsSystemVoid(TypeSig? a) => a.RemovePinnedAndModifiers().GetElementType() == ElementType.Void;
 
 		/// <summary>
 		/// Compares parameter lists

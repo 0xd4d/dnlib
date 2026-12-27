@@ -274,6 +274,28 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal((0, 0), GetStackUsage(OpCodes.Jmp.ToInstruction(staticVoid)));
 		}
 
+		// The CLR also treats valuetype System.Void (a token instead of the element type) as void
+		[Fact]
+		public void ValueTypeSystemVoidIsVoid() {
+			var systemVoid = new ValueTypeSig(CorLibTypes.GetTypeRef("System", "Void"));
+			var modifier = CorLibTypes.GetTypeRef("System", "Int32");
+
+			foreach (var type in new TypeSig[] { systemVoid, new CModOptSig(modifier, systemVoid) }) {
+				var method = CreateMethodRef(MethodSig.CreateStatic(type, CorLibTypes.Int32));
+				Assert.Equal((0, 1), GetStackUsage(OpCodes.Call.ToInstruction(method)));
+				Assert.False(new MethodDefUser("M", method.MethodSig).HasReturnType);
+			}
+
+			// Other types, eg. a type with the same name in another assembly
+			var other = new TypeRefUser(module, "System", "Void", new AssemblyRefUser("Other"));
+			var nested = new TypeRefUser(module, "System", "Void", CorLibTypes.GetTypeRef("System", "Console"));
+			foreach (var type in new TypeSig[] { new PtrSig(systemVoid), new ValueTypeSig(other), new ValueTypeSig(nested), new ValueTypeSig(modifier) }) {
+				var method = CreateMethodRef(MethodSig.CreateStatic(type));
+				Assert.Equal((1, 0), GetStackUsage(OpCodes.Call.ToInstruction(method)));
+				Assert.True(new MethodDefUser("M", method.MethodSig).HasReturnType);
+			}
+		}
+
 		[Fact]
 		public void UpdateStackAddsPushesAndRemovesPops() {
 			int stack = 0;
