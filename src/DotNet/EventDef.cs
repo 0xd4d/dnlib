@@ -458,8 +458,8 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override void InitializeEventMethods_NoLock() {
 			IList<MethodDef> newOtherMethods;
-			// The event could've been moved to another type since the module was loaded
-			var origDeclaringType = declaringType2 is null ? null : ReaderModule.GetOwnerType(this) ?? declaringType2;
+			// The event could've been moved to another type or removed since the module was loaded
+			var origDeclaringType = ReaderModule.GetOwnerType(this) ?? declaringType2;
 			WasMovedBeforeRead = origDeclaringType != declaringType2;
 			if (origDeclaringType is not TypeDefMD dt)
 				newOtherMethods = [];

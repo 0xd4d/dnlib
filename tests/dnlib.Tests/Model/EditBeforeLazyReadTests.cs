@@ -461,6 +461,35 @@ namespace N {
 		}
 
 		[Fact]
+		public void ARemovedMethodHasItsOverrides() {
+			using var module = ModuleDefMD.Load(image);
+			var type = Find(module, "N.Impl");
+			var method = type.Methods.First(a => !a.IsConstructor);
+			type.Methods.Remove(method);
+			Assert.Same(method, Assert.Single(method.Overrides).MethodBody);
+		}
+
+		// !0 in the file is the generic parameter of the original type, not of the type that has the method now
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AMovedMethodUsesTheGenericParametersOfItsOriginalType(bool remove) {
+			const string source = @"
+public interface I<T> { void F(T value); }
+public class Original<TOriginal> : I<TOriginal> { void I<TOriginal>.F(TOriginal value) { object o = new TOriginal[1]; } }
+public class New<TNew> { }
+";
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			var type = Find(module, "Original`1");
+			var method = type.Methods.First(a => !a.IsConstructor);
+			type.Methods.Remove(method);
+			if (!remove)
+				Find(module, "New`1").Methods.Add(method);
+
+			Assert.Equal("System.Void I`1<TOriginal>::F(TOriginal)", Assert.Single(method.Overrides).MethodDeclaration.FullName);
+		}
+
+		[Fact]
 		public void MethodsCanGetAnotherRid() =>
 			VerifySameMembersAsAfterLoadEverything(m => {
 				foreach (var method in m.GetTypes().SelectMany(a => a.Methods))

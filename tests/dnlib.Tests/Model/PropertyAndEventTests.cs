@@ -230,10 +230,10 @@ namespace dnlib.Tests.Model {
 			Assert.Equal("set_Setters", readType.FindProperty("Setters")!.SetMethods.Single().Name);
 		}
 
-		// An event or a property that's removed from its type before its methods are read has no methods: they
-		// are found through the type
+		// An event or a property that's removed from its type before its methods are read still has its methods (they're
+		// needed to remove them too), and an accessor that was removed still knows that it's an accessor
 		[Fact]
-		public void ReadEventOrPropertyRemovedFromItsTypeHasNoMethods() {
+		public void ReadEventOrPropertyRemovedFromItsTypeHasItsMethods() {
 			AddEvent("Changed");
 			var property = AddProperty("Property");
 			property.GetMethod = AddMethod("get_Property");
@@ -244,10 +244,13 @@ namespace dnlib.Tests.Model {
 			var readProperty = readType.FindProperty("Property")!;
 			readEvent.DeclaringType = null;
 			readProperty.DeclaringType = null;
+			var getter = readType.FindMethod("get_Property")!;
+			getter.DeclaringType = null;
 
-			Assert.Null(readEvent.AddMethod);
-			Assert.Empty(readEvent.OtherMethods);
-			Assert.Null(readProperty.GetMethod);
+			Assert.True(getter.IsGetter);
+			Assert.Equal("add_Changed", readEvent.AddMethod!.Name);
+			Assert.Equal("other_Changed", Assert.Single(readEvent.OtherMethods).Name);
+			Assert.Same(getter, readProperty.GetMethod);
 			Assert.Empty(readProperty.SetMethods);
 		}
 

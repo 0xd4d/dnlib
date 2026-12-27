@@ -1223,10 +1223,10 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
-		// The method could've been moved to another type since the module was loaded. If the method has more than one owner
-		// (invalid metadata), each owner but one has its own copy, which isn't the method of the rid.
+		// The method could've been moved to another type or removed since the module was loaded. If the method has more
+		// than one owner (invalid metadata), each owner but one has its own copy, which isn't the method of the rid.
 		TypeDef? GetOriginalDeclaringType() =>
-			declaringType2 is not null && ReaderModule.ResolveMethod(OrigRid) == this ? ReaderModule.GetOwnerType(this) : declaringType2;
+			ReaderModule.ResolveMethod(OrigRid) == this ? ReaderModule.GetOwnerType(this) : declaringType2;
 
 		/// <summary>
 		/// <c>true</c> if the method was moved to another type (or removed) before its overrides were read. They can mention
@@ -1237,7 +1237,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override void InitializeOverrides() {
 			var origDeclaringType = GetOriginalDeclaringType();
-			var tmp = origDeclaringType is not TypeDefMD dt ? [] : dt.GetMethodOverrides(this, new GenericParamContext(declaringType2, this));
+			var tmp = origDeclaringType is not TypeDefMD dt ? [] : dt.GetMethodOverrides(this, new GenericParamContext(origDeclaringType, this));
 			if (origDeclaringType != declaringType2)
 				WasMovedBeforeRead = true;
 			Interlocked.CompareExchange(ref overrides, tmp, null);
