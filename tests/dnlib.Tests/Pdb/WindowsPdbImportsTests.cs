@@ -400,10 +400,7 @@ namespace N {
 			SkipUnlessWindows();
 			using var module = Load(CompileWithAlias("P", "Lib1", kind));
 			using var otherModule = Load(CompileWithAlias("Q", "Lib2", kind));
-			foreach (var type in otherModule.Types.Where(a => !a.IsGlobalModuleType).ToArray()) {
-				otherModule.Types.Remove(type);
-				module.Types.Add(type);
-			}
+			MoveTypes(otherModule, module);
 			using var written = WriteAndLoad(module);
 			foreach (var (prefix, assembly) in new[] { ("P", "Lib1"), ("Q", "Lib2") }) {
 				Assert.Equal("[XL|ELib L]ZL " + assembly, GetCSharpImports(written, prefix + "First"));
@@ -426,11 +423,56 @@ namespace N {
 			Assert.Equal("[USystem][XL|ELib L]ZL Lib1", GetCSharpImports(written, "PThird"));
 		}
 
+		const string OtherVisualBasicSource = @"
+Imports System.Collections
+Public Class Q
+	Public Shared Function Fourth(a As Integer) As Integer
+		Dim x As Integer = a
+		Return x
+	End Function
+	Public Shared Function Fifth(a As Integer) As Integer
+		Dim y As Integer = a
+		Return y
+	End Function
+End Class
+";
+
 		static void MoveTypes(ModuleDef from, ModuleDef to) {
 			foreach (var type in from.Types.Where(a => !a.IsGlobalModuleType).ToArray()) {
 				from.Types.Remove(type);
 				to.Types.Add(type);
 			}
+		}
+
+		// A VB method has the token of the method with the imports.
+		// Fixed in this commit: it was the token of a method in the new module, so the method got the imports of another file
+		[Theory]
+		[InlineData("existing module")]
+		[InlineData("new module")]
+		[InlineData("without the method with the imports")]
+		public void VisualBasicImportsOfAMethodInAnotherModuleAreFound(string what) {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: true);
+			using var otherModule = Load(CompileVisualBasic(OtherVisualBasicSource));
+			ModuleDef target = otherModule;
+			if (what == "new module") {
+				target = new ModuleDefUser("New.dll", null, module.CorLibTypes.AssemblyRef);
+				new AssemblyDefUser("New").Modules.Add(target);
+				target.CreatePdbState(PdbFileKind.WindowsPDB);
+				MoveTypes(otherModule, target);
+			}
+			var names = new List<string> { "First", "Second", "Third" };
+			if (what == "without the method with the imports") {
+				var method = names.Select(a => GetMethod(module, a)).Single(a => GetStrings(a).Count > 1);
+				method.DeclaringType!.Methods.Remove(method);
+				names.Remove(method.Name);
+			}
+			MoveTypes(module, target);
+			using var written = WriteAndLoad(target);
+			foreach (var name in names)
+				Assert.Equal(VisualBasicImports, GetVisualBasicImports(written, name));
+			foreach (var name in new[] { "Fourth", "Fifth" })
+				Assert.Equal("@F:System.Collections|", GetVisualBasicImports(written, name));
 		}
 
 		static ModuleDefUser CreateModule(ModuleDef other) {
@@ -506,6 +548,29 @@ namespace N {
 				using var written = WriteAndLoad(module);
 				Assert.Equal("[USystem|ELib L][]ZL2 Lib2|ZL Lib1", GetCSharpImports(written, "PThird"));
 			}
+		}
+
+		// Fixed in this commit: the token of the disposed module was written
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void VisualBasicImportsOfADisposedModuleAreFoundOrAWarning(bool moveMethodWithImports) {
+			SkipUnlessWindows();
+			var source = Load(isVisualBasic: true);
+			ReadEverything(source);
+			var module = CreateModule(source);
+			var names = new[] { "First", "Second", "Third" };
+			var withImports = names.Select(a => GetMethod(source, a)).Single(a => GetStrings(a).Count > 1);
+			if (!moveMethodWithImports) {
+				withImports.DeclaringType!.Methods.Remove(withImports);
+				names = [.. names.Where(a => a != withImports.Name)];
+			}
+			MoveTypes(source, module);
+			source.Dispose();
+			const string lost = "they're the imports of a method in another module that can't be found";
+			using var written = WriteAndLoad(module, moveMethodWithImports ? [] : [.. names.Select(a => lost)]);
+			foreach (var name in names)
+				Assert.Equal(moveMethodWithImports ? VisualBasicImports : string.Empty, GetVisualBasicImports(written, name));
 		}
 	}
 }

@@ -27,6 +27,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// Debug info of a portable PDB that's stored in another way in a Windows PDB
 		readonly ImportScopeConverter importScopeConverter;
 		readonly CSharpImportForwards importForwards;
+		readonly Action<string, object?[]> error;
+		readonly Action<string, object?[]> warning;
+		// The methods that were moved from a disposed module. The key is the original rid.
+		readonly Dictionary<ModuleDef, Dictionary<uint, MethodDef>> disposedModuleToMethods = [];
 		long hoistedLocalsSteps;
 		// The dynamic locals and tuple element names of the current method's locals and constants
 		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
@@ -42,6 +46,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			instrToOffset = [];
 			visitedScopes = [];
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
+			error = Error;
+			warning = Warning;
 			TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? defaultNamespace);
 			importScopeConverter = new ImportScopeConverter(module, defaultNamespace is null ? null : defaultNamespace.Namespace ?? string.Empty, Error, Warning);
 			importForwards = new CSharpImportForwards(IsWritten, static scope => GetNamespaces(scope, out _), Warning);
@@ -989,16 +995,23 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 			if (importStrings is not null) {
 				foreach (var importString in importStrings)
-					WriteNamespace(ref info, importString);
+					WriteNamespace(ref info, importString, error);
 			}
 			var scopeNamespaces = namespaces ?? (scope == namespacesScope ? Array2.Empty<string>() : scope.Namespaces);
 			int count = scopeNamespaces.Count;
 			for (int i = 0; i < count; i++) {
 				var ns = scopeNamespaces[i];
-				if (TryGetMethodWithNamespaces(ns, out var otherMethod))
+				if (!TryGetMethodRid(ns, out uint rid))
+					WriteNamespace(ref info, ns, error);
+				else if (TryGetMethodWithNamespaces(info.Method, rid, out var otherMethod))
 					WriteNamespacesOfMethod(ref info, otherMethod);
-				else
-					WriteNamespace(ref info, ns);
+				else if (PdbUtils.GetOriginalModule(info.Method) == module)
+					WriteNamespace(ref info, ns, error);
+				// It would be the token of another method
+				else {
+					Warning("The imports of method {0} ({1:X8}) aren't written: they're the imports of a method in another module that can't be found, maybe the module was disposed",
+						info.Method, info.Method.MDToken.Raw);
+				}
 			}
 			var scopes = scope.Scopes;
 			count = scopes.Count;
@@ -1013,19 +1026,19 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// </summary>
 		internal static bool IsValidNamespace([NotNullWhen(true)] string? ns) => ns is not null && !HasNulChar(ns) && !IsTooLongForWindowsPdb(ns, out _);
 
-		void WriteNamespace(ref CurrentMethod info, string ns) {
+		void WriteNamespace(ref CurrentMethod info, string ns, Action<string, object?[]> report) {
 			if (ns is null) {
-				Error("Namespace (using) is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
+				report("Namespace (using) is null. Method {0} ({1:X8})", [info.Method, info.Method.MDToken.Raw]);
 				return;
 			}
 			if (HasNulChar(ns)) {
-				Error("Namespace (using) contains a NUL char: {0}. Method {1} ({2:X8})", ns.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw);
+				report("Namespace (using) contains a NUL char: {0}. Method {1} ({2:X8})", [ns.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw]);
 				return;
 			}
 			// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
 			if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
-				Error("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-					nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+				report("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+					[nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw]);
 				return;
 			}
 			writer.UsingNamespace(ns);
@@ -1033,10 +1046,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// The VB compiler only writes the imports of a file to one of its methods. The other methods have the string
 		// "@<token>", eg. "@100663297": they have the same imports as the method with that (decimal) token.
-		bool TryGetMethodWithNamespaces(string? ns, [NotNullWhen(true)] out MethodDef? method) {
-			method = null;
-			// The token is the method's token in the file that was read
-			if (ns is null || ns.Length < 2 || ns[0] != '@' || module is not ModuleDefMD md)
+		static bool TryGetMethodRid(string? ns, out uint rid) {
+			rid = 0;
+			if (ns is null || ns.Length < 2 || ns[0] != '@')
 				return false;
 			ulong token = 0;
 			for (int i = 1; i < ns.Length; i++) {
@@ -1047,9 +1059,32 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					return false;
 			}
 			var mdToken = new MDToken((uint)token);
-			if (mdToken.Table != MD.Table.Method)
+			rid = mdToken.Rid;
+			return mdToken.Table == MD.Table.Method;
+		}
+
+		// The rid is the method's rid in the file that owner was read from, owner could've been moved to another module
+		bool TryGetMethodWithNamespaces(MethodDef owner, uint rid, [NotNullWhen(true)] out MethodDef? method) {
+			method = null;
+			if (PdbUtils.GetOriginalModule(owner) is not ModuleDefMD md)
 				return false;
-			method = md.ResolveMethod(mdToken.Rid);
+			// The metadata is null if the module was disposed
+			if (md.Metadata is not null)
+				method = md.ResolveMethod(rid);
+			else {
+				if (!disposedModuleToMethods.TryGetValue(md, out var methods)) {
+					disposedModuleToMethods.Add(md, methods = []);
+					foreach (var type in module.GetTypes()) {
+						if (type is null)
+							continue;
+						foreach (var movedMethod in type.Methods) {
+							if (movedMethod is MethodDefMD mdMethod && mdMethod.ReaderModule == md)
+								methods[mdMethod.OrigRid] = mdMethod;
+						}
+					}
+				}
+				methods.TryGetValue(rid, out method);
+			}
 			return method is not null;
 		}
 
@@ -1073,8 +1108,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			int count = namespaces.Count;
 			for (int i = 0; i < count; i++) {
 				// Debuggers only follow one "@<token>" string
-				if (!TryGetMethodWithNamespaces(namespaces[i], out _))
-					WriteNamespace(ref info, namespaces[i]);
+				if (!TryGetMethodRid(namespaces[i], out _))
+					WriteNamespace(ref info, namespaces[i], PdbUtils.GetOriginalModule(method) == module ? error : warning);
 			}
 		}
 
