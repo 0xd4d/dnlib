@@ -4942,6 +4942,11 @@ namespace dnlib.DotNet.Writer {
 					MetadataHeader.GetHeapNameBytes(name, out bool isValid);
 					if (!isValid)
 						Error("Metadata heap name '{0}' has more than {1} bytes or a char > 0xFF. It's truncated and chars > 0xFF are written as '?'.", name, MetadataHeader.MaxHeapNameLength - 1);
+					// The CLR doesn't load such a file. If the original file has the heap, the new file isn't worse.
+					else if (String2.IsNullOrEmpty(name) && heap is not DataReaderHeap { OptionalOriginalStream: not null })
+						Error("A metadata heap has an empty name");
+					else if (name is not null && name.IndexOf('\0') >= 0)
+						Warning("Metadata heap name '{0}' has a NUL. The rest of the name can't be read.", name.Replace("\0", "\\0"));
 				}
 			}
 

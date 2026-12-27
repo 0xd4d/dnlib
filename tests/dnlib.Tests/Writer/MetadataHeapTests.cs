@@ -241,5 +241,31 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal("text", loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, null));
 			}
 		}
+
+		// No CLR loads a file that has a heap with an empty name
+		[Theory]
+		[InlineData("", true)]
+		[InlineData("#A\0B", false)]
+		public void NameThatCannotBeRead(string name, bool isError) {
+			using var module = ModuleDefMD.Load(CompiledImage);
+			byte[] WriteHeap(ILogger? logger) => Write(module, options => {
+				options.Logger = logger;
+				options.MetadataOptions.CustomHeaps.Add(new CustomHeap(name, customData));
+			});
+
+			if (isError)
+				Assert.Contains("empty name", Assert.Throws<ModuleWriterException>(() => WriteHeap(null)).Message, System.StringComparison.Ordinal);
+			else {
+				var warnings = new WarningCounter();
+				WriteHeap(warnings);
+				Assert.Equal(1, warnings.Count);
+			}
+
+			// A heap of the original file can be kept
+			using var original = ModuleDefMD.Load(WriteHeap(DummyLogger.NoThrowInstance));
+			using var written = ModuleDefMD.Load(Write(original, options => options.MetadataOptions.PreserveHeapOrder(original, addCustomHeaps: true)));
+			Assert.Equal(GetStreamNames(original), GetStreamNames(written));
+			Assert.Equal(6, GetStreamNames(written).Length);
+		}
 	}
 }
