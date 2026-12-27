@@ -338,6 +338,95 @@ namespace dnlib.Tests.Importing {
 				importer.ImportAsTypeSig(modifiedType, null, new[] { typeof(System.Runtime.CompilerServices.IsConst) }).FullName);
 		}
 
+		// The C++ compiler writes 'const char*' and 'long*' as a pointer to a type with a modifier. The parameter's own modifiers
+		// (ParameterInfo.GetOptionalCustomModifiers()) don't have it, and the runtime didn't find the imported method.
+		[Fact]
+		public void ModifiersInsideOtherTypesAreImported() {
+			var created = new CreatedModule();
+			var types = created.Module.CorLibTypes;
+			var isConst = types.GetTypeRef("System.Runtime.CompilerServices", "IsConst");
+			var isLong = types.GetTypeRef("System.Runtime.CompilerServices", "IsLong");
+			var constInt = new CModOptSig(isConst, types.Int32);
+			var genericType = new TypeDefUser("Ns", "Generic`1", types.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			genericType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			created.Module.Types.Add(genericType);
+			var signatures = new TypeSig[] {
+				new PtrSig(constInt),
+				new ByRefSig(new CModOptSig(isConst, new CModReqdSig(isLong, types.Int32))),
+				new SZArraySig(constInt),
+				new ArraySig(constInt, 2U, Array.Empty<uint>(), new int[2]),
+				new CModOptSig(isLong, new PtrSig(new CModOptSig(isConst, new PtrSig(constInt)))),
+				new GenericInstSig(new ClassSig(genericType), constInt),
+				new SZArraySig(new GenericInstSig(new ClassSig(genericType), new SZArraySig(constInt))),
+			};
+			for (int i = 0; i < signatures.Length; i++) {
+				var method = created.AddMethod("Method" + i, OpCodes.Ldnull.ToInstruction(), OpCodes.Throw.ToInstruction());
+				method.MethodSig!.Params.Add(signatures[i]);
+				method.MethodSig.RetType = signatures[i];
+				if (signatures[i] is not ByRefSig)
+					created.AddField("Field" + i, signatures[i]);
+			}
+			using var loaded = new LoadedAssembly(created.Write());
+			var type = loaded.Assembly.GetType("Ns.Type")!;
+			var importer = CreateImporter();
+
+			for (int i = 0; i < signatures.Length; i++) {
+				var expected = signatures[i].FullName;
+				if (TestRuntime.IsMonoDotNet) {
+					// It returns the modifiers inside a by-ref type as the modifiers of the by-ref type
+					if (signatures[i] is ByRefSig)
+						continue;
+					// This runtime only has the modifiers of the type itself
+					bool isModified = signatures[i] is ModifierSig;
+					expected = expected.Replace(" modopt(System.Runtime.CompilerServices.IsConst)", "").Replace(" modreq(System.Runtime.CompilerServices.IsLong)", "");
+					Assert.Equal(isModified, expected.Contains("IsLong", StringComparison.Ordinal));
+				}
+				var method = importer.Import(type.GetMethod("Method" + i)!);
+				Assert.Equal(expected, method.MethodSig!.RetType.FullName);
+				Assert.Equal(expected, method.MethodSig.Params[0].FullName);
+				if (type.GetField("Field" + i) is { } field)
+					Assert.Equal(expected, importer.Import(field).FieldSig!.Type.FullName);
+			}
+		}
+
+		public unsafe class NestedGenericArguments {
+			public List<Dictionary<int, string>>? Field;
+			public volatile List<Dictionary<int, string>[]>[]? VolatileField;
+			public List<delegate* unmanaged[Cdecl]<Dictionary<int, string>, int*, void>[]>? FunctionPointer;
+			public delegate*<int, delegate* unmanaged[Stdcall]<int, int, void>, delegate*<int*, void>>[]? FunctionPointers;
+			public List<Dictionary<int, string>> Method(ref List<Dictionary<int, string>> byRef, in KeyValuePair<int, List<KeyValuePair<int, int>>> pair) => byRef;
+		}
+
+		// .NET's Mono VM stops the process if the modifiers of a generic argument are read, and the outermost generic type has
+		// fewer generic arguments
+		[Fact]
+		public void GenericArgumentsInsideGenericArguments() {
+			var importer = CreateImporter();
+			var comparer = new SigComparer();
+			var type = typeof(NestedGenericArguments);
+			const string list = "System.Collections.Generic.List`1<System.Collections.Generic.Dictionary`2<System.Int32,System.String>";
+
+			foreach (var (name, expected) in new[] {
+				(nameof(NestedGenericArguments.Field), list + ">"),
+				(nameof(NestedGenericArguments.VolatileField), list + "[]>[] modreq(System.Runtime.CompilerServices.IsVolatile)"),
+				(nameof(NestedGenericArguments.FunctionPointer), "System.Collections.Generic.List`1<System.Void (System.Collections.Generic.Dictionary`2<System.Int32,System.String>,System.Int32*)[]>"),
+				(nameof(NestedGenericArguments.FunctionPointers), "System.Void (System.Int32*) (System.Int32,System.Void (System.Int32,System.Int32))[]"),
+			}) {
+				var field = type.GetField(name)!;
+				var imported = importer.Import(field);
+				Assert.Equal(expected, imported.FieldSig!.Type.FullName);
+				Assert.True(comparer.Equals(imported, field));
+				Assert.Equal(comparer.GetHashCode(imported), comparer.GetHashCode(field));
+				// The modified type of the field
+				Assert.Equal(expected, importer.ImportAsTypeSig(field.GetModifiedFieldType()).FullName);
+			}
+			var method = type.GetMethod(nameof(NestedGenericArguments.Method))!;
+			var importedMethod = importer.Import(method)!;
+			Assert.Equal(list + ">&", importedMethod.MethodSig!.Params[0].FullName);
+			Assert.Equal(list + ">", importedMethod.MethodSig.RetType.FullName);
+			Assert.True(comparer.Equals(importedMethod, method));
+		}
+
 		public unsafe class FunctionPointers {
 			public delegate*<int, string, void> Managed;
 			public delegate* unmanaged[Cdecl]<byte, long> Unmanaged;

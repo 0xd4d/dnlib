@@ -4169,6 +4169,8 @@ exit:;
 		bool FnPtrPartEquals(TypeSig? a, Type? b, Type? modifiedB) {
 			if (modifiedB is null)
 				return SigPartEquals(a, b, null);
+			if (!modifiedB.CanReadInnerModifiers(isFnPtrPart: true))
+				return SigPartEquals(a, b, modifiedB);
 			return ModifiersEquals(a, modifiedB.GetRequiredCustomModifiers2(), modifiedB.GetOptionalCustomModifiers2(), out var a2) &&
 				SigPartEquals(a2, b, modifiedB);
 		}

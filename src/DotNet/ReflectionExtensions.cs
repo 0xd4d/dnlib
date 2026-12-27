@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Reflection;
 using System.Text;
 
@@ -13,6 +14,10 @@ namespace dnlib.DotNet {
 	static class ReflectionExtensions {
 		// The class of the types that the runtime creates (System.RuntimeType)
 		static readonly Type runtimeType = typeof(object).GetType();
+
+		// true if it's .NET with the Mono VM (eg. on s390x, Android, iOS, WebAssembly). It doesn't have the class Mono.Runtime of
+		// the Mono that implements .NET Framework. (It must be before the fields that use it.)
+		static readonly bool isMonoDotNet = Type.GetType("Mono.RuntimeStructs, System.Private.CoreLib", throwOnError: false) is not null;
 
 		public static void GetTypeNamespaceAndName_TypeDefOrRef(this Type type, out string @namespace, out string name) {
 			Debug2.Assert(type.IsTypeDef());
@@ -237,6 +242,19 @@ namespace dnlib.DotNet {
 			return modifiedArgs.Length == genericArguments.Length ? modifiedArgs : null;
 		}
 
+		/// <summary>
+		/// Checks whether the modifiers of <paramref name="modifiedType"/> can be read. It's a type inside another type.
+		/// .NET's Mono VM looks for them in the wrong type: they can be the modifiers of the outermost type, and inside a
+		/// generic argument it can terminate the process (an assertion). They're only right if it's the return type or a
+		/// parameter type of a function pointer.
+		/// </summary>
+		/// <param name="modifiedType">Modified type</param>
+		/// <param name="isFnPtrPart"><c>true</c> if it's the return type or a parameter type of a function pointer</param>
+		internal static bool CanReadInnerModifiers(this Type modifiedType, bool isFnPtrPart) =>
+			!isMonoDotNet || (isFnPtrPart && !modifiedType.IsFunctionPointer2()) ||
+			// A MetadataLoadContext's type
+			ModifiedTypeReflection.modifiedType?.IsAssignableFrom(modifiedType.GetType()) != true;
+
 		static class ModifiedTypeReflection {
 			// The class is internal so typeof() can't be used. It's looked up in CoreLib so a user type with the same
 			// name can't match. It's null if the runtime doesn't have modified types (.NET Framework, < .NET 8).
@@ -255,7 +273,7 @@ namespace dnlib.DotNet {
 				return FnPtrReflection.getModifiedParameterType?.Invoke(self);
 #endif
 			}
-			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException) {
+			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException or TypeLoadException or IOException or BadImageFormatException) {
 				return null;
 			}
 		}
@@ -272,10 +290,18 @@ namespace dnlib.DotNet {
 				return FnPtrReflection.getModifiedFieldType?.Invoke(self);
 #endif
 			}
-			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException) {
+			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException or TypeLoadException or IOException or BadImageFormatException) {
 				return null;
 			}
 		}
+
+		/// <summary>
+		/// Checks whether <paramref name="type"/> contains other types in a signature that can have custom modifiers. Only
+		/// its modified type has them.
+		/// </summary>
+		/// <param name="type">The type</param>
+		public static bool CanContainModifiers(this Type type) =>
+			type.HasElementType || type.IsGenericType || type.IsFunctionPointer2();
 
 		/// <summary>
 		/// Checks whether <paramref name="type"/> is a function pointer or has a function pointer element type
@@ -338,7 +364,7 @@ namespace dnlib.DotNet {
 			int count = 0;
 			bool same = false;
 			var modRetType = modifiedType.GetFunctionPointerReturnType2();
-			if (modRetType is not null) {
+			if (modRetType is not null && modRetType.CanReadInnerModifiers(isFnPtrPart: true)) {
 				foreach (var modifier in modRetType.GetOptionalCustomModifiers2()) {
 					if (IsCallConvType(modifier, out var modName)) {
 						count++;
@@ -370,7 +396,7 @@ namespace dnlib.DotNet {
 				return FnPtrReflection.getModifiedPropertyType?.Invoke(self);
 #endif
 			}
-			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException) {
+			catch (Exception ex) when (ex is NotSupportedException or NotImplementedException or TypeLoadException or IOException or BadImageFormatException) {
 				return null;
 			}
 		}

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Reflection;
 
 namespace dnlib.DotNet {
@@ -257,9 +258,31 @@ namespace dnlib.DotNet {
 		/// <returns>The imported type or <c>null</c> if <paramref name="type"/> is invalid</returns>
 		public TypeSig? ImportAsTypeSigOrNull(Type? type) => ImportAsTypeSigOrNull(type, null, null);
 
-		// Imports a type in a signature, eg. the type of a field or parameter, an element type or a generic argument
-		TypeSig? ImportSigPart(Type? type, Type? modifiedType) =>
+		// Imports a type in a signature without its own modifiers (but with the modifiers of its element type etc.), eg. the
+		// type of a field or parameter
+		TypeSig? ImportSigPartWithoutModifiers(Type? type, Type? modifiedType) =>
 			ImportAsTypeSigOrNull(type, type.IsGenericInstTypeInSignature(), modifiedType);
+
+		// Imports the type of a field or parameter
+		TypeSig? ImportMemberType(Type type, Type? modifiedType) {
+			if (modifiedType is not null) {
+				try {
+					return ImportSigPartWithoutModifiers(type, modifiedType);
+				}
+				catch (Exception ex) when (ex is NotSupportedException or NotImplementedException or TypeLoadException or IOException or BadImageFormatException) {
+					// The runtime couldn't load the type of a modifier. Import the type without its inner modifiers.
+				}
+			}
+			return ImportSigPartWithoutModifiers(type, null);
+		}
+
+		// Imports a type in a signature, eg. an element type, a generic argument or a function pointer's parameter type
+		TypeSig? ImportSigPart(Type? type, Type? modifiedType, bool isFnPtrPart = false) {
+			var ts = ImportSigPartWithoutModifiers(type, modifiedType);
+			if (modifiedType is null || !modifiedType.CanReadInnerModifiers(isFnPtrPart))
+				return ts;
+			return AddModifiers(ts, modifiedType.GetRequiredCustomModifiers2(), modifiedType.GetOptionalCustomModifiers2());
+		}
 
 		/// <param name="type">The type</param>
 		/// <param name="treatAsGenericInst">See <see cref="ReflectionExtensions.IsGenericInstTypeInSignature(Type)"/></param>
@@ -361,17 +384,10 @@ namespace dnlib.DotNet {
 			// can't tell Default from VarArg and needs a modified type to get the unmanaged calling convention.
 			var cc = ReflectionExtensions.GetFunctionPointerCallingConvention(type, modifiedType, out _);
 			var sig = new MethodSig(cc ?? (type.IsUnmanagedFunctionPointer2() ? CallingConvention.Unmanaged : CallingConvention.Default));
-			sig.RetType = ImportFnPtrPart(retType, modRetType);
+			sig.RetType = ImportSigPart(retType, modRetType, isFnPtrPart: true);
 			for (int i = 0; i < paramTypes.Length; i++)
-				sig.Params.Add(InvalidTypeSig.IfNull(ImportFnPtrPart(paramTypes[i], modParamTypes?[i])));
+				sig.Params.Add(InvalidTypeSig.IfNull(ImportSigPart(paramTypes[i], modParamTypes?[i], isFnPtrPart: true)));
 			return new FnPtrSig(sig);
-		}
-
-		TypeSig? ImportFnPtrPart(Type? type, Type? modifiedType) {
-			var ts = ImportSigPart(type, modifiedType);
-			if (modifiedType is null)
-				return ts;
-			return AddModifiers(ts, modifiedType.GetRequiredCustomModifiers2(), modifiedType.GetOptionalCustomModifiers2());
 		}
 
 		readonly ITypeDefOrRef? TryResolve(TypeRef? tr) {
@@ -608,6 +624,11 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Imports a <see cref="MethodBase"/> as a <see cref="IMethod"/>. This will be either
 		/// a <see cref="MemberRef"/> or a <see cref="MethodSpec"/>.
+		/// <para>
+		/// Before .NET 8 (and in .NET Framework and Mono), reflection doesn't have the custom modifiers of an element type or a
+		/// generic argument, eg. of <c>const char*</c> in a C++/CLI method. If the signature has one, the runtime doesn't find
+		/// the method. Import the method from a <see cref="ModuleDef"/> instead.
+		/// </para>
 		/// </summary>
 		/// <param name="methodBase">The method</param>
 		/// <returns>The imported method or <c>null</c> if <paramref name="methodBase"/> is invalid
@@ -742,8 +763,8 @@ namespace dnlib.DotNet {
 
 		TypeSig? ImportParameterType(ParameterInfo p) {
 			var type = p.ParameterType;
-			var modifiedType = type.ContainsFunctionPointer() ? p.GetModifiedParameterType2() : null;
-			return AddModifiers(ImportSigPart(type, modifiedType), p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers());
+			var modifiedType = type.CanContainModifiers() ? p.GetModifiedParameterType2() : null;
+			return AddModifiers(ImportMemberType(type, modifiedType), p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers());
 		}
 
 		static CallingConvention GetCallingConvention(MethodBase mb) {
@@ -788,6 +809,11 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Imports a <see cref="FieldInfo"/> as a <see cref="MemberRef"/>
+		/// <para>
+		/// Before .NET 8 (and in .NET Framework and Mono), reflection doesn't have the custom modifiers of an element type or a
+		/// generic argument. If the signature has one, the runtime doesn't find the field. Import the field from a
+		/// <see cref="ModuleDef"/> instead.
+		/// </para>
 		/// </summary>
 		/// <param name="fieldInfo">The field</param>
 		/// <returns>The imported field or <c>null</c> if <paramref name="fieldInfo"/> is invalid
@@ -828,11 +854,11 @@ namespace dnlib.DotNet {
 			}
 
 			var fieldType = origField.FieldType;
-			var modifiedFieldType = fieldType.ContainsFunctionPointer() ? origField.GetModifiedFieldType2() : null;
+			var modifiedFieldType = fieldType.CanContainModifiers() ? origField.GetModifiedFieldType2() : null;
 			FieldSig fieldSig;
 			var oldContext = UseSignatureContext(parent);
 			try {
-				fieldSig = new FieldSig(AddModifiers(ImportSigPart(fieldType, modifiedFieldType),
+				fieldSig = new FieldSig(AddModifiers(ImportMemberType(fieldType, modifiedFieldType),
 					origField.GetRequiredCustomModifiers(), origField.GetOptionalCustomModifiers()));
 			}
 			finally {
@@ -1543,6 +1569,11 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Imports a <see cref="MethodBase"/> as a <see cref="IMethod"/>. This will be either
 		/// a <see cref="MemberRef"/> or a <see cref="MethodSpec"/>.
+		/// <para>
+		/// Before .NET 8 (and in .NET Framework and Mono), reflection doesn't have the custom modifiers of an element type or a
+		/// generic argument, eg. of <c>const char*</c> in a C++/CLI method. If the signature has one, the runtime doesn't find
+		/// the method. Import the method from a <see cref="ModuleDef"/> instead.
+		/// </para>
 		/// </summary>
 		/// <param name="methodBase">The method</param>
 		/// <returns>The imported method. It's <c>null</c> only if <paramref name="methodBase"/> is <c>null</c>.</returns>
@@ -1553,6 +1584,11 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Imports a <see cref="FieldInfo"/> as a <see cref="MemberRef"/>
+		/// <para>
+		/// Before .NET 8 (and in .NET Framework and Mono), reflection doesn't have the custom modifiers of an element type or a
+		/// generic argument. If the signature has one, the runtime doesn't find the field. Import the field from a
+		/// <see cref="ModuleDef"/> instead.
+		/// </para>
 		/// </summary>
 		/// <param name="fieldInfo">The field</param>
 		/// <returns>The imported field. It's <c>null</c> only if <paramref name="fieldInfo"/> is <c>null</c>.</returns>
