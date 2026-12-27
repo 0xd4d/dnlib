@@ -1485,6 +1485,8 @@ namespace dnlib.DotNet.Writer {
 
 			if (module.Types.Count == 0 || module.Types[0] is null)
 				Error("Missing global <Module> type");
+			else if (IsGlobalTypeReplaced(module.Types[0]))
+				Warning("The first type in ModuleDef.Types is '{0}' but it should be the global type (<Module>). The runtime uses the first type as the global type: '{0}' can't be used, and <Module>'s methods aren't global methods.", module.Types[0]);
 
 			if (module is ModuleDefMD moduleDefMD) {
 				if (PreserveStringsOffsets)
@@ -1496,6 +1498,20 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			Create();
+		}
+
+		// The global type can have any name (obfuscators rename it), so the name alone is only enough if it's the right one
+		bool IsGlobalTypeReplaced(TypeDef firstType) {
+			if (firstType.Name == "<Module>")
+				return false;
+			if (module is ModuleDefMD mod)
+				return mod.ResolveTypeDef(1) != firstType;
+			var types = module.Types;
+			for (int i = 1; i < types.Count; i++) {
+				if (types[i] is TypeDef type && type.Name == "<Module>" && UTF8String.IsNullOrEmpty(type.Namespace))
+					return true;
+			}
+			return false;
 		}
 
 		/// <summary>

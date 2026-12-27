@@ -398,12 +398,38 @@ namespace dnlib.Tests.Writer {
 
 		sealed class ErrorCollector : ILogger {
 			readonly System.Collections.Generic.List<string> errors;
-			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
+			readonly LoggerEvent collectedEvent;
+			public ErrorCollector(System.Collections.Generic.List<string> errors, LoggerEvent collectedEvent = LoggerEvent.Error) {
+				this.errors = errors;
+				this.collectedEvent = collectedEvent;
+			}
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
-				if (loggerEvent == LoggerEvent.Error)
+				if (loggerEvent == collectedEvent)
 					errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
-			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != collectedEvent;
+		}
+
+		// The first type is the global type, whatever its name is
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AnotherTypeBeforeTheGlobalTypeIsAWarning(bool read) {
+			using var readModule = created.WriteAndRead();
+			ModuleDef module = read ? readModule : created.Module;
+			module.GlobalType!.Name = "Renamed";
+			module.Write(new MemoryStream());
+
+			module.GlobalType.Name = "<Module>";
+			var type = new TypeDefUser("Ns", "First", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Insert(0, type);
+			var warnings = new System.Collections.Generic.List<string>();
+			module.Write(new MemoryStream(), new ModuleWriterOptions(module) { MetadataLogger = new ErrorCollector(warnings, LoggerEvent.Warning) });
+			Assert.Contains("Ns.First", Assert.Single(warnings), StringComparison.Ordinal);
+
+			module.Types.Remove(type);
+			module.Types.Add(type);
+			module.Write(new MemoryStream());
 		}
 
 		// The token of an instruction can be the row of a signature or of the assembly. A reader only returns
