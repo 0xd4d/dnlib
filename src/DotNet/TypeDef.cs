@@ -636,9 +636,13 @@ namespace dnlib.DotNet {
 
 		// Checks if a base type is the core library's System.<name1> or System.<name2>
 		static bool IsCorLibType(ITypeDefOrRef baseType, UTF8String name1, UTF8String? name2 = null) {
-			// The CLR also loads a generic instance without type arguments, and ignores custom modifiers before it
-			if (baseType is TypeSpec ts && ts.TypeSig.RemoveModifiers() is GenericInstSig { GenericArguments.Count: 0, GenericType: ClassOrValueTypeSig genericType }) {
-				if (genericType.TypeDefOrRef is not ITypeDefOrRef type)
+			// The CLR also loads a generic instance without type arguments, and ignores custom modifiers before it. Only Mono
+			// loads a type whose base type is a TypeSpec with the signature `class System.ValueType`.
+			if (baseType is TypeSpec ts) {
+				var sig = ts.TypeSig.RemoveModifiers();
+				if (sig is GenericInstSig { GenericArguments.Count: 0 } genericInstSig)
+					sig = genericInstSig.GenericType;
+				if (sig is not ClassOrValueTypeSig { TypeDefOrRef: { } type })
 					return false;
 				baseType = type;
 			}

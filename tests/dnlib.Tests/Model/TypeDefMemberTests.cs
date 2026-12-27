@@ -377,15 +377,24 @@ public sealed class SealedClass { public class Nested { } }
 			Assert.False(other.IsDelegate);
 		}
 
-		// A base type that's a TypeSpec (eg. a generic instance) isn't System.Enum or System.MulticastDelegate
-		[Fact]
-		public void ATypeSpecBaseTypeIsNeitherAnEnumNorADelegate() {
-			var enumRef = module.CorLibTypes.GetTypeRef("System", "Enum");
-			var type = new TypeDefUser("Ns", "Type", new TypeSpecUser(new ClassSig(enumRef)));
+		// Mono loads a type whose base type is a TypeSpec with the signature `class System.Enum`, the CLR doesn't
+		[Theory]
+		[InlineData("Enum", false, true, true, false)]
+		[InlineData("Enum", true, true, true, false)]
+		[InlineData("ValueType", false, true, false, false)]
+		[InlineData("MulticastDelegate", false, false, false, true)]
+		[InlineData("Object", false, false, false, false)]
+		public void TheBaseTypeCanBeATypeSpecWithAClassSignature(string baseTypeName, bool isValueTypeSig, bool isValueType, bool isEnum, bool isDelegate) {
+			var baseTypeRef = module.CorLibTypes.GetTypeRef("System", baseTypeName);
+			TypeSig baseTypeSig = isValueTypeSig ? new ValueTypeSig(baseTypeRef) : new ClassSig(baseTypeRef);
+			var type = new TypeDefUser("Ns", "Type", new TypeSpecUser(baseTypeSig));
 			module.Types.Add(type);
 
-			Assert.False(type.IsEnum);
-			Assert.False(type.IsDelegate);
+			Assert.Equal(isValueType, type.IsValueType);
+			Assert.Equal(isEnum, type.IsEnum);
+			Assert.Equal(isDelegate, type.IsDelegate);
+			type.BaseType = new TypeSpecUser(new SZArraySig(baseTypeSig));
+			Assert.False(type.IsValueType || type.IsEnum || type.IsDelegate);
 		}
 	}
 }
