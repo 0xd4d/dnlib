@@ -2,9 +2,11 @@
 
 using System;
 using System.IO;
+using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.PE;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Writer {
@@ -69,6 +71,30 @@ namespace dnlib.Tests.Writer {
 			list.SetOffset((FileOffset)0x200, (RVA)0x2000);
 			Assert.Equal(((uint)length, virtualSize), (list.GetFileLength(), list.GetVirtualSize()));
 			Assert.Equal(data, WriteChunk(list));
+		}
+
+		// The strings are UTF-8 in the file
+		[Fact]
+		public void ImportedNamesCanHaveNonAsciiChars() {
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image);
+			var options = new ModuleWriterOptions(module);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.ChunksCreated) {
+					((ModuleWriter)e.Writer).ImportDirectory.DllToImport = "\u00E9.dll";
+					((ModuleWriter)e.Writer).ImportDirectory.EntryPointName = "\u4E2D";
+				}
+			};
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+
+			var peImage = new dnlib.PE.PEImage(stream.ToArray());
+			// IMAGE_IMPORT_DESCRIPTOR: OriginalFirstThunk is at offset 0, Name is at offset 12
+			var descriptor = peImage.CreateReader(peImage.ImageNTHeaders.OptionalHeader.DataDirectories[1].VirtualAddress);
+			uint lookupTable = descriptor.ReadUInt32();
+			descriptor.Position = 12;
+			Assert.Equal("\u00E9.dll", peImage.CreateReader((RVA)descriptor.ReadUInt32()).TryReadZeroTerminatedUtf8String());
+			uint hintName = peImage.CreateReader((RVA)lookupTable).ReadUInt32();
+			Assert.Equal("\u4E2D", peImage.CreateReader((RVA)(hintName + 2)).TryReadZeroTerminatedUtf8String());
 		}
 
 		// A chunk that writes fewer bytes than its length

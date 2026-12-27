@@ -76,9 +76,9 @@ namespace dnlib.DotNet.Writer {
 			stringsPadding = (int)(rva.AlignUp(STRINGS_ALIGNMENT) - rva);
 			length += (uint)stringsPadding;
 			CorXxxMainRVA = rva + length;
-			length += 2 + (uint)EntryPointName.Length + 1;
+			length += 2 + (uint)Encoding.UTF8.GetByteCount(EntryPointName) + 1;
 			dllToImportRVA = rva + length;
-			length += (uint)DllToImport.Length + 1;
+			length += (uint)Encoding.UTF8.GetByteCount(DllToImport) + 1;
 			length++;
 		}
 
