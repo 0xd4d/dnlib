@@ -366,22 +366,31 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		protected override void ErrorImpl(string message) => helper.Error(message);
 
-		/// <inheritdoc/>
-		protected override void WriteInlineField(ref ArrayWriter writer, Instruction instr) => writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		private protected override void Warning(string message) => (helper as Metadata)?.WarningFromMethodBodyWriter(message);
+
+		void WriteToken(ref ArrayWriter writer, Instruction instr) {
+			if (IsUnreachableAndHasNoOperand(instr))
+				writer.WriteUInt32(uint.MaxValue);
+			else
+				writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		}
 
 		/// <inheritdoc/>
-		protected override void WriteInlineMethod(ref ArrayWriter writer, Instruction instr) => writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		protected override void WriteInlineField(ref ArrayWriter writer, Instruction instr) => WriteToken(ref writer, instr);
 
 		/// <inheritdoc/>
-		protected override void WriteInlineSig(ref ArrayWriter writer, Instruction instr) => writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		protected override void WriteInlineMethod(ref ArrayWriter writer, Instruction instr) => WriteToken(ref writer, instr);
 
 		/// <inheritdoc/>
-		protected override void WriteInlineString(ref ArrayWriter writer, Instruction instr) => writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		protected override void WriteInlineSig(ref ArrayWriter writer, Instruction instr) => WriteToken(ref writer, instr);
 
 		/// <inheritdoc/>
-		protected override void WriteInlineTok(ref ArrayWriter writer, Instruction instr) => writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		protected override void WriteInlineString(ref ArrayWriter writer, Instruction instr) => WriteToken(ref writer, instr);
 
 		/// <inheritdoc/>
-		protected override void WriteInlineType(ref ArrayWriter writer, Instruction instr) => writer.WriteUInt32(helper.GetToken(instr.Operand).Raw);
+		protected override void WriteInlineTok(ref ArrayWriter writer, Instruction instr) => WriteToken(ref writer, instr);
+
+		/// <inheritdoc/>
+		protected override void WriteInlineType(ref ArrayWriter writer, Instruction instr) => WriteToken(ref writer, instr);
 	}
 }

@@ -31,6 +31,9 @@ namespace dnlib.DotNet.Writer {
 		uint firstInstructionOffset;
 		int errors;
 		MaxStackCalculator maxStackCalculator = MaxStackCalculator.Create();
+		// Only created if an instruction has no operand
+		HashSet<Instruction>? reachableInstructions;
+		bool hasWarnedAboutOperand;
 
 		/// <summary>
 		/// <c>true</c> if there was at least one error
@@ -56,6 +59,8 @@ namespace dnlib.DotNet.Writer {
 			ResetOffsets();
 			firstInstructionOffset = 0;
 			errors = 0;
+			reachableInstructions = null;
+			hasWarnedAboutOperand = false;
 		}
 
 		/// <summary>
@@ -74,6 +79,39 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="message">Error message</param>
 		protected virtual void ErrorImpl(string message) {
+		}
+
+		private protected virtual void Warning(string message) {
+		}
+
+		// One warning per method is enough, there can be many such instructions
+		void WarnAboutUnreachableOperand() {
+			if (hasWarnedAboutOperand)
+				return;
+			hasWarnedAboutOperand = true;
+			Warning("An instruction that can't be reached has no operand or an invalid operand (null)");
+		}
+
+		/// <summary>
+		/// Checks if an instruction has no operand and can't be reached, and logs a warning if so. Obfuscators add code
+		/// that is never executed and has invalid tokens, indexes of locals, etc. The reader sets such an operand
+		/// to <c>null</c>. The runtimes don't compile the code, so any value can be written.
+		/// </summary>
+		/// <param name="instr">Instruction</param>
+		private protected bool IsUnreachableAndHasNoOperand(Instruction instr) {
+			if (instr.Operand is not null || CanBeReached(instr))
+				return false;
+			WarnAboutUnreachableOperand();
+			return true;
+		}
+
+		bool CanBeReached(Instruction instr) {
+			if (reachableInstructions is null) {
+				reachableInstructions = [];
+				maxStackCalculator.Reset(instructions, exceptionHandlers);
+				maxStackCalculator.Calculate(out _, reachableInstructions);
+			}
+			return reachableInstructions.Contains(instr);
 		}
 
 		/// <summary>
@@ -309,9 +347,16 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineBrTarget(ref ArrayWriter writer, Instruction instr) {
+			if (IsUnreachableAndHasNoOperand(instr)) {
+				WriteBranchToItself(ref writer, instr);
+				return;
+			}
 			uint displ = unchecked(GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 4));
 			writer.WriteUInt32(displ);
 		}
+
+		// The runtimes check the target of all branches, also those that can't be reached: it must be an instruction
+		static void WriteBranchToItself(ref ArrayWriter writer, Instruction instr) => writer.WriteInt32(-instr.GetSize());
 
 		/// <summary>
 		/// Writes an <see cref="OperandType.InlineField"/> operand
@@ -406,7 +451,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineSwitch(ref ArrayWriter writer, Instruction instr) {
 			if (instr.Operand is not IList<Instruction?> targets) {
-				Error("switch operand is not a list of instructions");
+				if (!IsUnreachableAndHasNoOperand(instr))
+					Error("switch operand is not a list of instructions");
 				writer.WriteInt32(0);
 			}
 			else {
@@ -414,7 +460,12 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(targets.Count);
 				for (int i = 0; i < targets.Count; i++) {
 					var target = targets[i];
-					writer.WriteUInt32(unchecked(GetOffset(target) - offsetAfter));
+					if (target is null && !CanBeReached(instr)) {
+						WarnAboutUnreachableOperand();
+						WriteBranchToItself(ref writer, instr);
+					}
+					else
+						writer.WriteUInt32(unchecked(GetOffset(target) - offsetAfter));
 				}
 			}
 		}
@@ -440,7 +491,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineVar(ref ArrayWriter writer, Instruction instr) {
 			if (instr.Operand is not IVariable variable) {
-				Error("Operand is not a local/arg");
+				if (!IsUnreachableAndHasNoOperand(instr))
+					Error("Operand is not a local/arg");
 				writer.WriteUInt16(0);
 			}
 			else {
@@ -460,6 +512,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineBrTarget(ref ArrayWriter writer, Instruction instr) {
+			if (IsUnreachableAndHasNoOperand(instr)) {
+				writer.WriteSByte((sbyte)-instr.GetSize());
+				return;
+			}
 			int displ = unchecked((int)(GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 1)));
 			if (displ is >= sbyte.MinValue and <= sbyte.MaxValue)
 				writer.WriteSByte((sbyte)displ);
@@ -506,7 +562,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineVar(ref ArrayWriter writer, Instruction instr) {
 			if (instr.Operand is not IVariable variable) {
-				Error("Operand is not a local/arg");
+				if (!IsUnreachableAndHasNoOperand(instr))
+					Error("Operand is not a local/arg");
 				writer.WriteByte(0);
 			}
 			else {

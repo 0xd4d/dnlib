@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -486,6 +487,116 @@ namespace dnlib.Tests.Writer {
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
 			using var module = ModuleDefMD.Load(stream.ToArray());
 			Assert.Equal(Code.Ret, CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Last().OpCode.Code);
+		}
+
+		sealed class RecordingLogger : ILogger {
+			public readonly List<string> Warnings = [];
+
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				var message = string.Format(CultureInfo.InvariantCulture, format, args);
+				if (loggerEvent == LoggerEvent.Error)
+					throw new ModuleWriterException(message);
+				if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(message);
+			}
+
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;
+		}
+
+		static readonly OpCode[] opCodesOfUnreadableOperands = [
+			OpCodes.Call, OpCodes.Newobj, OpCodes.Ldsfld, OpCodes.Ldtoken, OpCodes.Newarr, OpCodes.Castclass, OpCodes.Calli, OpCodes.Ldloc,
+			OpCodes.Ldloc_S, OpCodes.Ldarg, OpCodes.Ldarga_S, OpCodes.Br, OpCodes.Br_S, OpCodes.Beq, OpCodes.Beq_S, OpCodes.Leave_S, OpCodes.Switch,
+		];
+		public static TheoryData<Code> OpCodesOfUnreadableOperands => [.. opCodesOfUnreadableOperands.Select(a => a.Code)];
+
+		static CreatedModule CreateIntMethod(params Instruction[] instructions) {
+			var created = new CreatedModule();
+			created.AddMethod("M", instructions).ReturnType = created.Module.CorLibTypes.Int32;
+			return created;
+		}
+
+		// Obfuscators add code that is never executed and has invalid tokens, indexes and branches: the reader returns null.
+		// It was an error, so the file couldn't be written.
+		[Theory]
+		[MemberData(nameof(OpCodesOfUnreadableOperands))]
+		public void InstructionWithoutAnOperandIsAWarningIfItCanNotBeReached(Code code) {
+			var created = CreateIntMethod(OpCodes.Ldc_I4_5.ToInstruction(), OpCodes.Ret.ToInstruction(), new Instruction(opCodesOfUnreadableOperands.Single(a => a.Code == code), null), OpCodes.Ldnull.ToInstruction(), OpCodes.Throw.ToInstruction());
+			var logger = new RecordingLogger();
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger });
+
+			Assert.Contains("can't be reached", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var body = CreatedModule.GetType(module).FindMethod("M")!.Body!;
+				Assert.Equal([Code.Ldc_I4_5, Code.Ret, code, Code.Ldnull, Code.Throw], body.Instructions.Select(a => a.OpCode.Code).ToArray());
+			}
+			// The JIT checks the index of all ldarga instructions, also those that can't be reached: it also rejects the
+			// method that was read
+			if (code == Code.Ldarga_S)
+				return;
+			using var loaded = new LoadedAssembly(stream.ToArray());
+			Assert.Equal(5, loaded.Assembly.GetType("Ns.Type")!.GetMethod("M")!.Invoke(null, null));
+		}
+
+		[Fact]
+		public void SwitchWithAnInvalidTargetIsAWarningIfItCanNotBeReached() {
+			var ret = OpCodes.Ret.ToInstruction();
+			var created = CreateIntMethod(OpCodes.Ldc_I4_5.ToInstruction(), ret, new Instruction(OpCodes.Switch, new Instruction?[] { null, ret, null }), OpCodes.Ldnull.ToInstruction(), OpCodes.Throw.ToInstruction());
+			var logger = new RecordingLogger();
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger });
+
+			Assert.Single(logger.Warnings);
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var instructions = CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions;
+				Assert.Equal([instructions[2], instructions[1], instructions[2]], Assert.IsType<Instruction[]>(instructions[2].Operand));
+			}
+			using var loaded = new LoadedAssembly(stream.ToArray());
+			Assert.Equal(5, loaded.Assembly.GetType("Ns.Type")!.GetMethod("M")!.Invoke(null, null));
+		}
+
+		[Fact]
+		public void OnlyOneWarningPerMethodWithInstructionsThatCanNotBeReached() {
+			var created = new CreatedModule();
+			for (int i = 0; i < 2; i++)
+				created.AddMethod("M" + i, OpCodes.Ret.ToInstruction(), new Instruction(OpCodes.Ldsfld, null), new Instruction(OpCodes.Switch, new Instruction?[] { null }), new Instruction(OpCodes.Br, null));
+			var logger = new RecordingLogger();
+			created.Module.Write(new MemoryStream(), new ModuleWriterOptions(created.Module) { Logger = logger });
+
+			Assert.Equal(2, logger.Warnings.Count);
+		}
+
+		// Every way to reach an instruction: it's still an error if it has no operand
+		[Theory]
+		[InlineData("fall through")]
+		[InlineData("branch")]
+		[InlineData("conditional branch")]
+		[InlineData("switch")]
+		[InlineData("handler")]
+		[InlineData("filter")]
+		[InlineData("handler of a try block that can't be reached")]
+		public void InstructionWithoutAnOperandIsAnErrorIfItCanBeReached(string how) {
+			var bad = new Instruction(OpCodes.Ldsfld, null);
+			var ret = OpCodes.Ret.ToInstruction();
+			Instruction[] end = [bad, OpCodes.Pop.ToInstruction(), ret];
+			Instruction[] start = how switch {
+				"fall through" => [OpCodes.Nop.ToInstruction()],
+				"branch" => [OpCodes.Br.ToInstruction(bad), OpCodes.Ret.ToInstruction()],
+				"conditional branch" => [OpCodes.Ldc_I4_0.ToInstruction(), OpCodes.Brtrue.ToInstruction(bad), OpCodes.Ret.ToInstruction()],
+				"switch" => [OpCodes.Ldc_I4_0.ToInstruction(), OpCodes.Switch.ToInstruction(new[] { bad }), OpCodes.Ret.ToInstruction()],
+				"handler of a try block that can't be reached" => [OpCodes.Ret.ToInstruction(), OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction()],
+				_ => [OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction()],
+			};
+			var created = new CreatedModule();
+			var body = created.AddMethod("M", [.. start, .. end]).Body!;
+			body.KeepOldMaxStack = true;
+			if (how == "filter")
+				body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Filter) { TryStart = start[0], TryEnd = start[1], FilterStart = bad, HandlerStart = ret });
+			else if (how.StartsWith("handler", StringComparison.Ordinal))
+				body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Finally) { TryStart = start[start.Length - 2], TryEnd = start[start.Length - 1], HandlerStart = bad });
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("Instruction operand is null", exception.Message, StringComparison.Ordinal);
 		}
 
 		// An experimental opcode (0xF0-0xFB followed by a byte) is written; one with an InlinePhi operand

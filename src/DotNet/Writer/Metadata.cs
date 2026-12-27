@@ -4605,6 +4605,8 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		void IWriterError.Error(string message) => Error(message);
 
+		internal void WarningFromMethodBodyWriter(string message) => Warning(message);
+
 		/// <inheritdoc/>
 		void IWriterError2.Error(string message, params object?[] args) => Error(message, args);
 

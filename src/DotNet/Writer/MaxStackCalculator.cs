@@ -76,7 +76,10 @@ namespace dnlib.DotNet.Writer {
 			instructionsList = instructions as List<Instruction>;
 		}
 
-		internal bool Calculate(out uint maxStack) {
+		internal bool Calculate(out uint maxStack) => Calculate(out maxStack, null);
+
+		// reachable: updated with all instructions that can be reached from the start of the method, a handler or a filter
+		internal bool Calculate(out uint maxStack, HashSet<Instruction>? reachable) {
 			int count = instructions.Count;
 			instructionCount = count;
 			pendingCount = 0;
@@ -118,6 +121,13 @@ namespace dnlib.DotNet.Writer {
 				int index;
 				if (instr is not null && (index = GetIndex(instr, 0, 0)) >= 0 && stackHeights[index] > 1)
 					hasError = true;
+			}
+
+			if (reachable is not null) {
+				for (int i = 0; i < count; i++) {
+					if (stackHeights[i] != 0 && instructions[i] is { } instr)
+						reachable.Add(instr);
+				}
 			}
 
 			if (stackHeights.Length > MaxCachedArrayLength)
