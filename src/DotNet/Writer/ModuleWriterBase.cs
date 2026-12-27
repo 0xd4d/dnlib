@@ -410,8 +410,8 @@ namespace dnlib.DotNet.Writer {
 				PEHeadersOptions.MajorSubsystemVersion = ntHeaders.OptionalHeader.MajorSubsystemVersion;
 				PEHeadersOptions.MinorSubsystemVersion = ntHeaders.OptionalHeader.MinorSubsystemVersion;
 				PEHeadersOptions.Win32VersionValue = ntHeaders.OptionalHeader.Win32VersionValue;
-				// The module kind only knows the GUI and CUI subsystems
-				if (ntHeaders.OptionalHeader.Subsystem is not (Subsystem.WindowsGui or Subsystem.WindowsCui) && moduleKind == modDefMD.GetKind())
+				// The module kind only knows the GUI and CUI subsystems of an EXE file
+				if (moduleKind == modDefMD.GetKind())
 					PEHeadersOptions.Subsystem = ntHeaders.OptionalHeader.Subsystem;
 				// Eg. changed with editbin /STACK. Don't set a default size, it's not the same in 32-bit and 64-bit files.
 				bool is64BitFile = ntHeaders.OptionalHeader is ImageOptionalHeader64;

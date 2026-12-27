@@ -347,6 +347,22 @@ public class C {
 			}
 		}
 
+		// The kind of a DLL says nothing about its subsystem
+		[Theory, InlineData(false), InlineData(true)]
+		public void GuiSubsystemOfADllIsKept(bool nativeWriter) {
+			var image = CSharpCompiler.Compile("public class C { }").Image;
+			// IMAGE_OPTIONAL_HEADER.Subsystem
+			image[LittleEndian.ToInt32(image, 0x3C) + 4 + 20 + 68] = (byte)dnlib.PE.Subsystem.WindowsGui;
+			using var module = ModuleDefMD.Load(image);
+			using var written = ModuleDefMD.Load(nativeWriter ? NativeWrite(module) : Write(module));
+			Assert.Equal(dnlib.PE.Subsystem.WindowsGui, written.Metadata.PEImage.ImageNTHeaders.OptionalHeader.Subsystem);
+			Assert.Equal(ModuleKind.Dll, written.Kind);
+
+			module.Kind = ModuleKind.Console;
+			using var writtenExe = ModuleDefMD.Load(Write(module));
+			Assert.Equal(dnlib.PE.Subsystem.WindowsCui, writtenExe.Metadata.PEImage.ImageNTHeaders.OptionalHeader.Subsystem);
+		}
+
 		// The default sizes of a 32-bit file aren't the defaults of a 64-bit file
 		[Fact]
 		public void DefaultStackAndHeapSizesAreTheOnesOfTheNewMachine() {
