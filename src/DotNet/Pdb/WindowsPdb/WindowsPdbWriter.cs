@@ -16,6 +16,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly ModuleDef module;
 		readonly Metadata metadata;
 		readonly Dictionary<PdbDocument, ISymbolDocumentWriter> pdbDocs = [];
+		readonly Dictionary<string, PdbDocument> urlToDocument = new(StringComparer.OrdinalIgnoreCase);
 		readonly SequencePointHelper seqPointsHelper = new();
 		readonly Dictionary<Instruction, uint> instrToOffset;
 		readonly HashSet<PdbScope> visitedScopes;
@@ -146,7 +147,20 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					docWriter.SetSource(sourceCdi.SourceCodeBlob);
 			}
 			pdbDocs.Add(pdbDoc, docWriter);
+			CheckUrl(pdbDoc);
 			return docWriter;
+		}
+
+		// The native writer ignores the case of the URL and returns the same document again
+		void CheckUrl(PdbDocument pdbDoc) {
+			var url = pdbDoc.Url ?? string.Empty;
+			if (!urlToDocument.TryGetValue(url, out var otherDoc)) {
+				urlToDocument.Add(url, pdbDoc);
+				return;
+			}
+			if (Utils.Equals(pdbDoc.CheckSum ?? Array2.Empty<byte>(), otherDoc.CheckSum ?? Array2.Empty<byte>()) && pdbDoc.CheckSumAlgorithmId == otherDoc.CheckSumAlgorithmId)
+				return;
+			Warning("Two documents have the same name in a Windows PDB (it ignores the case): {0} and {1}. Both have the checksum and source code of one of them.", otherDoc.Url, pdbDoc.Url);
 		}
 
 		string GetDocumentUrl(PdbDocument pdbDoc) {
@@ -604,14 +618,20 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The compilers don't write the imports of a kickoff method: the MoveNext method has them
 			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return false;
-			if (GetNamespaces(scope, out _).Count != 0)
-				return false;
 			foreach (var cdi in method.CustomDebugInfos) {
-				if (cdi?.Kind is PdbCustomDebugInfoKind.UsingGroups or PdbCustomDebugInfoKind.ForwardMethodInfo or
-					PdbCustomDebugInfoKind.ForwardModuleInfo or PdbCustomDebugInfoKind.StateMachineTypeName)
+				if (cdi?.Kind == PdbCustomDebugInfoKind.StateMachineTypeName)
 					return false;
 			}
-			return true;
+			bool hasImports = GetNamespaces(scope, out _).Count != 0;
+			foreach (var cdi in method.CustomDebugInfos) {
+				hasImports |= cdi?.Kind is PdbCustomDebugInfoKind.UsingGroups or PdbCustomDebugInfoKind.ForwardMethodInfo or
+					PdbCustomDebugInfoKind.ForwardModuleInfo;
+			}
+			if (!hasImports)
+				return true;
+			Warning("PdbScope.ImportScope isn't written: the method already has the imports of a Windows PDB (PdbScope.Namespaces or custom debug info). Method {0} ({1:X8})",
+				method, method.MDToken.Raw);
+			return false;
 		}
 
 		// The first method with the imports gets the strings and the others refer to it: a VB method with a string and
@@ -1126,6 +1146,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				endOffset = (int)info.BodySize;
 			}
 			else {
+				// null is the end of the method. The reader also returns it if an empty scope is at the end.
+				if (scope.Start is null && (scope.Variables.Count != 0 || scope.Constants.Count != 0 || scope.Scopes.Count != 0)) {
+					Warning("PdbScope.Start is null: it's an empty scope at the end of the method and its locals can't be used. Method {0} ({1:X8})",
+						info.Method, info.Method.MDToken.Raw);
+				}
 				startOffset = info.GetOffset(scope.Start);
 				endOffset = info.GetOffset(scope.End);
 			}
@@ -1467,6 +1492,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			uint rid = metadata.GetRid(ep);
 			if (rid == 0) {
 				Error("PDB user entry point method {0} ({1:X8}) is not defined in this module ({2})", ep, ep.MDToken.Raw, module);
+				return default;
+			}
+			if (ep.Body is null) {
+				Warning("PDB user entry point method {0} ({1:X8}) isn't written: it has no method body", ep, ep.MDToken.Raw);
 				return default;
 			}
 			return new MDToken(MD.Table.Method, rid);

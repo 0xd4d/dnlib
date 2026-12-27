@@ -213,7 +213,7 @@ End Class
 		public void CSharpImportsOfARemovedMethodAreWrittenToAnotherMethod(string what) {
 			SkipUnlessWindows();
 			using var module = Load(isVisualBasic: false);
-			using var otherModule = Load(CompileCSharp("public class Q { public static int Fourth(int a) { int y = a; return y; } }"));
+			using var otherModule = Load(CompileCSharp("public class Q { public static int Fourth(int a) { int y = a; return y; } }", assemblyName: "Other"));
 			var method = GetMethod(module, "First");
 			ModuleDef writtenModule = module;
 			switch (what) {
@@ -456,7 +456,7 @@ End Class
 		public void VisualBasicImportsOfAMethodInAnotherModuleAreFound(string what) {
 			SkipUnlessWindows();
 			using var module = Load(isVisualBasic: true);
-			using var otherModule = Load(CompileVisualBasic(OtherVisualBasicSource));
+			using var otherModule = Load(CompileVisualBasic(OtherVisualBasicSource, assemblyName: "Other"));
 			ModuleDef target = otherModule;
 			if (what == "new module") {
 				target = new ModuleDefUser("New.dll", null, module.CorLibTypes.AssemblyRef);

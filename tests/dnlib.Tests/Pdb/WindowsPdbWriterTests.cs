@@ -771,6 +771,58 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The debug info that a Windows PDB can't have is a warning.
+		// Fixed in this commit: there was no message
+		[Theory]
+		[InlineData("two documents with the same name", "Two documents have the same name")]
+		[InlineData("two documents with another case", "Two documents have the same name")]
+		[InlineData("two documents with the same checksum", null)]
+		[InlineData("import scope", "PdbScope.ImportScope isn't written")]
+		[InlineData("scope without a start", "PdbScope.Start is null")]
+		[InlineData("empty scope at the end", null)]
+		[InlineData("entry point without a body", "PDB user entry point method")]
+		public void LostDebugInfoIsAWarning(string what, string? expectedWarning) {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			using var module = Load();
+			var root = DebugInfoSource.GetRootScope(module, "Sum");
+			switch (what) {
+			case "two documents with the same name":
+			case "two documents with another case":
+			case "two documents with the same checksum":
+				var doc = module.PdbState!.Documents.First(a => a.CheckSum?.Length > 0);
+				module.PdbState.Add(new PdbDocument(what == "two documents with the same name" ? doc.Url : doc.Url.ToUpperInvariant(), doc.Language, doc.LanguageVendor, doc.DocumentType, doc.CheckSumAlgorithmId,
+					what == "two documents with the same checksum" ? doc.CheckSum : new byte[doc.CheckSum!.Length]));
+				break;
+			case "import scope":
+				root.ImportScope = new PdbImportScope();
+				root.ImportScope.Imports.Add(new PdbImportNamespace("New"));
+				break;
+			case "scope without a start":
+			case "empty scope at the end":
+				var scope = new PdbScope();
+				if (what == "scope without a start")
+					scope.Constants.Add(new PdbConstant("c", module.CorLibTypes.Int32, 1));
+				root.Scopes.Add(scope);
+				break;
+			case "entry point without a body":
+				var method = new MethodDefUser("PInvoke", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Static | MethodAttributes.PinvokeImpl) {
+					ImplMap = new ImplMapUser(new ModuleRefUser(module, "native.dll"), "PInvoke", 0),
+				};
+				module.GlobalType!.Methods.Add(method);
+				module.PdbState!.UserEntryPoint = method;
+				break;
+			default:
+				throw new InvalidOperationException();
+			}
+			Write(module, logger);
+			Assert.Empty(logger.Errors);
+			if (expectedWarning is null)
+				Assert.Empty(logger.Warnings);
+			else
+				Assert.Contains(expectedWarning, Assert.Single(logger.Warnings), StringComparison.Ordinal);
+		}
+
 		// Fixed in this commit: the PDB had no entry point if the method had no other debug info
 		[Theory]
 		[InlineData(PdbReaderOptions.None)]
