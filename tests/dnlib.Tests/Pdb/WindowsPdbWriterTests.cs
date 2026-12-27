@@ -106,8 +106,6 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("state machine without a type", "State machine type is null")]
 		[InlineData("state machine type name with a zero character", "String contains a NUL char")]
 		[InlineData("null dynamic local", "Dynamic local is null")]
-		[InlineData("dynamic local with 65 flags", "Dynamic local flags is longer than 64 bytes")]
-		[InlineData("dynamic local with a long name", "Dynamic local name is longer than 64 chars")]
 		[InlineData("null tuple names", "Tuple name info is null")]
 		[InlineData("null tuple element name", "String is null")]
 		[InlineData("tuple element name with a zero character", "String contains a NUL char")]
@@ -266,19 +264,6 @@ namespace dnlib.Tests.Pdb {
 				case "null dynamic local":
 					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
 					dynamicLocals.Locals.Add(null!);
-					infos.Add(dynamicLocals);
-					break;
-				case "dynamic local with 65 flags":
-					var withFlags = new PdbDynamicLocal { Name = "name" };
-					for (int i = 0; i < 65; i++)
-						withFlags.Flags.Add(1);
-					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-					dynamicLocals.Locals.Add(withFlags);
-					infos.Add(dynamicLocals);
-					break;
-				case "dynamic local with a long name":
-					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-					dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = new string('a', 65) });
 					infos.Add(dynamicLocals);
 					break;
 				case "null tuple names":
@@ -864,6 +849,97 @@ End Class
 			using (var module = LoadWritten(written)) {
 				var info = GetInfo<PdbForwardMethodInfoCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Sum"));
 				Assert.Equal(methodName, Assert.IsType<MemberRef>(info.Method, exactMatch: false).FullName);
+			}
+		}
+
+		static readonly Lazy<CompiledAssembly> dynamicAndTuples = new(() => {
+			var options = new CSharpCompilerOptions { AssemblyName = "Locals", PdbKind = PdbKind.Windows, Optimize = false };
+#if NETFRAMEWORK
+			// Needed by dynamic, it's not one of the default references
+			options.References.Add(File.ReadAllBytes(System.Reflection.Assembly.Load("Microsoft.CSharp, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a").Location));
+#endif
+			return CSharpCompiler.Compile(@"
+public class C {
+	public static object M(object p) { dynamic d1 = p; dynamic d2 = p; (int a1, int b1) t1 = (1, 2); (int a2, int b2) t2 = (3, 4); return p; }
+}
+", options);
+		});
+
+		// The dynamic flags and tuple element names of a Windows PDB are custom debug info of the method.
+		// Fixed in this commit: a removed local had index -1, a renamed local had its old name in the custom debug info so its
+		// flags weren't found, and a long name was an error that removed all custom debug info of the method.
+		[Theory]
+		[InlineData("nothing", "d1=0 d2=1 t1=2 t2=3", 0)]
+		[InlineData("PDB local renamed", "new1=0 d2=1 new2=2 t2=3", 0)]
+		[InlineData("local renamed", "d1=0 d2=1 t1=2 t2=3", 0)]
+		[InlineData("name with 64 chars", "NAME=0 d2=1 t1=2 t2=3", 0)]
+		[InlineData("name with 65 chars", "d2=1 t1=2 t2=3", 1)]
+		[InlineData("65 flags", "d2=1 t1=2 t2=3", 1)]
+		[InlineData("locals removed", "d2=0 t2=1", 2)]
+		[InlineData("new body", "", 4)]
+		public void DynamicFlagsAndTupleElementNamesOfAChangedMethodAreWritten(string what, string expected, int warnings) {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = LoadWritten(dynamicAndTuples.Value)) {
+				var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+				var dynamicLocals = GetInfo<PdbDynamicLocalsCustomDebugInfo>(method).Locals;
+				Assert.Equal(2, dynamicLocals.Count);
+				Assert.Equal(2, GetInfo<PdbTupleElementNamesCustomDebugInfo>(method).Names.Count);
+				var body = method.Body!;
+				var pdbLocals = body.PdbMethod!.Scope!.Scopes[0].Variables;
+				switch (what) {
+				case "nothing":
+					break;
+				case "PDB local renamed":
+					pdbLocals.Single(a => a.Name == "d1").Name = "new1";
+					pdbLocals.Single(a => a.Name == "t1").Name = "new2";
+					break;
+				case "local renamed":
+					body.Variables[0].Name = "other";
+					body.Variables[2].Name = "other";
+					break;
+				case "name with 64 chars":
+				case "name with 65 chars":
+					pdbLocals.Single(a => a.Name == "d1").Name = new string('a', what == "name with 64 chars" ? 64 : 65);
+					break;
+				case "65 flags":
+					while (dynamicLocals[0].Flags.Count < 65)
+						dynamicLocals[0].Flags.Add(0);
+					break;
+				case "locals removed":
+					foreach (int index in new[] { 2, 0 }) {
+						var local = body.Variables[index];
+						pdbLocals.Remove(pdbLocals.Single(a => a.Local == local));
+						foreach (var instr in body.Instructions) {
+							if (instr.GetLocal(body.Variables) == local) {
+								instr.OpCode = OpCodes.Nop;
+								instr.Operand = null;
+							}
+						}
+						body.SimplifyMacros(method.Parameters);
+						body.Variables.RemoveAt(index);
+					}
+					break;
+				case "new body":
+					method.Body = new CilBody();
+					method.Body.Instructions.Add(OpCodes.Ldnull.ToInstruction());
+					method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+				written = Write(module, logger);
+			}
+			Assert.Empty(logger.Errors);
+			Assert.Equal(warnings, logger.Warnings.Count);
+
+			using (var module = LoadWritten(written)) {
+				var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+				var infos = method.CustomDebugInfos;
+				var actual = infos.OfType<PdbDynamicLocalsCustomDebugInfo>().SelectMany(a => a.Locals).Select(a => a.Name + "=" + a.Local?.Index)
+					.Concat(infos.OfType<PdbTupleElementNamesCustomDebugInfo>().SelectMany(a => a.Names).Select(a => a.Name + "=" + a.Local?.Index));
+				Assert.Equal(expected.Replace("NAME", new string('a', 64)), string.Join(" ", actual));
 			}
 		}
 

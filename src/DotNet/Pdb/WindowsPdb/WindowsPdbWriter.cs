@@ -502,6 +502,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			importForwards.Update(method, ref namespaces, cdiBuilder);
 			if (hasDefaultNamespace && !isVisualBasic)
 				RemoveInvalidHoistedLocalScopes(method, cdiBuilder);
+			FixLocals(method, body, scope, cdiBuilder);
 			if (scope is null && namespaces?.Count > 0)
 				scope = new PdbScope();
 			// The native writer needs exactly one top-level scope and it must cover the whole method
@@ -643,6 +644,110 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 			if (aliasesMethod is null && imports.Aliases.Strings.Count != 0)
 				imports.Aliases.Method = method;
+		}
+
+		// The infos of a Windows PDB have the locals of the method. They're infos of the method and not of its body, so they can
+		// have locals that were removed, eg. if the method has a new body.
+		void FixLocals(MethodDef method, CilBody body, PdbScope? rootScope, List<PdbCustomDebugInfo> infos) {
+			Dictionary<Local, List<string>>? localToNames = null;
+			for (int i = infos.Count - 1; i >= 0; i--) {
+				switch (infos[i]) {
+				case PdbDynamicLocalsCustomDebugInfo { Locals.Count: > 0 } oldInfo:
+					var newInfo = new PdbDynamicLocalsCustomDebugInfo(oldInfo.Locals.Count);
+					foreach (var local in oldInfo.Locals) {
+						// It's an error if it's written
+						if (local is null) {
+							newInfo.Locals.Add(null!);
+							continue;
+						}
+						if (!TryGetName(method, body, localToNames ??= GetPdbLocalNames(rootScope), local.Local, local.Name, out var name))
+							continue;
+						if (name.Length > 64 || local.Flags.Count > 64) {
+							Warning("The dynamic flags of local {0} aren't written: a Windows PDB can only have 64 flags and names with 64 chars. Method {1} ({2:X8})",
+								name, method, method.MDToken.Raw);
+							continue;
+						}
+						if (name == local.Name)
+							newInfo.Locals.Add(local);
+						else {
+							var newLocal = new PdbDynamicLocal(local.Flags.Count) { Name = name, Local = local.Local };
+							foreach (byte flag in local.Flags)
+								newLocal.Flags.Add(flag);
+							newInfo.Locals.Add(newLocal);
+						}
+					}
+					if (newInfo.Locals.Count == 0)
+						infos.RemoveAt(i);
+					else
+						infos[i] = newInfo;
+					break;
+
+				case PdbTupleElementNamesCustomDebugInfo { Names.Count: > 0 } oldInfo:
+					var newTuples = new PdbTupleElementNamesCustomDebugInfo(oldInfo.Names.Count);
+					foreach (var names in oldInfo.Names) {
+						if (names is null) {
+							newTuples.Names.Add(null!);
+							continue;
+						}
+						if (!TryGetName(method, body, localToNames ??= GetPdbLocalNames(rootScope), names.Local, names.Name, out var name))
+							continue;
+						if (name == names.Name)
+							newTuples.Names.Add(names);
+						else {
+							var newNames = new PdbTupleElementNames(names.TupleElementNames.Count) { Name = name, Local = names.Local };
+							foreach (var elementName in names.TupleElementNames)
+								newNames.TupleElementNames.Add(elementName);
+							newTuples.Names.Add(newNames);
+						}
+					}
+					if (newTuples.Names.Count == 0)
+						infos.RemoveAt(i);
+					else
+						infos[i] = newTuples;
+					break;
+				}
+			}
+		}
+
+		// Returns false if the local isn't in the body. The name must be the name of the PDB local, or debuggers don't find the
+		// local (they check the name if it's the first local). It's another name if the user only renamed one of them.
+		bool TryGetName(MethodDef method, CilBody body, Dictionary<Local, List<string>> localToNames, Local? local, string name, [NotNullWhen(true)] out string? result) {
+			result = name;
+			// It's a constant
+			if (local is null)
+				return true;
+			if (unchecked((uint)local.Index) >= (uint)body.Variables.Count || body.Variables[local.Index] != local) {
+				Warning("The dynamic flags or tuple element names of local {0} aren't written, it was removed from the body. Method {1} ({2:X8})",
+					name, method, method.MDToken.Raw);
+				result = null;
+				return false;
+			}
+			// More than one PDB local can use the same local
+			if (localToNames.TryGetValue(local, out var names) && !names.Contains(name) && names[0].Length != 0)
+				result = names[0];
+			return true;
+		}
+
+		static Dictionary<Local, List<string>> GetPdbLocalNames(PdbScope? rootScope) {
+			var result = new Dictionary<Local, List<string>>();
+			var visited = new HashSet<PdbScope>();
+			var stack = new Stack<PdbScope?>();
+			stack.Push(rootScope);
+			while (stack.Count != 0) {
+				var scope = stack.Pop();
+				if (scope is null || !visited.Add(scope))
+					continue;
+				foreach (var pdbLocal in scope.Variables) {
+					if (pdbLocal?.Local is not Local local)
+						continue;
+					if (!result.TryGetValue(local, out var names))
+						result.Add(local, names = []);
+					names.Add(pdbLocal.Name);
+				}
+				foreach (var child in scope.Scopes)
+					stack.Push(child);
+			}
+			return result;
 		}
 
 		// Like the C# compiler and Pdb2Pdb, a dynamic local with too many flags or a too long name is ignored

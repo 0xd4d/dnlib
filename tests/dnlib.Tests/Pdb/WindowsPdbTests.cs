@@ -1285,8 +1285,6 @@ public class Program {
 		[InlineData("more than 65535 using counts", "UsingCounts contains more than 0xFFFF elements")]
 		[InlineData("state machine without a type", "State machine type is null")]
 		[InlineData("null dynamic local", "Dynamic local is null")]
-		[InlineData("dynamic local with 65 flags", "Dynamic local flags is longer than 64 bytes")]
-		[InlineData("dynamic local with a long name", "Dynamic local name is longer than 64 chars")]
 		[InlineData("dynamic local with a zero character", "Dynamic local name contains a NUL char")]
 		[InlineData("null tuple names", "Tuple name info is null")]
 		[InlineData("tuple name with a zero character", "NUL char")]
@@ -1317,19 +1315,6 @@ public class Program {
 			case "null dynamic local":
 				var dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
 				dynamicLocals.Locals.Add(null!);
-				infos.Add(dynamicLocals);
-				break;
-			case "dynamic local with 65 flags":
-				var withFlags = new PdbDynamicLocal { Name = "name" };
-				for (int i = 0; i < 65; i++)
-					withFlags.Flags.Add(1);
-				dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-				dynamicLocals.Locals.Add(withFlags);
-				infos.Add(dynamicLocals);
-				break;
-			case "dynamic local with a long name":
-				dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-				dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = new string('a', 65) });
 				infos.Add(dynamicLocals);
 				break;
 			case "dynamic local with a zero character":
