@@ -894,6 +894,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="symbolReader">PDB symbol reader. This module now owns it: it's disposed when the module is
 		/// disposed, and also if this method throws (unless the module already uses it).</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(SymbolReader? symbolReader) {
 			if (symbolReader is null)
 				return;
@@ -928,6 +930,8 @@ namespace dnlib.DotNet {
 		/// Loads symbols from a PDB file
 		/// </summary>
 		/// <param name="pdbFileName">PDB file name</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(string pdbFileName) =>
 			LoadPdb(ModuleCreationOptions.DefaultPdbReaderOptions, pdbFileName);
 
@@ -936,6 +940,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="options">PDB reader options</param>
 		/// <param name="pdbFileName">PDB file name</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(PdbReaderOptions options, string pdbFileName) =>
 			LoadPdb(SymbolReaderFactory.Create(options, metadata, pdbFileName));
 
@@ -943,6 +949,8 @@ namespace dnlib.DotNet {
 		/// Loads symbols from a byte array
 		/// </summary>
 		/// <param name="pdbData">PDB data</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(byte[] pdbData) =>
 			LoadPdb(ModuleCreationOptions.DefaultPdbReaderOptions, pdbData);
 
@@ -951,6 +959,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="options">PDB reader options</param>
 		/// <param name="pdbData">PDB data</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(PdbReaderOptions options, byte[] pdbData) =>
 			LoadPdb(SymbolReaderFactory.Create(options, metadata, pdbData));
 
@@ -958,6 +968,8 @@ namespace dnlib.DotNet {
 		/// Loads symbols from a stream
 		/// </summary>
 		/// <param name="pdbStream">PDB file stream which is now owned by us</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(DataReaderFactory pdbStream) =>
 			LoadPdb(ModuleCreationOptions.DefaultPdbReaderOptions, pdbStream);
 
@@ -966,12 +978,16 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="options">PDB reader options</param>
 		/// <param name="pdbStream">PDB file stream which is now owned by us</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(PdbReaderOptions options, DataReaderFactory pdbStream) =>
 			LoadPdb(SymbolReaderFactory.Create(options, metadata, pdbStream));
 
 		/// <summary>
 		/// Loads symbols if a PDB file is available
 		/// </summary>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb() =>
 			LoadPdb(ModuleCreationOptions.DefaultPdbReaderOptions);
 
@@ -979,6 +995,8 @@ namespace dnlib.DotNet {
 		/// Loads symbols if a PDB file is available
 		/// </summary>
 		/// <param name="options">PDB reader options</param>
+		/// <remarks>Load the PDB before the method bodies are used: a body that was already read gets no debug info, and custom
+		/// debug infos that were already used aren't read again.</remarks>
 		public void LoadPdb(PdbReaderOptions options) =>
 			LoadPdb(SymbolReaderFactory.CreateFromAssemblyFile(options, metadata, location ?? string.Empty));
 
