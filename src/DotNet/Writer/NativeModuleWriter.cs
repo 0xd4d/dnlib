@@ -922,6 +922,17 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		bool Is64Bit() => peImage.ImageNTHeaders.OptionalHeader is ImageOptionalHeader64;
 
+		/// <summary>
+		/// The original optional header is updated and not replaced, so a 32-bit file can't become a 64-bit file or vice versa
+		/// </summary>
+		void VerifyMachine(Machine machine) {
+			if (machine.Is64Bit() == Is64Bit())
+				return;
+			// The Windows loader does this if a 64-bit process loads an AnyCPU file. It doesn't change the machine.
+			if (!peImage.IsFileImageLayout && machine == peImage.ImageNTHeaders.FileHeader.Machine)
+				Error("Windows changed the 32-bit PE header of this AnyCPU module to a 64-bit header when it was loaded into memory. The file can't be started if it has that header. Use Write().");
+		}
+
 		Characteristics GetCharacteristics() {
 			var ch = ModuleDefMD.Characteristics;
 			if (Is64Bit())
@@ -952,6 +963,7 @@ namespace dnlib.DotNet.Writer {
 
 			// Update PE file header
 			var peOptions = Options.PEHeadersOptions;
+			VerifyMachine(peOptions.Machine ?? ModuleDefMD.Machine);
 			var numberOfRvaAndSizes = peOptions.NumberOfRvaAndSizes;
 			if (numberOfRvaAndSizes is uint numDirs) {
 				// The data directories must fit in the optional header (else they overlap the section headers),
