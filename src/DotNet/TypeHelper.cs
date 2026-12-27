@@ -45,7 +45,10 @@ namespace dnlib.DotNet {
 		internal static bool ContainsGenericParameter([NotNullWhen(true)] InterfaceImpl? ii) => ii is not null && TypeHelper.ContainsGenericParameter(ii.Interface);
 		internal static bool ContainsGenericParameter([NotNullWhen(true)] GenericParamConstraint? gpc) => gpc is not null && ContainsGenericParameter(gpc.Constraint);
 
-		internal static bool ContainsGenericParameter([NotNullWhen(true)] MethodSpec? ms) => ms is not null && ContainsGenericParameter(ms.GenericInstMethodSig);
+		// The generic parameters in the class of the method (eg. H<!0>) belong to the user of the MethodSpec, like those of
+		// the instantiation. Those in the method's signature don't.
+		internal static bool ContainsGenericParameter([NotNullWhen(true)] MethodSpec? ms) =>
+			ms is not null && (ContainsGenericParameter(ms.GenericInstMethodSig) || ms.Method is MemberRef { Class: ITypeDefOrRef { ContainsGenericParameter: true } });
 
 		internal static bool ContainsGenericParameter([NotNullWhen(true)] MemberRef? mr) {
 			if (mr is null)

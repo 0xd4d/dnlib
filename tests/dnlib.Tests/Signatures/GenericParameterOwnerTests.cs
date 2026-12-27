@@ -47,6 +47,9 @@ public class Caller {
 
 		static T GetOperand<T>(MethodDef method) where T : class => method.Body!.Instructions.Select(a => a.Operand).OfType<T>().Single();
 
+		static TypeSig GetArgumentOfClass(MemberRef memberRef) =>
+			Assert.IsType<GenericInstSig>(Assert.IsType<TypeSpec>(memberRef.Class, exactMatch: false).TypeSig).GenericArguments[0];
+
 		[Theory]
 		[InlineData("Echo")]
 		[InlineData("EchoString")]
@@ -126,6 +129,36 @@ public class Caller {
 			var memberRef = GetOperand<MemberRef>(GetMethod("Caller", "Load"));
 
 			Assert.Same(module.Find("Holder`1", isReflectionName: true), Assert.IsType<GenericVar>(memberRef.FieldSig!.Type).OwnerType);
+		}
+
+		// The compiler writes one MethodSpec row for Holder<!0>::NoParameters<int> in First`1 and Second`1, and one for
+		// Holder<!!0>::NoParameters<int> in the two generic methods. The owner didn't depend on the method that was read,
+		// but on the one that was read first.
+		[Theory]
+		[InlineData("First`1", "InstanceOfHolder", "Second`1", "InstanceOfHolder")]
+		[InlineData("Second`1", "InstanceOfHolder", "First`1", "InstanceOfHolder")]
+		[InlineData("Caller", "InstanceOfHolder1", "Caller", "InstanceOfHolder2")]
+		[InlineData("Caller", "InstanceOfHolder2", "Caller", "InstanceOfHolder1")]
+		public void SharedMethodSpecHasTheParametersOfEachCaller(string type1, string method1, string type2, string method2) {
+			var callers = new[] { GetMethod(type1, method1), GetMethod(type2, method2) };
+			var methodSpecs = callers.Select(GetOperand<MethodSpec>).ToArray();
+
+			Assert.Equal(methodSpecs[0].MDToken, methodSpecs[1].MDToken);
+			for (int i = 0; i < callers.Length; i++) {
+				var parameter = Assert.IsType<GenericSig>(GetArgumentOfClass((MemberRef)methodSpecs[i].Method), exactMatch: false);
+				if (parameter is GenericVar)
+					Assert.Same(callers[i].DeclaringType, parameter.OwnerType);
+				else
+					Assert.Same(callers[i], parameter.OwnerMethod);
+			}
+		}
+
+		[Fact]
+		public void MethodSpecWithoutParametersOfTheCallerIsShared() {
+			// The generic parameters in the signature of Echo() aren't the caller's
+			var methodSpec = GetOperand<MethodSpec>(GetMethod("Caller", "EchoString"));
+
+			Assert.Same(methodSpec, module.ResolveMethodSpec(methodSpec.Rid));
 		}
 	}
 }
