@@ -13,6 +13,7 @@ namespace dnlib.DotNet.Resources {
 	public sealed class ResourceWriter {
 		readonly BinaryWriter writer;
 		readonly ResourceElementSet resources;
+		List<ResourceElement> elements = [];
 		readonly ResourceDataFactory typeCreator;
 		readonly Dictionary<IResourceData, UserResourceType> dataToNewType = [];
 
@@ -52,10 +53,28 @@ namespace dnlib.DotNet.Resources {
 		public static void Write(ModuleDef module, ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) =>
 			Write(typeCreator, stream, resources);
 
+		// An element can be renamed after it was added to the set. If there are elements with the same name, only the last
+		// one is written, as if it had replaced the others: .NET's ResourceSet can't read a file with both, and
+		// ResourceManager would find any of them.
+		static List<ResourceElement> GetElements(ResourceElementSet resources) {
+			var elements = new List<ResourceElement>(resources.Count);
+			var nameToIndex = new Dictionary<string, int>(resources.Count, StringComparer.Ordinal);
+			foreach (var info in resources.ResourceElements) {
+				if (nameToIndex.TryGetValue(info.Name, out int index))
+					elements[index] = info;
+				else {
+					nameToIndex.Add(info.Name, elements.Count);
+					elements.Add(info);
+				}
+			}
+			return elements;
+		}
+
 		void Write() {
 			if (resources.FormatVersion is not 1 and not 2)
 				throw new ArgumentException($"Invalid format version: {resources.FormatVersion}", nameof(resources));
 
+			elements = GetElements(resources);
 			InitializeUserTypes(resources.FormatVersion);
 
 			// The padding and the data section offset are relative to the start of the resources, which isn't the start
@@ -65,7 +84,7 @@ namespace dnlib.DotNet.Resources {
 			writer.Write(1);
 			WriteReaderType();
 			writer.Write(resources.FormatVersion);
-			writer.Write(resources.Count);
+			writer.Write(elements.Count);
 			writer.Write(typeCreator.Count);
 			foreach (var userType in typeCreator.GetSortedTypes())
 				writer.Write(userType.Name);
@@ -82,10 +101,10 @@ namespace dnlib.DotNet.Resources {
 				FormatVersion = resources.FormatVersion,
 				ReaderType = resources.ReaderType,
 			};
-			var hashes = new int[resources.Count];
-			var offsets = new int[resources.Count];
+			var hashes = new int[elements.Count];
+			var offsets = new int[elements.Count];
 			int index = 0;
-			foreach (var info in resources.ResourceElements) {
+			foreach (var info in elements) {
 				offsets[index] = (int)nameOffsetWriter.BaseStream.Position;
 				hashes[index] = unchecked((int)Hash(info.Name));
 				index++;
@@ -134,7 +153,7 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		void InitializeUserTypes(int formatVersion) {
-			foreach (var resource in resources.ResourceElements) {
+			foreach (var resource in elements) {
 				UserResourceType? newType;
 				if (formatVersion == 1 && resource.ResourceData is BuiltInResourceData builtinData) {
 					// V1 writes null as type index -1, which has no entry in the type table

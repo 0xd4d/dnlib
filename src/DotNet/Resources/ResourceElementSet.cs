@@ -44,7 +44,11 @@ namespace dnlib.DotNet.Resources {
 			return StringComparer.OrdinalIgnoreCase.Equals(simpleName, assemblySimpleName);
 		}
 
-		readonly Dictionary<string, ResourceElement> dict = new(StringComparer.Ordinal);
+		// An element is null if it was replaced by a renamed element that's already in the set
+		readonly List<ResourceElement?> elements = [];
+		// Name -> index in elements. An element can be renamed after it was added, so the name can be an old name.
+		readonly Dictionary<string, int> nameToIndex = new(StringComparer.Ordinal);
+		readonly Dictionary<ResourceElement, int> elementToIndex = [];
 
 		/// <summary>
 		/// The ResourceReader type name used by this set
@@ -88,18 +92,51 @@ namespace dnlib.DotNet.Resources {
 		/// <summary>
 		/// Gets the number of elements in the set
 		/// </summary>
-		public int Count => dict.Count;
+		public int Count => elementToIndex.Count;
 
 		/// <summary>
 		/// Gets all resource elements
 		/// </summary>
-		public IEnumerable<ResourceElement> ResourceElements => dict.Values;
+		public IEnumerable<ResourceElement> ResourceElements {
+			get {
+				// The caller can replace elements in the loop, but new elements aren't returned
+				int count = elements.Count;
+				for (int i = 0; i < count; i++) {
+					if (elements[i] is ResourceElement elem)
+						yield return elem;
+				}
+			}
+		}
 
 		/// <summary>
-		/// Adds a new resource to the set, overwriting any existing resource
+		/// Adds a new resource to the set, overwriting any existing resource with the same name.
+		/// If a resource in the set is renamed, add it again.
 		/// </summary>
 		/// <param name="elem"></param>
-		public void Add(ResourceElement elem) => dict[elem.Name] = elem;
+		public void Add(ResourceElement elem) {
+			bool isInSet = elementToIndex.TryGetValue(elem, out int index);
+			if (nameToIndex.TryGetValue(elem.Name, out int oldIndex) && elements[oldIndex] is ResourceElement oldElem && !ReferenceEquals(oldElem, elem)) {
+				if (oldElem.Name == elem.Name) {
+					elementToIndex.Remove(oldElem);
+					if (isInSet)
+						elements[oldIndex] = null;
+					else {
+						elements[oldIndex] = elem;
+						elementToIndex.Add(elem, oldIndex);
+						return;
+					}
+				}
+				// The old element was renamed: it's another resource now
+				else if (!nameToIndex.TryGetValue(oldElem.Name, out int otherIndex) || elements[otherIndex] is null)
+					nameToIndex[oldElem.Name] = oldIndex;
+			}
+			if (!isInSet) {
+				index = elements.Count;
+				elements.Add(elem);
+				elementToIndex.Add(elem, index);
+			}
+			nameToIndex[elem.Name] = index;
+		}
 
 		/// <summary>
 		/// Creates a new <see cref="ResourceElementSet"/> instance for a DeserializingResourceReader

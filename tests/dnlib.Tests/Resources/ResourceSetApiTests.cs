@@ -50,6 +50,105 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal(ResourceTypeCode.UserTypes, value.Code);
 		}
 
+		static string GetText(ResourceElementSet set) => string.Join(",", set.ResourceElements.Select(a => a.Name + "=" + ((BuiltInResourceData)a.ResourceData).Data));
+
+		// An element in the set can be renamed: its old name can be used by a new element, and it can be added again
+		[Fact]
+		public void AnElementCanBeRenamedAfterItWasAdded() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			var first = new ResourceElement("a", factory.Create("1"));
+			set.Add(first);
+			set.Add(new ResourceElement("c", factory.Create("3")));
+
+			first.Name = "b";
+			set.Add(new ResourceElement("a", factory.Create("4")));
+			Assert.Equal("b=1,c=3,a=4", GetText(set));
+			Assert.Equal(3, set.Count);
+			Assert.Equal(new[] { "a=4", "b=1", "c=3" }, GetText(WriteAndRead(module, set, factory)).Split(',').OrderBy(a => a, StringComparer.Ordinal));
+
+			// Both names are used now
+			set.Add(new ResourceElement("b", factory.Create("5")));
+			set.Add(new ResourceElement("a", factory.Create("6")));
+			Assert.Equal("b=5,c=3,a=6", GetText(set));
+
+			// Renamed and added again: it isn't in the set twice
+			var element = set.ResourceElements.First();
+			element.Name = "d";
+			set.Add(element);
+			set.Add(element);
+			Assert.Equal("d=5,c=3,a=6", GetText(set));
+			set.Add(new ResourceElement("d", factory.Create("7")));
+			Assert.Equal("d=7,c=3,a=6", GetText(set));
+
+			// It replaces the element that has the new name
+			element = set.ResourceElements.Last();
+			element.Name = "c";
+			set.Add(element);
+			Assert.Equal("d=7,c=6", GetText(set));
+			set.Add(new ResourceElement("c", factory.Create("8")));
+			set.Add(new ResourceElement("a", factory.Create("9")));
+			Assert.Equal("d=7,c=8,a=9", GetText(set));
+			Assert.Equal(3, set.Count);
+		}
+
+		// The time must be linear
+		[Fact]
+		public void ManyRenamedElementsCanReplaceOtherElements() {
+			const int count = 50000;
+			var module = CreateModule();
+			var data = new ResourceDataFactory(module).Create("1");
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			var elements = Enumerable.Range(0, count * 2).Select(i => new ResourceElement("n" + i, data)).ToArray();
+			foreach (var element in elements)
+				set.Add(element);
+
+			for (int i = 0; i < count; i++) {
+				elements[i].Name = "n" + (count + i);
+				set.Add(elements[i]);
+			}
+
+			Assert.Equal(count, set.Count);
+			Assert.Equal(elements.Take(count), set.ResourceElements);
+		}
+
+		// .NET's ResourceSet can't read a file with two resources with the same name
+		[Fact]
+		public void TheLastResourceIsWrittenIfTwoHaveTheSameName() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			var first = new ResourceElement("a", factory.Create("1"));
+			set.Add(first);
+			set.Add(new ResourceElement("b", factory.Create("2")));
+			set.Add(new ResourceElement("c", factory.Create("3")));
+			first.Name = "c";
+
+			var stream = new MemoryStream();
+			ResourceWriter.Write(factory, stream, set);
+
+			using var resourceSet = new System.Resources.ResourceSet(new MemoryStream(stream.ToArray()));
+			Assert.Equal("3", resourceSet.GetString("c"));
+			Assert.Equal("2", resourceSet.GetString("b"));
+			Assert.Null(resourceSet.GetString("a"));
+			Assert.Equal(2, WriteAndRead(module, set, factory).Count);
+		}
+
+		[Fact]
+		public void ElementsCanBeReplacedWhileTheyAreEnumerated() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			set.Add(new ResourceElement("a", factory.Create("1")));
+			set.Add(new ResourceElement("b", factory.Create("2")));
+
+			foreach (var element in set.ResourceElements)
+				set.Add(new ResourceElement(element.Name, factory.Create("new")));
+
+			Assert.Equal("a=new,b=new", GetText(set));
+		}
+
 		// The normal reader only knows values that BinaryFormatter serialized
 		[Fact]
 		public void TheNormalReaderOnlyHasBinaryFormatterValues() {
