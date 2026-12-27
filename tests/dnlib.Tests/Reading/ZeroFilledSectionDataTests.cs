@@ -539,6 +539,20 @@ namespace dnlib.Tests.Reading {
 				Assert.Null(module.ReadDataAt((RVA)0x01000000, 0x2080));
 		}
 
+		// No bytes are in every section, also if the section's aligned size is 0 (0xFFFFFFFF wraps around)
+		[Theory]
+		[InlineData(0x2000U)]
+		[InlineData(0xFFFFFFFFU)]
+		public void NoBytesCanBeReadAnywhereInASection(uint virtualSize) {
+			var image = CSharpCompiler.Compile("public class C { }").Image;
+			uint length = (uint)image.Length;
+			image = [.. image, .. new byte[0x2000]];
+			AddSectionHeader(image, virtualSize, rva: 0x01000000, sizeOfRawData: 0x2000, pointerToRawData: length, sizeOfImage: 0x02000000);
+			using var module = ModuleDefMD.Load(image);
+			foreach (uint offset in new uint[] { 0, 1, 0x1FFF })
+				Assert.Empty(module.ReadDataAt((RVA)(0x01000000 + offset), 0)!);
+		}
+
 		// Found by mutation testing: zeros that are far after the section's data in the file (further than the size of
 		// the file) are read: only the number of zeros that are read is limited
 		[Fact]

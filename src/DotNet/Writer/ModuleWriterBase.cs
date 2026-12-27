@@ -165,6 +165,7 @@ namespace dnlib.DotNet.Writer {
 		/// Raised when the progress is updated
 		/// </summary>
 		public event EventHandler2<ModuleWriterProgressEventArgs>? ProgressUpdated;
+		internal bool HasProgressHandler => ProgressUpdated is not null;
 		internal void RaiseEvent(object sender, ModuleWriterProgressEventArgs e) => ProgressUpdated?.Invoke(sender, e);
 
 		/// <summary>
@@ -1579,6 +1580,9 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
+		// The event handlers can have changed anything
+		private protected virtual void OnWriterEventRaised() { }
+
 		void Metadata_ProgressUpdated(object sender, MetadataProgressEventArgs e) =>
 			RaiseProgress(ModuleWriterEvent.MDBeginCreateTables, ModuleWriterEvent.MDEndCreateTables + 1, e.Progress);
 
@@ -1589,6 +1593,7 @@ namespace dnlib.DotNet.Writer {
 		protected void OnWriterEvent(ModuleWriterEvent evt) {
 			RaiseProgress(evt, 0);
 			TheOptions.RaiseEvent(this, new ModuleWriterEventArgs(this, evt));
+			OnWriterEventRaised();
 		}
 
 #pragma warning disable IDE0300 // The compiler checks the number of elements
@@ -1640,7 +1645,10 @@ namespace dnlib.DotNet.Writer {
 				lastProgress = 0;
 			progress = Math.Max(progress, lastProgress);
 			lastProgress = progress;
-			TheOptions.RaiseEvent(this, new ModuleWriterProgressEventArgs(this, progress));
+			if (TheOptions.HasProgressHandler) {
+				TheOptions.RaiseEvent(this, new ModuleWriterProgressEventArgs(this, progress));
+				OnWriterEventRaised();
+			}
 		}
 		double lastProgress;
 

@@ -118,5 +118,159 @@ namespace dnlib.Tests.Reading {
 			// It used to be 0x80 (in the headers)
 			Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress + 0x180));
 		}
+
+		// The index that finds the section of an RVA must find the same section as a search in the order of the section headers, also
+		// if the sections overlap, are empty, aren't sorted or end past 4 GB
+		[Fact]
+		public void SectionMapFindsTheFirstSection() {
+			var random = new Random(1);
+			for (int n = 0; n < 3000; n++) {
+				// Few different values: many sections have the same start or end
+				ulong unit = n % 3 == 0 ? 1U : n % 3 == 1 ? 0x1000U : 0x0FFFFFFFU;
+				var sections = new SectionRange[random.Next(12)];
+				for (int i = 0; i < sections.Length; i++) {
+					ulong start = (ulong)random.Next(17) * unit;
+					sections[i] = new(start, start + (ulong)random.Next(random.Next(17) + 1) * unit);
+				}
+				var map = new SectionMap(sections);
+				for (ulong i = 0; i <= 34; i++) {
+					foreach (ulong rva in new[] { i * unit, i * unit + 1, i * unit + unit - 1 }) {
+						if (rva <= uint.MaxValue)
+							Assert.Equal(Array.FindIndex(sections, a => a.Start <= rva && rva < a.End), map.GetSectionIndex((uint)rva));
+					}
+				}
+				Assert.Equal(Array.FindIndex(sections, a => a.Start <= uint.MaxValue && uint.MaxValue < a.End), map.GetSectionIndex(uint.MaxValue));
+			}
+		}
+
+		// The index must find the same sections as a search in all sections
+		[Fact]
+		public void SectionRangeFinderFindsAllSectionsInTheRange() {
+			var random = new Random(1);
+			for (int n = 0; n < 3000; n++) {
+				var sections = new SectionRange[random.Next(20)];
+				for (int i = 0; i < sections.Length; i++) {
+					ulong sectionStart = (ulong)random.Next(30);
+					sections[i] = new(sectionStart, sectionStart + (ulong)random.Next(random.Next(30) + 1));
+				}
+				var finder = new SectionRangeFinder(sections);
+				for (int i = 0; i < 30; i++) {
+					ulong start = (ulong)random.Next(60), end = start + 1 + (ulong)random.Next(20);
+					var expected = Enumerable.Range(0, sections.Length).Where(a => Math.Max(start, sections[a].Start) < Math.Min(end, sections[a].End)).ToList();
+					ulong bytes = 0;
+					foreach (int index in expected)
+						bytes += Math.Min(end, sections[index].End) - Math.Max(start, sections[index].Start);
+					Assert.Equal(expected, finder.Find(start, end, ulong.MaxValue));
+					Assert.Equal(expected, finder.Find(start, end, bytes));
+					if (bytes != 0)
+						Assert.Null(finder.Find(start, end, bytes - 1));
+					Assert.Empty(finder.Find(start, start, 0)!);
+				}
+			}
+		}
+
+		// All sections can have the same data. The search stops at the second one if every byte can only be in one section, it doesn't
+		// find all of them first.
+		[Fact]
+		public void SectionRangeFinderStopsIfThereAreTooManyBytes() {
+			var sections = new SectionRange[65535];
+			for (int i = 0; i < sections.Length; i++)
+				sections[i] = new(0x10000000, 0x10500000);
+			var finder = new SectionRangeFinder(sections);
+
+			// The time of a search that finds all of them, so it doesn't depend on how fast the computer is
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			for (int i = 0; i < 5; i++)
+				Assert.Equal(sections.Length, finder.Find(0x10000000, 0x10400001, ulong.MaxValue)!.Count);
+			var allSections = stopwatch.Elapsed;
+			stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			for (int i = 0; i < 1000; i++) {
+				if (finder.Find(0x10000000, 0x10400001, 0x00400001) is not null)
+					Assert.Fail("The sections overlap");
+			}
+			var time = stopwatch.Elapsed;
+			Assert.True(time.TotalMilliseconds < allSections.TotalMilliseconds * 10, $"It took {time.TotalMilliseconds} ms, 5 full searches took {allSections.TotalMilliseconds} ms");
+		}
+
+		// File offsets are found with an index too if there are many sections
+		[Theory, InlineData(10), InlineData(100)]
+		public void FileOffsetsAreConvertedToRvas(int count) {
+			var random = new Random(count);
+			const uint sizeOfHeaders = 0x40;
+			var sections = new (uint rva, uint offset, uint size)[count];
+			for (int i = 0; i < count; i++)
+				sections[i] = ((uint)(i + 1) * 0x1000, (uint)random.Next(0x100), (uint)random.Next(4) * 8);
+			using var peImage = new PEImage(CreateImageWithSections(count, sizeOfHeaders, (header, i) => {
+				LittleEndian.GetBytes(0x1000).CopyTo(header, virtualSizeOffset);
+				LittleEndian.GetBytes(sections[i].rva).CopyTo(header, 12);
+				LittleEndian.GetBytes(sections[i].size).CopyTo(header, 16);
+				LittleEndian.GetBytes(sections[i].offset).CopyTo(header, pointerToRawDataOffset);
+			}), verify: false);
+			Assert.Equal(count, peImage.ImageSectionHeaders.Count);
+
+			uint endOfData = Math.Max(sizeOfHeaders, sections.Where(a => a.size != 0).Max(a => a.offset + a.size));
+			for (uint offset = 0; offset < 0x140; offset++) {
+				int index = Array.FindIndex(sections, a => a.offset <= offset && offset < a.offset + a.size);
+				uint expected = index >= 0 ? sections[index].rva + (offset - sections[index].offset) : offset < endOfData ? offset : 0;
+				Assert.Equal((RVA)expected, peImage.ToRVA((FileOffset)offset));
+			}
+		}
+
+		// Moves the headers to the end of the file, there's room for all section headers
+		static byte[] CreateImageWithSections(int count, uint sizeOfHeaders, Action<byte[], int> initializeHeader) {
+			var image = (byte[])ValidImage.Clone();
+			int peHeader = LittleEndian.ToInt32(image, 0x3C);
+			int headersSize = 24 + LittleEndian.ToUInt16(image, peHeader + 20);
+			var newImage = new byte[image.Length + headersSize + count * sectionHeaderSize];
+			image.CopyTo(newImage, 0);
+			LittleEndian.GetBytes(image.Length).CopyTo(newImage, 0x3C);
+			Array.Copy(image, peHeader, newImage, image.Length, headersSize);
+			LittleEndian.GetBytes((ushort)count).CopyTo(newImage, image.Length + 6);
+			LittleEndian.GetBytes(0x1000).CopyTo(newImage, image.Length + 24 + 32);// SectionAlignment
+			LittleEndian.GetBytes(uint.MaxValue).CopyTo(newImage, image.Length + 24 + 56);// SizeOfImage
+			LittleEndian.GetBytes(sizeOfHeaders).CopyTo(newImage, image.Length + 24 + 60);
+			for (int i = 0; i < count; i++) {
+				var header = new byte[sectionHeaderSize];
+				initializeHeader(header, i);
+				header.CopyTo(newImage, image.Length + headersSize + i * sectionHeaderSize);
+			}
+			return newImage;
+		}
+
+		// It was a search in all sections for every section: 65535 sections took 4 seconds
+		[Fact]
+		public void ManySectionsAreFoundFast() {
+			const int count = 65535;
+			using var peImage = new PEImage(CreateImageWithSections(count, 0x400, (header, i) => {
+				LittleEndian.GetBytes(1).CopyTo(header, virtualSizeOffset);
+				LittleEndian.GetBytes((i + 1) * 0x1000).CopyTo(header, 12);
+			}), verify: false);
+			var sections = peImage.ImageSectionHeaders;
+			Assert.Equal(count, sections.Count);
+
+			// The time to check all sections 200 times, so it doesn't depend on how fast the computer is
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			int found = 0;
+			for (int n = 0; n < 200; n++) {
+				foreach (var section in sections) {
+					if ((uint)section.VirtualAddress == (uint)n)
+						found++;
+				}
+			}
+			var linearSearch = stopwatch.Elapsed;
+			Assert.Equal(0, found);
+
+			stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			for (int i = 0; i < count; i++) {
+				var section = peImage.ToImageSectionHeader((RVA)(uint)((i + 1) * 0x1000 + 0xFFF));
+				if (section != sections[i])
+					Assert.Fail($"Section {i} wasn't found");
+			}
+			var time = stopwatch.Elapsed;
+			Assert.Null(peImage.ToImageSectionHeader((RVA)0xFFF));
+			Assert.Null(peImage.ToImageSectionHeader((RVA)0x10000000));
+			// 65535 searches in all sections would take about 150 times as long as 200 searches (half of the sections are checked)
+			Assert.True(time.TotalMilliseconds < linearSearch.TotalMilliseconds * 30, $"It took {time.TotalMilliseconds} ms, 200 linear searches took {linearSearch.TotalMilliseconds} ms");
+		}
 	}
 }

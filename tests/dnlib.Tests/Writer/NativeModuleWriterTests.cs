@@ -882,6 +882,60 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// An event handler can change the original sections: the index that finds the section of an RVA must not have old data
+		[Theory]
+		[InlineData(false)]
+		// The progress is updated between the events too, eg. while the method bodies are written
+		[InlineData(true)]
+		public void OriginalSectionsCanBeRemovedByAnEventHandler(bool isProgressHandler) {
+			var created = new CreatedModule();
+			created.AddMethod("M", dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			for (int i = 0; i < 200; i++)
+				created.AddMethod("M" + i.ToString(CultureInfo.InvariantCulture), dnlib.DotNet.Emit.Instruction.CreateLdcI4(i), dnlib.DotNet.Emit.OpCodes.Pop.ToInstruction(), dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			var options = new ModuleWriterOptions(created.Module);
+			options.PEHeadersOptions.SectionAlignment = 0x2000;
+			// Smaller than SectionAlignment, so the file offsets of the sections aren't the same as their RVAs
+			options.PEHeadersOptions.FileAlignment = 0x1000;
+			var stream = new MemoryStream();
+			created.Module.Write(stream, options);
+			var image = stream.ToArray();
+			int peHeader = LittleEndian.ToInt32(image, 0x3C);
+			int sectionHeaders = peHeader + 24 + LittleEndian.ToUInt16(image, peHeader + 20);
+			uint endRva = LittleEndian.ToUInt32(image, peHeader + 24 + 56);
+			// Enough sections that the index is used. .text is after 45 empty sections.
+			int sectionCount = LittleEndian.ToUInt16(image, peHeader + 6);
+			uint textRva = LittleEndian.ToUInt32(image, sectionHeaders + 12);
+			Array.Copy(image, sectionHeaders, image, sectionHeaders + 45 * 40, sectionCount * 40);
+			Array.Clear(image, sectionHeaders, 45 * 40);
+			for (int i = 0; i < 45; i++)
+				LittleEndian.GetBytes(textRva).CopyTo(image, sectionHeaders + i * 40 + 12);
+			for (int i = 45 + sectionCount; i < 80; i++)
+				LittleEndian.GetBytes(endRva).CopyTo(image, sectionHeaders + i * 40 + 12);
+			LittleEndian.GetBytes((ushort)80).CopyTo(image, peHeader + 6);
+
+			using var module = ModuleDefMD.Load(image);
+			var writerOptions = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			int progressCount = -1;
+			writerOptions.WriterEvent += (sender, e) => {
+				// The locations that are reused have been checked, so the index has been created
+				if (!isProgressHandler && e.Event == ModuleWriterEvent.MDEndCreateTables)
+					((NativeModuleWriter)e.Writer).OrigSections.RemoveRange(0, 40);
+				if (isProgressHandler && e.Event == ModuleWriterEvent.MDBeginWriteMethodBodies)
+					progressCount = 0;
+			};
+			writerOptions.ProgressUpdated += (sender, e) => {
+				if (progressCount >= 0 && ++progressCount == 3)
+					((NativeModuleWriter)e.Writer).OrigSections.RemoveRange(0, 40);
+			};
+			var output = new MemoryStream();
+			module.NativeWrite(output, writerOptions);
+			using var written = ModuleDefMD.Load(output.ToArray());
+			Assert.Single(CreatedModule.GetType(written).FindMethod("M")!.Body!.Instructions);
+			for (int i = 0; i < 200; i++)
+				Assert.Equal(i, CreatedModule.GetType(written).FindMethod("M" + i.ToString(CultureInfo.InvariantCulture))!.Body!.Instructions[0].GetLdcI4Value());
+			Assert.Equal(40, written.Metadata.PEImage.ImageSectionHeaders.Count);
+		}
+
 		// A method body in a section that ends past 4 GB. It was an OverflowException in a checked build.
 		[Fact]
 		public void MethodBodyInASectionThatEndsPast4GB() {

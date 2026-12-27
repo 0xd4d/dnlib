@@ -343,6 +343,9 @@ namespace dnlib.PE {
 		/// </summary>
 		internal ImageSectionHeader? ToImageSectionHeader(RVA rva) => peInfo.ToImageSectionHeader(rva);
 
+		/// <inheritdoc cref="PEInfo.GetSectionsWithRawData(ulong, ulong, ulong)"/>
+		internal List<int>? GetSectionsWithRawData(ulong start, ulong end, ulong maxBytes) => peInfo.GetSectionsWithRawData(start, end, maxBytes);
+
 		/// <inheritdoc cref="PEInfo.IsInFile(uint, uint)"/>
 		internal bool IsInFile(uint offset, uint size) => peInfo.IsInFile(offset, size);
 

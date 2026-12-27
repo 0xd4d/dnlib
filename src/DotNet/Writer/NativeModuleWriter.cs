@@ -294,6 +294,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = newCount; i < origSections.Count; i++)
 				origSections[i].Dispose();
 			origSections.RemoveRange(newCount, origSections.Count - newCount);
+			origSectionsMap = null;
 		}
 
 		void CreateSections() {
@@ -660,6 +661,11 @@ namespace dnlib.DotNet.Writer {
 		/// RVAs without file data (eg. .bss, or past SizeOfRawData) aren't matched, see <see cref="GetFileDataSize(OrigSection)"/>.
 		/// </summary>
 		OrigSection? GetOrigSectionWithFileData(RVA rva) {
+			// It's called for every method body
+			if (origSections.Count > SectionMap.MaxLinearSearchSections) {
+				int index = (origSectionsMap ??= CreateOrigSectionsMap()).GetSectionIndex((uint)rva);
+				return index < 0 ? null : origSections[index];
+			}
 			foreach (var sect in origSections) {
 				var section = sect.PESection;
 				if (section.VirtualAddress <= rva && (uint)rva < (ulong)section.VirtualAddress + GetFileDataSize(sect))
@@ -667,6 +673,20 @@ namespace dnlib.DotNet.Writer {
 			}
 			return null;
 		}
+
+		SectionMap? origSectionsMap;
+
+		SectionMap CreateOrigSectionsMap() {
+			var ranges = new SectionRange[origSections.Count];
+			for (int i = 0; i < ranges.Length; i++) {
+				ulong start = (uint)origSections[i].PESection.VirtualAddress;
+				ranges[i] = new(start, start + GetFileDataSize(origSections[i]));
+			}
+			return new SectionMap(ranges);
+		}
+
+		// The sections are public, an event handler can change them
+		private protected override void OnWriterEventRaised() => origSectionsMap = null;
 
 		/// <summary>
 		/// Gets the number of bytes, starting at the section's RVA, that have data in the output file. Raw data

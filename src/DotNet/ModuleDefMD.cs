@@ -2507,20 +2507,17 @@ namespace dnlib.DotNet {
 			ulong start = (uint)rva, end = start + size;
 			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage)
 				return null;
+			// Sections can't overlap. A file can have 65535 sections, don't copy the same data that many times.
+			if (peImage.GetSectionsWithRawData(start, end, size) is not { } sectionIndexes)
+				return null;
 			var parts = new List<KeyValuePair<int, DataReader>>();
-			ulong totalLength = 0;
-			foreach (var section in peImage.ImageSectionHeaders) {
+			foreach (int sectionIndex in sectionIndexes) {
+				var section = peImage.ImageSectionHeaders[sectionIndex];
 				ulong sectionStart = (uint)section.VirtualAddress;
 				ulong copyStart = Math.Max(start, sectionStart);
 				ulong copyEnd = Math.Min(end, sectionStart + section.SizeOfRawData);
-				if (copyStart >= copyEnd)
-					continue;
 				ulong offset = section.PointerToRawData + (copyStart - sectionStart);
 				uint length = (uint)(copyEnd - copyStart);
-				// Sections can't overlap. A file can have 65535 sections, don't copy the same data that many times.
-				totalLength += length;
-				if (totalLength > size)
-					return null;
 				if (offset + length > peImage.DataReaderFactory.Length)
 					return null;
 				parts.Add(new KeyValuePair<int, DataReader>((int)(copyStart - start), peImage.CreateReader((FileOffset)offset, length)));

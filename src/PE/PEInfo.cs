@@ -59,7 +59,16 @@ namespace dnlib.PE {
 					endOffset = isMemoryLayout ? Math.Min(section.PointerToRawData, uint.MaxValue - 0x10) + 0x10 : section.PointerToRawData;
 			}
 			ImageSectionHeaders = [.. sections];
+
+			endOfData = ImageNTHeaders.OptionalHeader.SizeOfHeaders;
+			foreach (var section in ImageSectionHeaders) {
+				if (section.SizeOfRawData != 0)
+					endOfData = Math.Max(endOfData, (ulong)section.PointerToRawData + section.SizeOfRawData);
+			}
 		}
+
+		// The end of the headers and of the sections' data in the file. It can be past 4 GB (invalid).
+		readonly ulong endOfData;
 
 		/// <summary>
 		/// Returns the first <see cref="ImageSectionHeader"/> that has data at file offset
@@ -68,7 +77,12 @@ namespace dnlib.PE {
 		/// <param name="offset">The file offset</param>
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(FileOffset offset) {
-			foreach (var section in ImageSectionHeaders) {
+			var sections = ImageSectionHeaders;
+			if (sections.Length > SectionMap.MaxLinearSearchSections) {
+				int index = (sectionFileOffsetMap ??= new SectionMap(CreateRawDataRanges(a => a.PointerToRawData))).GetSectionIndex((uint)offset);
+				return index < 0 ? null : sections[index];
+			}
+			foreach (var section in sections) {
 				// 64-bit math: a bogus PointerToRawData + SizeOfRawData can be past 4 GB
 				if ((uint)offset >= section.PointerToRawData && (uint)offset < (ulong)section.PointerToRawData + section.SizeOfRawData)
 					return section;
@@ -83,16 +97,58 @@ namespace dnlib.PE {
 		/// <param name="rva">The RVA</param>
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(RVA rva) {
-			uint alignment = ImageNTHeaders.OptionalHeader.SectionAlignment;
-			foreach (var section in ImageSectionHeaders) {
-				// 64-bit math: a section can end past 4 GB (eg. a bogus VirtualSize)
-				ulong size = AlignUpWrap(section.LoadedVirtualSize, alignment);
-				if (size < section.LoadedVirtualSize)
-					size = AlignUp(section.LoadedVirtualSize, alignment);
-				if (rva >= section.VirtualAddress && (uint)rva < (ulong)section.VirtualAddress + size)
+			var sections = ImageSectionHeaders;
+			if (sections.Length > SectionMap.MaxLinearSearchSections) {
+				int index = (sectionRvaMap ??= CreateSectionMap()).GetSectionIndex((uint)rva);
+				return index < 0 ? null : sections[index];
+			}
+			foreach (var section in sections) {
+				if (rva >= section.VirtualAddress && (uint)rva < GetSectionEnd(section))
 					return section;
 			}
 			return null;
+		}
+
+		// Only created if they're needed. They don't change, so it's not a problem if two threads create them.
+		volatile SectionMap? sectionRvaMap;
+		volatile SectionMap? sectionFileOffsetMap;
+		volatile SectionRangeFinder? rawDataFinder;
+
+		SectionRange[] CreateRawDataRanges(Func<ImageSectionHeader, uint> getStart) {
+			var ranges = new SectionRange[ImageSectionHeaders.Length];
+			for (int i = 0; i < ranges.Length; i++) {
+				ulong start = getStart(ImageSectionHeaders[i]);
+				ranges[i] = new(start, start + ImageSectionHeaders[i].SizeOfRawData);
+			}
+			return ranges;
+		}
+
+		/// <summary>
+		/// Gets the indexes of the sections whose raw data has at least one byte in a range of RVAs, in the order of the section headers
+		/// </summary>
+		/// <param name="start">Start RVA</param>
+		/// <param name="end">End RVA (exclusive)</param>
+		/// <param name="maxBytes">Max total number of bytes that the sections have in the range</param>
+		/// <returns>The indexes or <c>null</c> if the sections have more than <paramref name="maxBytes"/> bytes in the range</returns>
+		internal List<int>? GetSectionsWithRawData(ulong start, ulong end, ulong maxBytes) =>
+			(rawDataFinder ??= new SectionRangeFinder(CreateRawDataRanges(a => (uint)a.VirtualAddress))).Find(start, end, maxBytes);
+
+		SectionMap CreateSectionMap() {
+			var ranges = new SectionRange[ImageSectionHeaders.Length];
+			for (int i = 0; i < ranges.Length; i++) {
+				var section = ImageSectionHeaders[i];
+				ranges[i] = new((uint)section.VirtualAddress, GetSectionEnd(section));
+			}
+			return new SectionMap(ranges);
+		}
+
+		// 64-bit math: a section can end past 4 GB (eg. a bogus VirtualSize)
+		ulong GetSectionEnd(ImageSectionHeader section) {
+			uint alignment = ImageNTHeaders.OptionalHeader.SectionAlignment;
+			ulong size = AlignUpWrap(section.LoadedVirtualSize, alignment);
+			if (size < section.LoadedVirtualSize)
+				size = AlignUp(section.LoadedVirtualSize, alignment);
+			return (ulong)section.VirtualAddress + size;
 		}
 
 		/// <summary>
@@ -115,12 +171,6 @@ namespace dnlib.PE {
 
 			// In pe additional data, like digital signature, won't be loaded into memory
 			// The last section header isn't necessarily the one with the last file data (eg. it could be .bss)
-			ulong endOfData = ImageNTHeaders.OptionalHeader.SizeOfHeaders;
-			foreach (var s in ImageSectionHeaders) {
-				uint size = s.SizeOfRawData;
-				if (size != 0)
-					endOfData = Math.Max(endOfData, (ulong)s.PointerToRawData + size);
-			}
 			if ((uint)offset >= endOfData)
 				return 0;
 
@@ -181,14 +231,7 @@ namespace dnlib.PE {
 		/// Returns the end of the headers and of the sections' data in the file. The file can be bigger, eg. a certificate
 		/// isn't in a section.
 		/// </summary>
-		internal uint GetFileSize() {
-			ulong size = ImageNTHeaders.OptionalHeader.SizeOfHeaders;
-			foreach (var section in ImageSectionHeaders) {
-				if (section.SizeOfRawData != 0)
-					size = Math.Max(size, (ulong)section.PointerToRawData + section.SizeOfRawData);
-			}
-			return (uint)Math.Min(size, uint.MaxValue);
-		}
+		internal uint GetFileSize() => (uint)Math.Min(endOfData, uint.MaxValue);
 
 		/// <summary>
 		/// Checks if data is in memory if the image has the file layout: it's in the headers or a section's data
