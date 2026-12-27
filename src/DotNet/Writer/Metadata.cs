@@ -470,6 +470,11 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		internal InstructionOffsetCache ExternalInstructionOffsets => field ??= new InstructionOffsetCache();
 		readonly bool isStandaloneDebugMetadata;
+
+		/// <summary>
+		/// <c>true</c> if it's the metadata of a portable PDB
+		/// </summary>
+		internal bool IsStandaloneDebugMetadata => isStandaloneDebugMetadata;
 		internal readonly ModuleDef module;
 		internal readonly UniqueChunkList<ByteArrayChunk> constants;
 		internal readonly MethodBodyChunks methodBodies;

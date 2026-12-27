@@ -40,6 +40,7 @@ namespace dnlib.DotNet.Writer {
 		/// or (if Mono/Unity) a <c>#~</c> or <c>#-</c> tables heap is used.
 		/// dnlib won't try to auto detect this from your added heaps since the CLR/CoreCLR vs Mono/Unity behavior
 		/// is a little bit different. You may need to set <see cref="UseENC"/> to <c>true</c> if you target CLR/CoreCLR.
+		/// It's ignored if it's a portable PDB: custom heaps can't be added to it.
 		/// </summary>
 		public bool? ForceBigColumns;
 
@@ -197,6 +198,9 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		public bool HasDeletedRows { get; set; }
 
+		// Nothing can read a portable PDB with big columns: that needs a #JTD heap
+		bool ForceBigColumns => (options.ForceBigColumns ?? false) && !metadata.IsStandaloneDebugMetadata;
+
 		/// <summary>
 		/// <c>true</c> if #Strings heap size > <c>0xFFFF</c>
 		/// </summary>
@@ -347,7 +351,7 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 
-			dnTableSizes.InitializeSizes(BigStrings, BigGuid, BigBlob, rowCounts, debugSizes, options.ForceBigColumns ?? false);
+			dnTableSizes.InitializeSizes(BigStrings, BigGuid, BigBlob, rowCounts, debugSizes, ForceBigColumns);
 			for (int i = 0; i < Tables.Length; i++)
 				Tables[i].TableInfo = tableInfos[i];
 

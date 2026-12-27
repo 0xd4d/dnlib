@@ -187,5 +187,21 @@ public static class Program {
 				Assert.Equal(i == 2 ? "v9.9" : version ?? MetadataHeaderOptions.DEFAULT_VERSION_STRING, written.RuntimeVersion);
 			}
 		}
+
+		// Big columns need a #JTD heap, which a portable PDB can't have, so the PDB couldn't be read
+		[Fact]
+		public void BigColumnsAreIgnoredInAPortablePdb() {
+			static byte[] WritePdb(bool? bigColumns) {
+				using var module = ModuleDefMD.Load(compiledImage);
+				module.CreatePdbState(dnlib.DotNet.Pdb.PdbFileKind.PortablePDB);
+				var pdb = new MemoryStream();
+				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = pdb, PdbFileName = "p.pdb", PdbOptions = PdbWriterOptions.Deterministic };
+				options.MetadataOptions.DebugTablesHeapOptions.ForceBigColumns = bigColumns;
+				module.Write(new MemoryStream(), options);
+				return pdb.ToArray();
+			}
+
+			Assert.Equal(WritePdb(null), WritePdb(true));
+		}
 	}
 }
