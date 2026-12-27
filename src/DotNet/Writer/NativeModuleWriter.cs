@@ -953,12 +953,20 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// The original optional header is updated and not replaced, so a 32-bit file can't become a 64-bit file or vice versa
 		/// </summary>
-		void VerifyMachine(Machine machine) {
-			if (machine.Is64Bit() == Is64Bit())
-				return;
+		Machine GetMachine() {
+			var machine = Options.PEHeadersOptions.Machine ?? ModuleDefMD.Machine;
+			var origMachine = peImage.ImageNTHeaders.FileHeader.Machine;
+			if (machine != origMachine && NeedsOtherHeader(machine)) {
+				Warning("The machine isn't changed to {0}: it needs a {1}-bit PE header but the original file has a {2}-bit header. Use Write().", machine, Is64Bit() ? 32 : 64, Is64Bit() ? 64 : 32);
+				machine = origMachine;
+			}
 			// The Windows loader does this if a 64-bit process loads an AnyCPU file. It doesn't change the machine.
-			if (!peImage.IsFileImageLayout && machine == peImage.ImageNTHeaders.FileHeader.Machine)
+			if (!peImage.IsFileImageLayout && NeedsOtherHeader(machine))
 				Error("Windows changed the 32-bit PE header of this AnyCPU module to a 64-bit header when it was loaded into memory. The file can't be started if it has that header. Use Write().");
+			return machine;
+
+			// It's not known what other machines need
+			bool NeedsOtherHeader(Machine machine) => Is64Bit() ? machine.IsI386() || machine.IsARMNT() : machine.Is64Bit();
 		}
 
 		Characteristics GetCharacteristics() {
@@ -991,7 +999,6 @@ namespace dnlib.DotNet.Writer {
 
 			// Update PE file header
 			var peOptions = Options.PEHeadersOptions;
-			VerifyMachine(peOptions.Machine ?? ModuleDefMD.Machine);
 			var numberOfRvaAndSizes = peOptions.NumberOfRvaAndSizes;
 			if (numberOfRvaAndSizes is uint numDirs) {
 				// The data directories must fit in the optional header (else they overlap the section headers),
@@ -1004,7 +1011,7 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 			writer.Position = fileHeaderOffset;
-			writer.WriteUInt16((ushort)(peOptions.Machine ?? ModuleDefMD.Machine));
+			writer.WriteUInt16((ushort)GetMachine());
 			writer.WriteUInt16((ushort)(origSections.Count + sections.Count));
 			timeDateStampOffset = writer.Position;
 			// Null keeps the original value unless a new timestamp was created, eg. for the debug directory

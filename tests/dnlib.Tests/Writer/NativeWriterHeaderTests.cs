@@ -156,5 +156,24 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(written))
 				Assert.Equal(keepWin32Resources, module.Win32Resources is not null);
 		}
+
+		// The file had a 32-bit header and the machine of a 64-bit file or vice versa, no runtime loads it. Now it keeps its machine.
+		[Theory]
+		[InlineData(Platform.AnyCpu, dnlib.PE.Machine.AMD64, false)]
+		[InlineData(Platform.X64, dnlib.PE.Machine.I386, false)]
+		[InlineData(Platform.AnyCpu, dnlib.PE.Machine.ARMNT, true)]
+		[InlineData(Platform.X64, dnlib.PE.Machine.ARM64, true)]
+		public void MachineThatNeedsAnotherHeaderIsAWarning(Platform platform, dnlib.PE.Machine machine, bool isValid) {
+			using var module = ModuleDefMD.Load(Compile(platform));
+			var originalMachine = module.Machine;
+			module.Machine = machine;
+			var warnings = new WarningCounter();
+			var written = NativeWrite(module, optimizeImageSize: true, options => options.Logger = warnings);
+
+			Assert.Equal(isValid ? 0 : 1, warnings.Count);
+			Assert.Equal((System.Reflection.PortableExecutable.Machine)(isValid ? machine : originalMachine), ReadHeaders(written, a => a.CoffHeader.Machine));
+			if (!isValid && platform == Platform.AnyCpu)
+				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
 	}
 }
