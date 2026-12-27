@@ -371,10 +371,10 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Finds the module of a <c>File</c> row. Only the modules after the manifest module are searched since a
-		/// <c>File</c> row never refers to the manifest module. If this assembly was read from a file, the modules are
-		/// in the order of the <c>File</c> rows. Otherwise, the file name is compared (case insensitively) with each
-		/// module's file name: the file name of <see cref="ModuleDef.Location"/>, or <see cref="ModuleDef.Name"/>
-		/// if it has no location.
+		/// <c>File</c> row never refers to the manifest module. If this assembly was read from a file, it's the module
+		/// that was read from the <c>File</c> row's file. If there's no such module in <see cref="Modules"/>, the file
+		/// name is compared (case insensitively) with each module's file name: the file name of
+		/// <see cref="ModuleDef.Location"/>, or <see cref="ModuleDef.Name"/> if it has no location.
 		/// </summary>
 		/// <param name="file">File</param>
 		/// <returns>A <see cref="ModuleDef"/> instance or <c>null</c> if it wasn't found or if the file has no
@@ -1065,22 +1065,43 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref declSecurities, tmp, null);
 		}
 
-		// The modules after the manifest module are in the order of their rows in the File table
+		// The module that was read from the file of every row in readerModule.GetModuleRidList(), or null if it hasn't
+		// been read yet. Modules can't be used to find it: the user can add, remove and move modules.
+		ModuleDef?[]? modulesOfFiles;
+
 		private protected override ModuleDef? FindModuleOfFile(FileDef file) {
 			if (!file.ContainsMetadata)
 				return null;
 			var list = readerModule.GetModuleRidList();
-			var modules = Modules;
-			for (int i = 0; i < list.Count && i + 1 < modules.Count; i++) {
-				if (list[i] == file.Rid && readerModule.ResolveFile(file.Rid) == file)
-					return modules[i + 1];
+			for (int i = 0; i < list.Count; i++) {
+				if (list[i] != file.Rid || readerModule.ResolveFile(file.Rid) != file)
+					continue;
+				var module = GetModuleOfFile(i);
+				// If it was removed, another module could have replaced it: it's found by its file name
+				if (module?.Assembly == this)
+					return module;
+				break;
 			}
 			return base.FindModuleOfFile(file);
+		}
+
+		ModuleDef? GetModuleOfFile(int index) {
+			var modules = Modules;
+			// Reading the element of the list reads the module. It's at this index if the list hasn't been changed.
+			if (modulesOfFiles![index] is null && index + 1 < modules.Count)
+				_ = modules[index + 1];
+			// A module that was inserted moves the elements that haven't been read yet
+			for (int i = 0; modulesOfFiles[index] is null && i < modules.Count; i++)
+				_ = modules[i];
+			return modulesOfFiles[index];
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeModules() {
 			var list = readerModule.GetModuleRidList();
+			// Only the elements of the list that is used are read, so it's the only one that writes to the array
+			var newModulesOfFiles = new ModuleDef?[list.Count];
+			newModulesOfFiles = Interlocked.CompareExchange(ref modulesOfFiles, newModulesOfFiles, null) ?? newModulesOfFiles;
 			var tmp = new LazyList<ModuleDef, RidList>(list.Count + 1, this, list, (list2, index) => {
 				ModuleDef? module;
 				if (index == 0)
@@ -1089,6 +1110,8 @@ namespace dnlib.DotNet {
 					module = readerModule.ReadModule(list2[index - 1], this);
 				module ??= new ModuleDefUser("INVALID", Guid.NewGuid());
 				module.Assembly = this;
+				if (index != 0)
+					newModulesOfFiles[index - 1] = module;
 				return module;
 			});
 			Interlocked.CompareExchange(ref modules, tmp, null);

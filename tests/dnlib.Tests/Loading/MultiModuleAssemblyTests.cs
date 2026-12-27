@@ -318,6 +318,92 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Writes Main.dll and two other modules: A.netmodule (class InA) and B.netmodule (class InB). The rows of the
+		// ExportedType table have the types' tokens, like a compiler writes them. Both types have the same token.
+		string WriteAssemblyWithTwoOtherModules() {
+			var main = new ModuleDefUser("Main.dll");
+			new AssemblyDefUser("Main", new Version(1, 0, 0, 0)).Modules.Add(main);
+			foreach (var name in new[] { "A", "B" }) {
+				WriteNetModule(name + ".netmodule", "In" + name);
+				var file = new FileDefUser(name + ".netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, null);
+				main.ExportedTypes.Add(new ExportedTypeUser(main, 0x02000002, "Ns", "In" + name, TypeAttributes.Public, file));
+			}
+			main.Write(directory.GetPath("Main.dll"));
+			return directory.GetPath("Main.dll");
+		}
+
+		string WriteNetModule(string fileName, string typeName) {
+			var module = new ModuleDefUser(fileName) { Kind = ModuleKind.NetModule };
+			module.Types.Add(new TypeDefUser("Ns", typeName, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
+			module.Write(directory.GetPath(fileName));
+			return directory.GetPath(fileName);
+		}
+
+		// Fixed in this commit: the module of a File row was the one at the row's original index in Modules, so after
+		// an edit it was another module, and the type was the one with the same token in that module
+		[Theory]
+		[InlineData("nothing", "A.netmodule", "B.netmodule")]
+		[InlineData("move the first one to the end", "A.netmodule", "B.netmodule")]
+		[InlineData("remove the first one", null, "B.netmodule")]
+		[InlineData("insert a module before them", "A.netmodule", "B.netmodule")]
+		[InlineData("insert a module before they're read", "A.netmodule", "B.netmodule")]
+		[InlineData("replace the first one", "A.netmodule", "B.netmodule")]
+		[InlineData("remove all", null, null)]
+		public void ModuleOfAFileIsFoundAfterTheModulesHaveBeenChanged(string change, string? expectedA, string? expectedB) {
+			var mainModule = ModuleDefMD.Load(WriteAssemblyWithTwoOtherModules(), ModuleDef.CreateModuleContext());
+			var assembly = mainModule.Assembly!;
+			var modules = assembly.Modules;
+			var allModules = new System.Collections.Generic.HashSet<ModuleDef> { mainModule };
+			if (change != "insert a module before they're read")
+				allModules.UnionWith(modules);
+			try {
+				ModuleDef? replacement = null;
+				switch (change) {
+				case "move the first one to the end":
+					var first = modules[1];
+					modules.RemoveAt(1);
+					modules.Add(first);
+					break;
+				case "remove the first one":
+					modules.RemoveAt(1);
+					break;
+				case "insert a module before them":
+				case "insert a module before they're read":
+					modules.Insert(1, new ModuleDefUser("New.netmodule"));
+					break;
+				case "replace the first one":
+					modules[1] = replacement = ModuleDefMD.Load(directory.GetPath("A.netmodule"));
+					break;
+				case "remove all":
+					modules.RemoveAt(2);
+					modules.RemoveAt(1);
+					break;
+				}
+				((AssemblyResolver)mainModule.Context.AssemblyResolver).AddToCache(assembly);
+				var otherAssembly = new ModuleDefUser("Other.dll") { Context = mainModule.Context };
+
+				for (uint rid = 1; rid <= 2; rid++) {
+					var expected = rid == 1 ? expectedA : expectedB;
+					var name = rid == 1 ? "InA" : "InB";
+					var expectedType = expected is null ? null : "Ns." + name;
+					var module = assembly.FindModule(mainModule.ResolveFile(rid));
+					Assert.Equal(expected, module?.Name.String);
+					if (rid == 1 && replacement is not null)
+						Assert.Same(replacement, module);
+					Assert.Equal(expectedType, assembly.Find("Ns." + name, isReflectionName: true)?.FullName);
+					Assert.Same(module, assembly.Find("Ns." + name, isReflectionName: true)?.Module);
+					// A reference from another assembly
+					Assert.Equal(expectedType, new TypeRefUser(otherAssembly, "Ns", name, assembly.ToAssemblyRef()).Resolve()?.FullName);
+					Assert.Equal(expectedType, mainModule.ExportedTypes[(int)rid - 1].Resolve()?.FullName);
+				}
+			}
+			finally {
+				allModules.UnionWith(modules);
+				foreach (var module in allModules)
+					module.Dispose();
+			}
+		}
+
 		// A row of the ExportedType table that says that the type is in another assembly (a type forwarder) means
 		// that this assembly doesn't have the type, also if one of its other modules has a type with that name
 		[Fact]
