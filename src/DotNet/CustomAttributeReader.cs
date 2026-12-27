@@ -60,15 +60,8 @@ namespace dnlib.DotNet {
 					HasName(module.Find(nonNestedTypeRef), nonNestedTypeRef);
 				return isInModule ? GetCurrentAssemblyRef(modAsm) : module.CorLibTypes.AssemblyRef;
 			}
-			var typeAsmRef = module.CorLibTypes.AssemblyRef;
-			if (corLibAsm.Find(nonNestedTypeRef, false, out var forwarder) is null && forwarder is null) {
-				// If the module references a facade (System.Runtime), the CLR still searches the real core library. It
-				// has types that the facade doesn't forward.
-				var realCorLibAsm = module.CorLibTypes.Object.TypeRef?.Resolve()?.Module?.Assembly;
-				if (realCorLibAsm is null || realCorLibAsm == corLibAsm || realCorLibAsm.Find(nonNestedTypeRef) is null)
-					return GetCurrentAssemblyRef(modAsm);
-				typeAsmRef = module.UpdateRowId(new AssemblyRefUser(realCorLibAsm));
-			}
+			if (FindInCorLib(corLibAsm, nonNestedTypeRef) is not AssemblyRef typeAsmRef)
+				return GetCurrentAssemblyRef(modAsm);
 
 			if (modAsm is not null) {
 				var type = modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder);
@@ -82,6 +75,51 @@ namespace dnlib.DotNet {
 				return AssemblyRef.CurrentAssembly;
 
 			return typeAsmRef;
+		}
+
+		/// <summary>
+		/// The CLR searches for the whole name of a nested type: if the module has the enclosing type (eg. its own copy of
+		/// a new core library type) but not the nested type, it's a type of the core library. Only call it if
+		/// <see cref="FindAssemblyRef(TypeRef)"/> returned the module's assembly and if the module doesn't have the nested type.
+		/// </summary>
+		/// <param name="nonNestedTypeRef">The non-nested type</param>
+		/// <param name="nestedTypeRef">The nested type</param>
+		/// <returns>The assembly or <c>null</c> if it's not a core library type</returns>
+		public AssemblyRef? FindNestedCorLibType(TypeRef nonNestedTypeRef, TypeRef nestedTypeRef) {
+			// It's this module's type even if it was removed after the module was loaded
+			if (OriginalModule?.FindOriginalTypeDef(nestedTypeRef) is not null)
+				return null;
+			var corLibAsm = module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module);
+			// If the core library isn't known: it's the only other assembly that is searched
+			var asmRef = corLibAsm is null ? module.CorLibTypes.AssemblyRef : FindInCorLib(corLibAsm, nestedTypeRef);
+			if (asmRef is null)
+				return null;
+			// It can also be in another module of the assembly, or in another assembly if the enclosing type is forwarded
+			if (module.Assembly is AssemblyDef modAsm) {
+				if (modAsm.Find(nestedTypeRef, false, out var forwarder) is not null || forwarder is not null)
+					return null;
+				// A type forwarder that was added after the module was loaded isn't used if the module had the enclosing type
+				if (OriginalModule?.FindOriginalTypeDef(nonNestedTypeRef) is null) {
+					modAsm.Find(nonNestedTypeRef, false, out forwarder);
+					if (forwarder is not null)
+						return null;
+				}
+			}
+			else if (module.Find(nestedTypeRef) is not null)
+				return null;
+			return asmRef;
+		}
+
+		// Returns null if the core library doesn't have the type
+		AssemblyRef? FindInCorLib(AssemblyDef corLibAsm, TypeRef typeRef) {
+			if (corLibAsm.Find(typeRef, false, out var forwarder) is not null || forwarder is not null)
+				return module.CorLibTypes.AssemblyRef;
+			// If the module references a facade (System.Runtime), the CLR still searches the real core library. It
+			// has types that the facade doesn't forward.
+			var realCorLibAsm = module.CorLibTypes.Object.TypeRef?.Resolve()?.Module?.Assembly;
+			if (realCorLibAsm is null || realCorLibAsm == corLibAsm || realCorLibAsm.Find(typeRef) is null)
+				return null;
+			return module.UpdateRowId(new AssemblyRefUser(realCorLibAsm));
 		}
 
 		// A type of the module that got the name after the module was loaded isn't the type of a name in the metadata

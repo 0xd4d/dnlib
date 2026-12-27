@@ -66,7 +66,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			Assert.False(attribute.IsRawBlob);
 			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);
-			Assert.Equal(typeName.Split(',')[0], type.FullName);
+			Assert.Equal(typeName.Split(',')[0].Replace('+', '/'), type.FullName);
 			return type;
 		}
 
@@ -95,6 +95,97 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal("Test", ReadTypeArgument(read, "System.String").DefinitionAssembly!.Name);
 			Assert.Equal("mscorlib", ReadTypeArgument(read, "System.Type").DefinitionAssembly!.Name);
 		}
+
+		// Adds the type System.Outer and nested types to the module
+		static void AddOuterType(ModuleDef module, params string[] nestedTypes) {
+			var outer = new TypeDefUser("System", "Outer", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(outer);
+			foreach (var name in nestedTypes) {
+				var nested = new TypeDefUser("", name, module.CorLibTypes.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.NestedPublic | TypeAttributes.Sealed };
+				nested.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Byte), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				outer.NestedTypes.Add(nested);
+			}
+		}
+
+		// Fixed in this commit: only the enclosing type was searched for, so all nested types were types of the module if
+		// it has its own copy of a core library type. All runtimes search the module for the whole name and then the core
+		// library.
+		[Theory]
+		[InlineData("System.Outer", "Test")]
+		[InlineData("System.Outer+Own", "Test")]
+		[InlineData("System.Outer+Both", "Test")]
+		[InlineData("System.Outer+CorLib", "mscorlib")]
+		[InlineData("System.Outer+CorLib[]", "mscorlib")]
+		[InlineData("System.Outer+None", "Test")]
+		[InlineData("System.Outer+CorLib+None", "Test")]
+		public void NestedTypeThatIsNotInTheModuleIsInTheCoreLibrary(string typeName, string expectedAssembly) {
+			AddOuterType(resolver.CoreLibrary!.ManifestModule!, "CorLib", "Both");
+			AddOuterType(module, "Own", "Both");
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var read = ModuleDefMD.Load(stream.ToArray(), new ModuleContext(resolver));
+
+			var type = ReadTypeArgument(read, typeName);
+			Assert.Equal(expectedAssembly, type.DefinitionAssembly!.Name);
+			Assert.Equal(!typeName.EndsWith("None", StringComparison.Ordinal), type.ScopeType.ResolveTypeDef() is not null);
+
+			// A module that isn't in an assembly
+			read.Assembly!.Modules.Remove(read);
+			Assert.Equal(expectedAssembly == "Test" ? AssemblyRef.CurrentAssembly.Name : expectedAssembly, ReadTypeArgument(read, typeName).DefinitionAssembly!.Name);
+		}
+
+		// If the core library isn't found, it's still the only other assembly that is searched
+		[Fact]
+		public void NestedTypeThatIsNotInTheModuleIsInTheCoreLibraryIfTheCoreLibraryIsNotFound() {
+			AddOuterType(module, "Own");
+			resolver.CoreLibrary = null;
+
+			Assert.Equal("Test", ReadScopeOfTypeArgument("System.Outer+Own"));
+			Assert.Equal("mscorlib", ReadScopeOfTypeArgument("System.Outer+Other"));
+		}
+
+		// The nested type is in the assembly that its enclosing type is forwarded to
+		[Fact]
+		public void NestedTypeOfAForwardedTypeIsNotInTheCoreLibrary() {
+			AddOuterType(resolver.CoreLibrary!.ManifestModule!, "CorLib");
+			module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "System", "Outer", TypeAttributes.Public | TypeAttributes.Forwarder, new AssemblyRefUser("Other", new Version(1, 0, 0, 0))));
+
+			Assert.Equal("Test", ReadScopeOfTypeArgument("System.Outer+CorLib"));
+		}
+
+		// Attributes, security attributes and marshal infos of a file all use the same search. The type's name has no
+		// assembly in the file (OptimizeCustomAttributeSerializedTypeNames).
+		[Fact]
+		public void NestedCoreLibraryTypeInAFileIsFound() {
+			AddOuterType(resolver.CoreLibrary!.ManifestModule!, "CorLib");
+			AddOuterType(module);
+			var corLibType = new TypeRefUser(module, "", "CorLib", module.CorLibTypes.GetTypeRef("System", "Outer"));
+			var own = module.Find("Ns.Own", isReflectionName: true)!;
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.Object), new TypeRefUser(module, "Ns", "SomeAttribute", module));
+			own.CustomAttributes.Add(new CustomAttribute(constructor, [1, 0, 0x55, .. SerString("System.Outer+CorLib"), 5, 0, 0]));
+			var field = new FieldDefUser("Field", new FieldSig(module.CorLibTypes.Object), FieldAttributes.Public) {
+				MarshalType = new RawMarshalType([(byte)NativeType.CustomMarshaler, 0, 0, .. SerString("System.Outer+CorLib"), 0]),
+			};
+			own.Fields.Add(field);
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var read = ModuleDefMD.Load(stream.ToArray(), new ModuleContext(resolver));
+			var readType = read.Find("Ns.Own", isReflectionName: true)!;
+
+			// The enum's underlying type is Byte: the blob can only be read if the enum is found
+			var attribute = Assert.Single(readType.CustomAttributes);
+			Assert.False(attribute.IsRawBlob);
+			Assert.Equal((byte)5, attribute.ConstructorArguments[0].Value);
+			Assert.Equal("mscorlib", attribute.ConstructorArguments[0].Type.DefinitionAssembly!.Name);
+			var marshalType = Assert.IsType<CustomMarshalType>(readType.Fields[0].MarshalType);
+			Assert.Equal("mscorlib", marshalType.CustomMarshaler!.DefinitionAssembly!.Name);
+			// '.', 1 attribute, its type and 1 byte: no named arguments
+			var security = DeclSecurityReader.Read(read, [(byte)'.', 1, .. SerString("System.Outer+CorLib"), 1, 0]);
+			Assert.Equal("mscorlib", Assert.Single(security).AttributeType.DefinitionAssembly!.Name);
+			Assert.Equal(corLibType.FullName, security[0].AttributeType.FullName);
+		}
+
+		static byte[] SerString(string value) => [(byte)value.Length, .. Encoding.UTF8.GetBytes(value)];
 
 		// The CLR compares the loaded type of the constructor's parameter: the type ref can reference an assembly that
 		// forwards System.Type to the core library. dnlib didn't read the attribute.
@@ -221,6 +312,34 @@ namespace dnlib.Tests.CustomAttributes {
 
 			Assert.Equal(AssemblyRef.CurrentAssembly.Name, ReadScopeOfTypeArgument("Ns.Own"));
 			Assert.Equal("mscorlib", ReadScopeOfTypeArgument("System.String"));
+		}
+
+		// The names in a file are the names that the types had when it was loaded: it's still the core library's type if the
+		// module's enclosing type was changed before the attribute was read
+		[Theory]
+		[InlineData("rename")]
+		[InlineData("remove")]
+		[InlineData("forward")]
+		public void NestedCoreLibraryTypeInAFileIsFoundIfTheEnclosingTypeWasChanged(string change) {
+			AddOuterType(resolver.CoreLibrary!.ManifestModule!, "CorLib");
+			AddOuterType(module, "Own");
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.Object), new TypeRefUser(module, "Ns", "SomeAttribute", module));
+			module.Find("Ns.Own", isReflectionName: true)!.CustomAttributes.Add(new CustomAttribute(constructor, [1, 0, 0x55, .. SerString("System.Outer+CorLib"), 5, 0, 0]));
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var read = ModuleDefMD.Load(stream.ToArray(), new ModuleContext(resolver));
+
+			var outer = read.Find("System.Outer", isReflectionName: true)!;
+			if (change == "rename")
+				outer.Name = "Renamed";
+			else
+				read.Types.Remove(outer);
+			if (change == "forward")
+				read.ExportedTypes.Add(new ExportedTypeUser(read, 0, "System", "Outer", TypeAttributes.Public | TypeAttributes.Forwarder, new AssemblyRefUser("Other", new Version(1, 0, 0, 0))));
+
+			var argument = Assert.Single(Assert.Single(read.Find("Ns.Own", isReflectionName: true)!.CustomAttributes).ConstructorArguments);
+			Assert.Equal((byte)5, argument.Value);
+			Assert.Equal("mscorlib", argument.Type.DefinitionAssembly!.Name);
 		}
 	}
 }

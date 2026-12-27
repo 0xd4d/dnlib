@@ -744,6 +744,9 @@ namespace dnlib.DotNet {
 				}
 				if (result is null) {
 					var typeDef = Resolve(asmRef, typeRef);
+					if (typeDef is null && asmRefInName is null && typeRef != nonNestedTypeRef && IsThisAssembly(asmRef) &&
+						(typeNameParserHelper as CAAssemblyRefFinder)?.FindNestedCorLibType(nonNestedTypeRef, typeRef) is AssemblyRef corLibAsmRef)
+						nonNestedTypeRef.ResolutionScope = corLibAsmRef;
 					result = ToTypeSig(typeDef is not null ? (ITypeDefOrRef)typeDef : typeRef);
 				}
 
@@ -784,6 +787,9 @@ namespace dnlib.DotNet {
 		// The full name of an assembly whose version has such a number is written without it.
 		bool IsNameOf(AssemblyRef asmRef, AssemblyDef asm) =>
 			(AssemblyResolver.IsExactMatch(asmRef, asm) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable;
+
+		bool IsThisAssembly(AssemblyRef asmRef) =>
+			ownerModule.Assembly is AssemblyDef asm ? IsNameOf(asmRef, asm) : asmRef == AssemblyRef.CurrentAssembly;
 
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
 			var asm = ownerModule.Assembly;
