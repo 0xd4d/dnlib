@@ -144,6 +144,14 @@ namespace dnlib.Tests.Pdb {
 			Assert.Same(document, Assert.Single(infos.OfType<PdbTypeDefinitionDocumentsDebugInfo>().Last().Documents));
 		}
 
+		// Fixed in this commit: it was written with an empty blob, and Roslyn's expression evaluator can't read that
+		[Fact]
+		public void HoistedLocalScopesWithoutScopesAreNotWritten() {
+			var written = ChangeAndWrite(module => DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos.Add(new PdbStateMachineHoistedLocalScopesCustomDebugInfo()));
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.DoesNotContain(DebugInfoSource.GetMethod(writtenModule, "Sum").CustomDebugInfos, a => a is PdbStateMachineHoistedLocalScopesCustomDebugInfo);
+		}
+
 		// A kind that dnlib doesn't know keeps its GUID and its bytes
 		[Fact]
 		public void UnknownKindKeepsItsGuidAndData() {
@@ -408,7 +416,9 @@ namespace dnlib.Tests.Pdb {
 			case "hoisted local scopes of a method without a body": {
 				var noBody = new MethodDefUser("NoBody", MethodSig.CreateInstance(module.CorLibTypes.Void), MethodAttributes.Abstract | MethodAttributes.Virtual);
 				method.DeclaringType!.Methods.Add(noBody);
-				noBody.CustomDebugInfos.Add(new PdbStateMachineHoistedLocalScopesCustomDebugInfo());
+				var scopes = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+				scopes.Scopes.Add(new StateMachineHoistedLocalScope());
+				noBody.CustomDebugInfos.Add(scopes);
 				break;
 			}
 			case "async method information of a method without a body": {

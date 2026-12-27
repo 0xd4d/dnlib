@@ -4420,6 +4420,11 @@ namespace dnlib.DotNet.Writer {
 				break;
 
 			case PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes:
+				// Roslyn's expression evaluator throws if the blob is empty
+				if (((PdbStateMachineHoistedLocalScopesCustomDebugInfo)cdi).Scopes.Count != 0)
+					AddCustomDebugInformationCore(serializerMethodContext, encodedToken, cdi, cdi.Guid);
+				break;
+
 			case PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap:
 			case PdbCustomDebugInfoKind.EditAndContinueLambdaMap:
 			case PdbCustomDebugInfoKind.Unknown:
