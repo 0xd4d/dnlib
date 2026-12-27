@@ -1739,7 +1739,7 @@ namespace dnlib.DotNet {
 		// Same as System.Reflection.AssemblyName.FullName: a name that starts or ends with white space or that
 		// has a quote is put in double quotes
 		readonly void AddAssemblyNamePart(string s, bool escapeClosingBracket) {
-			bool needsQuoting = s.Length != 0 && (IsAssemblyNameWhiteSpace(s[0]) || IsAssemblyNameWhiteSpace(s[s.Length - 1]) || s.IndexOfAny(assemblyNameQuotes) >= 0);
+			bool needsQuoting = s.Length != 0 && (char.IsWhiteSpace(s[0]) || char.IsWhiteSpace(s[s.Length - 1]) || s.IndexOfAny(assemblyNameQuotes) >= 0);
 			if (needsQuoting)
 				sb.Append('"');
 			foreach (var c in s) {
@@ -1771,8 +1771,6 @@ namespace dnlib.DotNet {
 				sb.Append('"');
 		}
 		static readonly char[] assemblyNameQuotes = ['"', '\''];
-
-		static bool IsAssemblyNameWhiteSpace(char c) => c is ' ' or '\t' or '\r' or '\n';
 
 		// Same as System.Reflection.AssemblyName.FullName: 65535 and -1 (a System.Version without that part)
 		// are "no value", and the version ends before the first part that has no value
