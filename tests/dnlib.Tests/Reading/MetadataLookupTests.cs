@@ -156,6 +156,23 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(uint.MaxValue, coded.Encode(new MDToken(Table.Field, 1)));
 		}
 
+		// Fixed in this commit: CustomAttributeType has unused tags, and a Module token was encoded with one of them
+		[Fact]
+		public void ModuleTokenIsOnlyEncodedIfTheCodedTokenCanHaveIt() {
+			var token = new MDToken(Table.Module, 1);
+
+			Assert.False(CodedToken.CustomAttributeType.Encode(token, out uint invalid));
+			Assert.Equal(uint.MaxValue, invalid);
+			Assert.True(CodedToken.CustomAttributeType.Encode(new MDToken(Table.Method, 1), out uint method));
+			Assert.Equal((1U << 3) | 2, method);
+			Assert.True(CodedToken.ResolutionScope.Encode(token, out uint scope));
+			Assert.Equal(1U << 2, scope);
+			Assert.True(CodedToken.HasCustomAttribute.Encode(token, out uint owner));
+			Assert.Equal((1U << 5) | 7, owner);
+			Assert.True(CodedToken.HasCustomDebugInformation.Encode(token, out owner));
+			Assert.Equal((1U << 5) | 7, owner);
+		}
+
 		// A column can be created with its offset and size, and reads and writes values of its size
 		[Theory, InlineData(1), InlineData(2), InlineData(4)]
 		public void AColumnReadsAndWritesValuesOfItsSize(byte size) {

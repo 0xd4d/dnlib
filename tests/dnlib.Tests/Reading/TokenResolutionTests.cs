@@ -70,7 +70,8 @@ namespace dnlib.Tests.Reading {
 		public void CodedTokenOfARowThatDoesNotExistIsNull() {
 			foreach (var pair in resolvers) {
 				var codedToken = pair.Key;
-				var table = codedToken.TableTypes[0];
+				// The first tag of CustomAttributeType is unused
+				var table = codedToken == CodedToken.CustomAttributeType ? Table.Method : codedToken.TableTypes[0];
 				uint rows = module.TablesStream.Get(table)!.Rows;
 
 				Assert.True(codedToken.Encode(new MDToken(table, rows + 1), out uint afterLastRow));

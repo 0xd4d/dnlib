@@ -147,8 +147,10 @@ namespace dnlib.DotNet.MD {
 		/// <param name="codedToken">Coded token</param>
 		/// <returns><c>true</c> if successful</returns>
 		public bool Encode(uint token, out uint codedToken) {
-			int index = Array.IndexOf(TableTypes, MDToken.ToTable(token));
-			if (index < 0) {
+			var table = MDToken.ToTable(token);
+			int index = Array.IndexOf(TableTypes, table);
+			// The unused tags of CustomAttributeType have table 0, which is the Module table
+			if (index < 0 || (table == Table.Module && this == CustomAttributeType)) {
 				codedToken = uint.MaxValue;
 				return false;
 			}
