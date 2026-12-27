@@ -1,0 +1,355 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.IO;
+using System.Linq;
+using dnlib.DotNet;
+using dnlib.TestUtils;
+using Xunit;
+
+namespace dnlib.Tests.Model {
+	/// <summary>
+	/// Blobs with type names are read when they're needed. The names in the file are the original ones, so the
+	/// module can be edited before they're read. Each test does the same edit with a
+	/// module that has read nothing and with one that has read everything.
+	/// </summary>
+	public class EditBeforeLazyReadTests {
+		const string Source = @"
+using System;
+[assembly: A(typeof(N.Old))]
+[AttributeUsage(AttributeTargets.All, AllowMultiple = true)]
+public class A : Attribute {
+	public A(Type t) { }
+	public A(N.E e) { }
+	public A(object o) { }
+}
+namespace N {
+	public class Old { public class Nested { } }
+	public class Gen<T> { }
+	public class Other { }
+	public enum E : byte { V = 2, Big = 200 }
+	public class User {
+		[A(typeof(Old))] public int Type;
+		[A(typeof(Old[]))] public int Array;
+		[A(typeof(Gen<Old>))] public int Generic;
+		[A(typeof(Old.Nested))] public int Nested;
+		[A(E.V)] public int Enum;
+		[A((object)E.V)] public int BoxedEnum;
+		[A(E.Big)] public int BigEnum;
+		[A(typeof(string))] public int CorLib;
+	}
+}
+";
+		static readonly byte[] image = CreateImage();
+
+		static byte[] CreateImage() {
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var user = Find(module, "N.User");
+			var old = Find(module, "N.Old");
+			user.Fields.Add(new FieldDefUser("Marshaled", new FieldSig(module.CorLibTypes.Object), FieldAttributes.Public | FieldAttributes.HasFieldMarshal) {
+				MarshalType = new CustomMarshalType("", "", null, old, "cookie"),
+			});
+			user.DeclSecurities.Add(new DeclSecurityUser(SecurityAction.Demand, [new SecurityAttribute(old)]));
+			user.HasSecurity = true;
+			return Write(module);
+		}
+
+		static byte[] Write(ModuleDef module) {
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
+		}
+
+		static TypeDef Find(ModuleDef module, string name) => module.Find(name, isReflectionName: true)!;
+
+		// Everything in the module that's read from a blob with type names
+		static string[] GetBlobValues(ModuleDef module) {
+			var user = Find(module, "N.User");
+			var marshalType = (CustomMarshalType)user.FindField("Marshaled")!.MarshalType!;
+			return [
+				.. user.Fields.Where(a => a.HasCustomAttributes).Select(a => $"{a.Name}: {ToString(a.CustomAttributes[0])}"),
+				"assembly: " + ToString(module.Assembly!.CustomAttributes.Find("A")!),
+				"marshal: " + ToString(marshalType.CustomMarshaler),
+				"security: " + ToString(user.DeclSecurities[0].SecurityAttributes[0].AttributeType),
+			];
+		}
+
+		static string ToString(CustomAttribute ca) => ca.IsRawBlob ? "raw" : ToString(ca.ConstructorArguments[0].Value);
+
+		static string ToString(object? value) => value switch {
+			CAArgument arg => $"{arg.Type.FullName} {ToString(arg.Value)}",
+			TypeSig sig => sig.AssemblyQualifiedName,
+			IType type => type.AssemblyQualifiedName,
+			_ => $"{value?.GetType().Name} {value}",
+		};
+
+		static void VerifySameAsAfterLoadEverything(Action<ModuleDefMD> edit, bool cache = false) {
+			using var expected = ModuleDefMD.Load(image);
+			expected.LoadEverything();
+			edit(expected);
+			using var actual = ModuleDefMD.Load(image);
+			actual.EnableTypeDefFindCache = cache;
+			if (cache)
+				Assert.NotNull(Find(actual, "N.Old"));
+			edit(actual);
+
+			var values = GetBlobValues(actual);
+			Assert.Equal(GetBlobValues(expected), values);
+			Assert.DoesNotContain(values, a => a.EndsWith("raw", StringComparison.Ordinal));
+			Assert.Equal(Write(expected).Length, Write(actual).Length);
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ATypeCanBeRenamed(bool cache) {
+			VerifySameAsAfterLoadEverything(m => Find(m, "N.Old").Name = "New", cache);
+			VerifySameAsAfterLoadEverything(m => Find(m, "N.Old").Namespace = "Z", cache);
+			VerifySameAsAfterLoadEverything(m => Find(m, "N.Old+Nested").Name = "New", cache);
+			VerifySameAsAfterLoadEverything(m => Find(m, "N.Gen`1").Name = "New`1", cache);
+			VerifySameAsAfterLoadEverything(m => Find(m, "N.E").Name = "New", cache);
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TwoTypesCanSwapTheirNames(bool cache) =>
+			VerifySameAsAfterLoadEverything(m => {
+				var (old, other) = (Find(m, "N.Old"), Find(m, "N.Other"));
+				old.Name = "Other";
+				other.Name = "Old";
+			}, cache);
+
+		// The attribute has the core library's type, not a type that got its name later
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ATypeCanGetTheNameOfACoreLibraryType(bool cache) =>
+			VerifySameAsAfterLoadEverything(m => {
+				var other = Find(m, "N.Other");
+				other.Namespace = "System";
+				other.Name = "String";
+			}, cache);
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ATypeCanBeMoved(bool cache) {
+			VerifySameAsAfterLoadEverything(m => {
+				var type = Find(m, "N.Old");
+				m.Types.Remove(type);
+				type.Visibility = TypeAttributes.NestedPublic;
+				Find(m, "N.Other").NestedTypes.Add(type);
+			}, cache);
+			VerifySameAsAfterLoadEverything(m => {
+				var type = Find(m, "N.Old+Nested");
+				type.DeclaringType = null;
+				type.Visibility = TypeAttributes.Public;
+				m.Types.Add(type);
+			}, cache);
+		}
+
+		[Fact]
+		public void TheAssemblyCanBeRenamed() {
+			VerifySameAsAfterLoadEverything(m => m.Assembly!.Name = "New");
+			VerifySameAsAfterLoadEverything(m => m.Assembly!.Version = new Version(9, 8, 7, 6));
+			VerifySameAsAfterLoadEverything(m => {
+				m.Assembly!.Name = "New";
+				Find(m, "N.Old").Name = "New";
+			});
+		}
+
+		[Fact]
+		public void ATypeOfANetModuleCanBeRenamed() {
+			var netModule = CSharpCompiler.Compile("public class A : System.Attribute { public A(System.Type t) { } } public class Old { } [A(typeof(Old))] public class User { }",
+				new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
+			using var module = ModuleDefMD.Load(netModule);
+			Assert.Null(module.Assembly);
+			Find(module, "Old").Name = "New";
+			using var read = ModuleDefMD.Load(Write(module));
+			Assert.Equal("New", ((TypeSig)Find(read, "User").CustomAttributes[0].ConstructorArguments[0].Value!).ReflectionFullName);
+		}
+
+		// The manifest module has an ExportedType row with the name and token of each public type of its netmodules
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void AnExportedTypeOfANetModuleCanBeRenamed(bool hasToken, bool replace) {
+			const string source = @"
+namespace N {
+	public class A : System.Attribute { public A(object o) { } }
+	public enum E : byte { V = 7 }
+	public class Outer { public enum Nested : byte { V = 8 } }
+	[A(E.V)] public class User1 { }
+	[A(Outer.Nested.V)] public class User2 { }
+}";
+			var netModule = CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = "Net", OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
+			using var directory = new TempDirectory();
+			System.IO.File.WriteAllBytes(directory.GetPath("Net.netmodule"), netModule);
+			var options = new CSharpCompilerOptions();
+			options.ModuleReferences.Add(netModule);
+			var patcher = new MetadataPatcher(CSharpCompiler.Compile("class Main { }", options).Image);
+			uint rows = patcher.GetRowCount(dnlib.DotNet.MD.Table.ExportedType);
+			Assert.Equal(6U, rows);
+			for (uint rid = 1; !hasToken && rid <= rows; rid++)
+				patcher.SetCell(dnlib.DotNet.MD.Table.ExportedType, rid, "TypeDefId", 0);
+			var fileName = directory.GetPath("Main.dll");
+			System.IO.File.WriteAllBytes(fileName, patcher.ToArray());
+
+			using var main = ModuleDefMD.Load(fileName);
+			using var module = (ModuleDefMD)main.Assembly!.Modules[1];
+			var types = new[] { Find(module, "N.E"), Find(module, "N.Outer+Nested") };
+			foreach (var (type, name) in new[] { (types[0], "E"), (Find(module, "N.Outer"), "Outer") }) {
+				type.Name = "New" + name;
+				main.ExportedTypes.Single(a => a.TypeName == name).TypeName = "New" + name;
+			}
+			if (replace) {
+				var newType = new TypeDefUser("N", "E", module.CorLibTypes.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+				newType.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int64), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				module.Types.Add(newType);
+			}
+
+			for (int i = 0; i < types.Length; i++) {
+				var ca = Find(module, "N.User" + (i + 1)).CustomAttributes[0];
+				Assert.False(ca.IsRawBlob);
+				var arg = ca.ConstructorArguments[0];
+				Assert.Same(types[i], arg.Type.ToTypeDefOrRef());
+				Assert.Equal((byte)(7 + i), arg.Value);
+			}
+		}
+
+		// The new type isn't the one in the file
+		[Fact]
+		public void ATypeWithTheSameNameCanBeAdded() =>
+			VerifySameAsAfterLoadEverything(m => {
+				Find(m, "N.Old").Name = "New";
+				m.Types.Add(new TypeDefUser("N", "Old", m.CorLibTypes.Object.TypeDefOrRef));
+			});
+
+		// There's no type anymore, so the name is a reference to a type in this assembly, or a new type with the name
+		[Fact]
+		public void ATypeCanBeRemovedOrReplaced() {
+			using var module = ModuleDefMD.Load(image);
+			module.Types.Remove(Find(module, "N.Old"));
+			module.Assembly!.Name = "New";
+			var type = Assert.IsType<TypeRefUser>(((TypeSig)Find(module, "N.User").FindField("Type")!.CustomAttributes[0].ConstructorArguments[0].Value!).ToTypeDefOrRef(), exactMatch: false);
+			Assert.Equal("N.Old", type.FullName);
+			Assert.Equal("New", type.DefinitionAssembly!.Name.String);
+
+			var newType = new TypeDefUser("N", "Old", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(newType);
+			var array = (SZArraySig)Find(module, "N.User").FindField("Array")!.CustomAttributes[0].ConstructorArguments[0].Value!;
+			Assert.Same(newType, array.Next.ToTypeDefOrRef());
+		}
+
+		static object GetValue(ModuleDef module, string field) => Find(module, "N.User").FindField(field)!.CustomAttributes[0].ConstructorArguments[0].Value!;
+
+		// The argument was written with the old type, so it must be read with it. The value then gets the new type.
+		[Fact]
+		public void TheTypeOfAnEnumCanBeChanged() {
+			using var module = ModuleDefMD.Load(image);
+			Find(module, "N.E").Fields.Single(a => !a.IsStatic).FieldType = module.CorLibTypes.Int32;
+			using (var written = ModuleDefMD.Load(Write(module))) {
+				Assert.Equal(2, GetValue(written, "Enum"));
+				Assert.Equal(2, GetValue(written, "BoxedEnum"));
+				Assert.Equal(200, GetValue(written, "BigEnum"));
+			}
+			Assert.Equal(2, GetValue(module, "Enum"));
+		}
+
+		// The original blob is written if the value doesn't fit
+		[Fact]
+		public void TheTypeOfAnEnumCanBeChangedToATypeThatIsTooSmall() {
+			using var module = ModuleDefMD.Load(image);
+			Find(module, "N.E").Fields.Single(a => !a.IsStatic).FieldType = module.CorLibTypes.SByte;
+			using var written = ModuleDefMD.Load(Write(module));
+			Assert.Equal((sbyte)2, GetValue(module, "Enum"));
+			Assert.Equal([1, 0, 200, 0, 0], Find(module, "N.User").FindField("BigEnum")!.CustomAttributes[0].RawData);
+			Assert.Equal((sbyte)2, GetValue(written, "BoxedEnum"));
+		}
+
+		[Fact]
+		public void AnEnumCanBeReplacedWithAnEnumOfAnotherType() {
+			using var module = ModuleDefMD.Load(image);
+			module.Types.Remove(Find(module, "N.E"));
+			var newEnum = new TypeDefUser("N", "E", new TypeRefUser(module, "System", "Enum", module.CorLibTypes.AssemblyRef)) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+			newEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int64), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			module.Types.Add(newEnum);
+			Assert.Equal(2L, GetValue(module, "BoxedEnum"));
+		}
+
+		// Only Mono uses a literal instance field as the enum's field. The enum wasn't changed, so its value isn't converted.
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR, 0x01020304)]
+		[InlineData(CLRRuntimeReaderKind.Mono, 0x04)]
+		public void AnEnumWithALiteralInstanceField(CLRRuntimeReaderKind runtime, int expected) {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var module = created.Module;
+			var enumType = new TypeDefUser("N", "E", module.CorLibTypes.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+			enumType.Fields.Add(new FieldDefUser("literal", new FieldSig(module.CorLibTypes.Byte), FieldAttributes.Public | FieldAttributes.Literal));
+			enumType.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
+			module.Types.Add(enumType);
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, new ValueTypeSig(enumType)), module.CorLibTypes.GetTypeRef("System", "SomeAttribute"));
+			created.Type.CustomAttributes.Add(new CustomAttribute(ctor, runtime == CLRRuntimeReaderKind.Mono ? [1, 0, 4, 0, 0] : [1, 0, 4, 3, 2, 1, 0, 0]));
+
+			using var read = ModuleDefMD.Load(created.Write(), new ModuleCreationOptions { Runtime = runtime });
+			Assert.Equal(expected, Convert.ToInt32(dnlib.Tests.Writer.CreatedModule.GetType(read).CustomAttributes[0].ConstructorArguments[0].Value, System.Globalization.CultureInfo.InvariantCulture));
+		}
+
+		// The name in the file isn't the name of a type forwarder that was added later
+		[Fact]
+		public void AForwarderWithTheOldNameCanBeAdded() =>
+			VerifySameAsAfterLoadEverything(m => {
+				Find(m, "N.Old").Name = "New";
+				m.ExportedTypes.Add(new ExportedTypeUser(m, 0, "N", "Old", TypeAttributes.Public | TypeAttributes.Forwarder, m.CorLibTypes.AssemblyRef));
+			});
+
+		// If more than one type has the name, it's the type that the normal search finds
+		[Theory]
+		[InlineData("Dup", 3)]
+		[InlineData("Dup+A", 3)]
+		[InlineData("Dup+B", 2)]
+		[InlineData("Dup+A+C", 1)]
+		public void ANameOfMoreThanOneType(string name, int expected) {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var module = created.Module;
+			TypeDefUser Create(string typeName, int number) => new("", typeName, module.CorLibTypes.Object.TypeDefOrRef) {
+				Attributes = TypeAttributes.NestedPublic,
+				Fields = { new FieldDefUser("F" + number, new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public) },
+			};
+			for (int i = 1; i <= 3; i++) {
+				var type = Create("Dup", i);
+				type.Attributes = TypeAttributes.Public;
+				type.NestedTypes.Add(Create("A", 0));
+				type.NestedTypes.Add(Create("A", i));
+				if (i == 1)
+					type.NestedTypes[1].NestedTypes.Add(Create("C", i));
+				if (i <= 2)
+					type.NestedTypes.Add(Create("B", i));
+				module.Types.Add(type);
+			}
+			var attributeType = module.CorLibTypes.GetTypeRef("System", "SomeAttribute");
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type"))), attributeType);
+			var blob = new byte[] { 1, 0, (byte)name.Length }.Concat(name.Select(a => (byte)a)).Concat(new byte[2]).ToArray();
+			created.Type.CustomAttributes.Add(new CustomAttribute(ctor, blob));
+
+			using var read = created.WriteAndRead();
+			var found = ((TypeSig)dnlib.Tests.Writer.CreatedModule.GetType(read).CustomAttributes[0].ConstructorArguments[0].Value!).ToTypeDefOrRef();
+			Assert.Same(Find(read, name), found);
+			Assert.Equal("F" + expected, ((TypeDef)found).Fields[0].Name);
+		}
+
+		// Names in a blob that isn't in the module are looked up in the module as it is now
+		[Fact]
+		public void ABlobOfTheUserHasTheCurrentNames() {
+			using var module = ModuleDefMD.Load(image);
+			var type = Find(module, "N.Old");
+			type.Name = "New";
+			var ctor = Find(module, "A").FindInstanceConstructors().First(a => a.MethodSig.Params[0].FullName == "System.Type");
+			var ca = CustomAttributeReader.Read(module, [1, 0, 5, (byte)'N', (byte)'.', (byte)'N', (byte)'e', (byte)'w', 0, 0], ctor);
+			Assert.Same(type, ((TypeSig)ca.ConstructorArguments[0].Value!).ToTypeDefOrRef());
+		}
+	}
+}

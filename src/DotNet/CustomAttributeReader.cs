@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using dnlib.IO;
 
@@ -14,14 +16,33 @@ namespace dnlib.DotNet {
 		readonly ModuleDef module;
 
 		/// <summary>
+		/// Not <c>null</c> if the type name was read from this module's metadata: it's then the name that the type had
+		/// when the module was loaded. The type could've been renamed, moved or removed before the name was read.
+		/// </summary>
+		public ModuleDefMD? OriginalModule { get; }
+
+		/// <summary>
+		/// Set by the parser: the type had the name when the module was loaded, but it has been removed. <c>null</c> if the
+		/// type wasn't removed.
+		/// </summary>
+		public TypeDef? RemovedType { get; set; }
+
+		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="module">The module to search first</param>
-		public CAAssemblyRefFinder(ModuleDef module) => this.module = module;
+		/// <param name="isOriginalData"><c>true</c> if the type name was read from the module's metadata</param>
+		public CAAssemblyRefFinder(ModuleDef module, bool isOriginalData = false) {
+			this.module = module;
+			OriginalModule = isOriginalData ? module as ModuleDefMD : null;
+		}
 
 		/// <inheritdoc/>
 		public AssemblyRef FindAssemblyRef(TypeRef nonNestedTypeRef) {
 			var modAsm = module.Assembly;
+
+			if (OriginalModule?.FindOriginalTypeDef(nonNestedTypeRef) is not null)
+				return GetCurrentAssemblyRef(modAsm);
 
 			// Finding a type by name is slow if the module's type cache isn't enabled (all types are
 			// checked) and this method is called once per type argument, eg. once per async method.
@@ -35,8 +56,8 @@ namespace dnlib.DotNet {
 			if (corLibAsm is null) {
 				// The CLR searches the core library if the module doesn't have the type
 				bool isInModule = modAsm is not null ?
-					modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder) is not null || moduleForwarder is not null :
-					module.Find(nonNestedTypeRef) is not null;
+					HasName(modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder), nonNestedTypeRef) || moduleForwarder is not null :
+					HasName(module.Find(nonNestedTypeRef), nonNestedTypeRef);
 				return isInModule ? GetCurrentAssemblyRef(modAsm) : module.CorLibTypes.AssemblyRef;
 			}
 			var typeAsmRef = module.CorLibTypes.AssemblyRef;
@@ -54,14 +75,19 @@ namespace dnlib.DotNet {
 				// If the user added a new type with the same name as a corelib type, don't return it,
 				// only return the type if it is this module's original type.
 				// The CLR also finds the assembly's type forwarders before the core library's types.
-				if (type is TypeDefMD td && td.ReaderModule == module || moduleForwarder is not null)
+				if (type is TypeDefMD td && td.ReaderModule == module && HasName(td, nonNestedTypeRef) || moduleForwarder is not null)
 					return GetCurrentAssemblyRef(modAsm);
 			}
-			else if (module.Find(nonNestedTypeRef) is not null)
+			else if (HasName(module.Find(nonNestedTypeRef), nonNestedTypeRef))
 				return AssemblyRef.CurrentAssembly;
 
 			return typeAsmRef;
 		}
+
+		// A type of the module that got the name after the module was loaded isn't the type of a name in the metadata
+		bool HasName([NotNullWhen(true)] TypeDef? type, TypeRef nonNestedTypeRef) =>
+			type is not null &&
+			!(OriginalModule is not null && type is TypeDefMD td && td.ReaderModule == OriginalModule && !OriginalModule.HasOriginalName(td.OrigRid, nonNestedTypeRef));
 
 		AssemblyRef GetCurrentAssemblyRef(AssemblyDef? modAsm) {
 			if (modAsm is not null)
@@ -72,6 +98,9 @@ namespace dnlib.DotNet {
 		// Returns true if one of this module's original types is still in the module's assembly
 		// (or in the module if it has no assembly) and still has the name of nonNestedTypeRef
 		bool IsOriginalTypeInModule(TypeRef nonNestedTypeRef, AssemblyDef? modAsm) {
+			// The original names have already been checked
+			if (OriginalModule is not null)
+				return false;
 			// If the type cache is enabled, the normal search is fast
 			if (module is not ModuleDefMD readerModule || readerModule.EnableTypeDefFindCache)
 				return false;
@@ -118,6 +147,12 @@ namespace dnlib.DotNet {
 		GenericArguments? genericArguments;
 		RecursionCounter recursionCounter;
 		bool verifyReadAllBytes;
+		// true if the blob is in the module's metadata: its type names are the names the types had when the module was loaded
+		readonly bool isOriginalData;
+		// The last type name that was read is the name of a removed type (it could be an enum), and the type that has that
+		// name now
+		TypeDefMD? removedEnum;
+		TypeSig? removedEnumReplacement;
 
 		/// <summary>
 		/// Reads a custom attribute
@@ -222,11 +257,12 @@ namespace dnlib.DotNet {
 		/// <param name="reader">A reader positioned at the first named argument. It must end where the named arguments end.</param>
 		/// <param name="numNamedArgs">Number of named arguments to read from <paramref name="reader"/></param>
 		/// <param name="gpContext">Generic parameter context</param>
+		/// <param name="isOriginalData"><c>true</c> if <paramref name="reader"/> reads the module's metadata</param>
 		/// <returns>A list of <see cref="CANamedArgument"/>s or <c>null</c> if some error
 		/// occurred.</returns>
-		internal static List<CANamedArgument>? ReadNamedArguments(ModuleDef module, ref DataReader reader, int numNamedArgs, GenericParamContext gpContext) {
+		internal static List<CANamedArgument>? ReadNamedArguments(ModuleDef module, ref DataReader reader, int numNamedArgs, GenericParamContext gpContext, bool isOriginalData = false) {
 			try {
-				var caReader = new CustomAttributeReader(module, ref reader, gpContext);
+				var caReader = new CustomAttributeReader(module, ref reader, gpContext, isOriginalData);
 				var namedArgs = caReader.ReadNamedArguments(numNamedArgs);
 				// The underlying type of an enum was guessed: it's only right if the named arguments end where the
 				// reader ends (the caller's reader ends at the end of the named arguments)
@@ -243,6 +279,7 @@ namespace dnlib.DotNet {
 		CustomAttributeReader(ModuleDefMD readerModule, uint offset, GenericParamContext gpContext) {
 			module = readerModule;
 			caBlobOffset = offset;
+			isOriginalData = true;
 			reader = readerModule.BlobStream.CreateReader(offset);
 			genericArguments = null;
 			recursionCounter = new RecursionCounter();
@@ -250,8 +287,9 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 		}
 
-		CustomAttributeReader(ModuleDef module, ref DataReader reader, GenericParamContext gpContext) {
+		CustomAttributeReader(ModuleDef module, ref DataReader reader, GenericParamContext gpContext, bool isOriginalData = false) {
 			this.module = module;
+			this.isOriginalData = isOriginalData;
 			caBlobOffset = 0;
 			this.reader = reader;
 			genericArguments = null;
@@ -444,7 +482,7 @@ namespace dnlib.DotNet {
 				if (argType is null)
 					throw new CABlobParserException("Invalid element type");
 				realArgType = argType;
-				result = ReadEnumValue(GetEnumUnderlyingType(argType));
+				result = ReadEnumValueOf(argType);
 				break;
 
 			// It's ET.Object if it's a ctor object arg type
@@ -501,7 +539,7 @@ namespace dnlib.DotNet {
 					// An enum nested in a generic type, or assume it's one if it couldn't be resolved
 					if (genericTypeDef is null || genericTypeDef.IsEnum) {
 						realArgType = argType;
-						result = ReadEnumValue(GetEnumUnderlyingType(argType));
+						result = ReadEnumValueOf(argType);
 						break;
 					}
 					// The CLR also reads an argument whose type is a generic instance of a class or interface like a
@@ -533,7 +571,7 @@ namespace dnlib.DotNet {
 
 			case SerializationType.Enum:
 				realArgType = ReadType(false);
-				result = ReadEnumValue(GetEnumUnderlyingType(realArgType));
+				result = ReadEnumValueOf(realArgType);
 				break;
 
 			default:
@@ -548,6 +586,44 @@ namespace dnlib.DotNet {
 		// can't be resolved, it's System.Type, System.String or System.Object if it has that name.
 		internal static bool IsCorLibClass(ITypeDefOrRef? type) =>
 			type?.DefinitionAssembly.IsCorLib() == true || type.ResolveTypeDef() is not TypeDef td || td.DefinitionAssembly.IsCorLib();
+
+		object? ReadEnumValueOf(TypeSig? type) {
+			var underlyingType = GetEnumUnderlyingType(type);
+			if (isOriginalData && underlyingType is not null) {
+				// The value was written with the underlying type that the enum had then. If that's not its type anymore, the
+				// value gets the new type, or the blob is kept if the value doesn't fit.
+				var origEnum = (object?)type == removedEnumReplacement ? removedEnum : GetTypeDef(type) as TypeDefMD;
+				var origType = origEnum?.GetOriginalEnumElementType() ?? ElementType.End;
+				if (origType != ElementType.End && origType != underlyingType.ElementType) {
+					var origValue = ReadValue((SerializationType)origType, null, out _);
+					return ConvertEnumValue(origValue, underlyingType.ElementType) ?? throw new CABlobParserException("The enum's type was changed and the value doesn't fit");
+				}
+			}
+			return ReadEnumValue(underlyingType);
+		}
+
+		// Returns null if it isn't an integer or if it doesn't fit
+		static object? ConvertEnumValue(object? value, ElementType type) {
+			decimal number;
+			switch (value) {
+			case sbyte or byte or short or ushort or int or uint or long or ulong:
+				number = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+				break;
+			default:
+				return null;
+			}
+			return type switch {
+				ElementType.I1 when number is >= sbyte.MinValue and <= sbyte.MaxValue => (sbyte)number,
+				ElementType.U1 when number is >= byte.MinValue and <= byte.MaxValue => (byte)number,
+				ElementType.I2 when number is >= short.MinValue and <= short.MaxValue => (short)number,
+				ElementType.U2 when number is >= ushort.MinValue and <= ushort.MaxValue => (ushort)number,
+				ElementType.I4 when number is >= int.MinValue and <= int.MaxValue => (int)number,
+				ElementType.U4 when number is >= uint.MinValue and <= uint.MaxValue => (uint)number,
+				ElementType.I8 when number is >= long.MinValue and <= long.MaxValue => (long)number,
+				ElementType.U8 when number is >= ulong.MinValue and <= ulong.MaxValue => (ulong)number,
+				_ => (object?)null,
+			};
+		}
 
 		object? ReadEnumValue(TypeSig? underlyingType) {
 			if (underlyingType is not null) {
@@ -569,9 +645,13 @@ namespace dnlib.DotNet {
 			var name = ReadUTF8String();
 			if (canReturnNull && name is null)
 				return null;
-			var asmRefFinder = new CAAssemblyRefFinder(module);
+			var asmRefFinder = new CAAssemblyRefFinder(module, isOriginalData);
 			var type = TypeNameParser.ParseClrTypeNameAsTypeSig(module, UTF8String.ToSystemStringOrEmpty(name), asmRefFinder, gpContext)
 				?? throw new CABlobParserException("Could not parse type");
+			if (asmRefFinder.RemovedType is TypeDefMD removedType) {
+				removedEnum = removedType;
+				removedEnumReplacement = type;
+			}
 			return type;
 		}
 

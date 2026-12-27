@@ -10,6 +10,8 @@ namespace dnlib.DotNet {
 		readonly ModuleDef module;
 		DataReader reader;
 		readonly GenericParamContext gpContext;
+		// true if the blob is in the module's metadata: its type names are the names the types had when the module was loaded
+		readonly bool isOriginalData;
 
 		/// <summary>
 		/// Reads a <see cref="MarshalType"/> from the <c>#Blob</c> heap
@@ -17,7 +19,7 @@ namespace dnlib.DotNet {
 		/// <param name="module">Module</param>
 		/// <param name="sig">Blob offset</param>
 		/// <returns>A new <see cref="MarshalType"/> instance</returns>
-		public static MarshalType Read(ModuleDefMD module, uint sig) => Read(module, module.BlobStream.CreateReader(sig), new GenericParamContext());
+		public static MarshalType Read(ModuleDefMD module, uint sig) => Read(module, sig, new GenericParamContext());
 
 		/// <summary>
 		/// Reads a <see cref="MarshalType"/> from the <c>#Blob</c> heap
@@ -26,7 +28,10 @@ namespace dnlib.DotNet {
 		/// <param name="sig">Blob offset</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A new <see cref="MarshalType"/> instance</returns>
-		public static MarshalType Read(ModuleDefMD module, uint sig, GenericParamContext gpContext) => Read(module, module.BlobStream.CreateReader(sig), gpContext);
+		public static MarshalType Read(ModuleDefMD module, uint sig, GenericParamContext gpContext) {
+			var reader = module.BlobStream.CreateReader(sig);
+			return new MarshalBlobReader(module, ref reader, gpContext, isOriginalData: true).Read();
+		}
 
 		/// <summary>
 		/// Reads a <see cref="MarshalType"/> from <paramref name="data"/>
@@ -65,7 +70,8 @@ namespace dnlib.DotNet {
 			return marshalReader.Read();
 		}
 
-		MarshalBlobReader(ModuleDef module, ref DataReader reader, GenericParamContext gpContext) {
+		MarshalBlobReader(ModuleDef module, ref DataReader reader, GenericParamContext gpContext, bool isOriginalData = false) {
+			this.isOriginalData = isOriginalData;
 			this.module = module;
 			this.reader = reader;
 			this.gpContext = gpContext;
@@ -88,7 +94,7 @@ namespace dnlib.DotNet {
 					var vt = reader.TryReadCompressedUInt32(out uint variantType) ? (VariantType)unchecked((ushort)variantType) : VariantType.NotInitialized;
 					var udtName = reader.TryReadCompressedUInt32(out uint nameLength) && nameLength <= reader.BytesLeft ?
 						(nameLength == 0 ? UTF8String.Empty : new UTF8String(reader.ReadBytes((int)nameLength))) : null;
-					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), new CAAssemblyRefFinder(module), gpContext);
+					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), new CAAssemblyRefFinder(module, isOriginalData), gpContext);
 					returnValue = new SafeArrayMarshalType(vt, udtRef) {
 						// Keep a name that can't be parsed, so it's written again
 						UserDefinedSubTypeName = udtRef is null ? udtName : null,
@@ -114,7 +120,7 @@ namespace dnlib.DotNet {
 					var guid = ReadUTF8String();
 					var nativeTypeName = ReadUTF8String();
 					var custMarshalerName = ReadUTF8String();
-					var cmRef = custMarshalerName.DataLength == 0 ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(custMarshalerName), new CAAssemblyRefFinder(module), gpContext);
+					var cmRef = custMarshalerName.DataLength == 0 ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(custMarshalerName), new CAAssemblyRefFinder(module, isOriginalData), gpContext);
 					var cookie = ReadUTF8String();
 					returnValue = new CustomMarshalType(guid, nativeTypeName, custMarshalerName, cmRef, cookie);
 					break;

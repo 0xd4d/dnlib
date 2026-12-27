@@ -61,7 +61,9 @@ namespace dnlib.DotNet {
 		readonly GenericParamContext gpContext;
 		readonly string text;
 		int textPosition;
-		readonly IAssemblyRefFinder? typeNameParserHelper;
+		private protected readonly IAssemblyRefFinder? typeNameParserHelper;
+		// Not null if the type name was read from this module's metadata, see CAAssemblyRefFinder.OriginalModule
+		internal ModuleDefMD? OriginalModule => (typeNameParserHelper as CAAssemblyRefFinder)?.OriginalModule;
 		RecursionCounter recursionCounter;
 		// dnlib's own syntax: a type name that starts with '!' is a generic param ("!0", "!!0"), see
 		// FullNameFactory. It's false for type names that the CLR parses (see ParseClrTypeName()).
@@ -706,6 +708,16 @@ namespace dnlib.DotNet {
 				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef, out var netFrameworkName);
 				var tspecs = ReadTSpecs();
 				var asmRefInName = readAssemblyReference ? ReadOptionalAssemblyRef() : null;
+				if (asmRefInName is not null && OriginalModule?.OriginalAssembly is AssemblyDef origAsm && ownerModule.Assembly is AssemblyDef currentAsm) {
+					// The name was written when the assembly had its original name. It's still this assembly if the assembly
+					// was renamed (or got a new version, key, etc), and another assembly if this one got that name.
+					bool isThisAssembly = IsNameOf(asmRefInName, origAsm);
+					if (isThisAssembly && !IsNameOf(asmRefInName, currentAsm))
+						asmRefInName = ownerModule.UpdateRowId(new AssemblyRefUser(currentAsm));
+					isOtherAssembly = !isThisAssembly;
+				}
+				else
+					isOtherAssembly = false;
 				var asmRef = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
 				nonNestedTypeRef.ResolutionScope = asmRef;
 				// ".X" is the type "X" if it exists, like in .NET 8 and later, else the type ".X" if that one exists, like in
@@ -758,6 +770,9 @@ namespace dnlib.DotNet {
 			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm);
 		}
 
+		// true if the assembly name of the type isn't the name this assembly had when the module was loaded
+		bool isOtherAssembly;
+
 		// The type can be in this module or in another assembly
 		bool Exists(AssemblyRef asmRef, TypeRef typeRef) {
 			if (ownerModule.Assembly is null && asmRef == AssemblyRef.CurrentAssembly)
@@ -765,14 +780,26 @@ namespace dnlib.DotNet {
 			return Resolve(asmRef, typeRef) is not null || ownerModule.Context.Resolver.Resolve(typeRef, ownerModule) is not null;
 		}
 
+		// A name without a version (or with a version number that has no value) is this assembly too.
+		// The full name of an assembly whose version has such a number is written without it.
+		bool IsNameOf(AssemblyRef asmRef, AssemblyDef asm) =>
+			(AssemblyResolver.IsExactMatch(asmRef, asm) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable;
+
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
 			var asm = ownerModule.Assembly;
-			if (asm is null)
+			if (asm is null) {
+				// A netmodule
+				return asmRef == AssemblyRef.CurrentAssembly && OriginalModule?.FindOriginalTypeDef(typeRef) is TypeDef type && type.Module == ownerModule ? type : null;
+			}
+			if (isOtherAssembly || !IsNameOf(asmRef, asm))
 				return null;
-			// A name without a version (or with a version number that has no value) is this assembly too.
-			// The full name of an assembly whose version has such a number is written without it.
-			if (!((AssemblyResolver.IsExactMatch(asmRef, asm) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable))
-				return null;
+			if (typeNameParserHelper is CAAssemblyRefFinder { OriginalModule: ModuleDefMD originalModule } finder) {
+				var origType = originalModule.FindOriginalTypeDef(typeRef);
+				if (origType?.Module is not null)
+					return origType;
+				// It was removed: there could be a new type with the name. Type arguments are resolved before the generic type.
+				finder.RemovedType = origType;
+			}
 			// Finding a type is slow if the module's type cache isn't enabled (all types are checked),
 			// and this method is called once per type, so try to find it without checking all types.
 			// Not if code added top-level types: the normal search returns the last type with the name,

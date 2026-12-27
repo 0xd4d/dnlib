@@ -635,7 +635,7 @@ namespace dnlib.DotNet {
 		}
 
 		// Checks if a base type is the core library's System.<name1> or System.<name2>
-		static bool IsCorLibType(ITypeDefOrRef baseType, UTF8String name1, UTF8String? name2 = null) {
+		internal static bool IsCorLibType(ITypeDefOrRef baseType, UTF8String name1, UTF8String? name2 = null) {
 			// The CLR also loads a generic instance without type arguments, and ignores custom modifiers before it. Only Mono
 			// loads a type whose base type is a TypeSpec with the signature `class System.ValueType`.
 			if (baseType is TypeSpec ts) {
@@ -677,7 +677,7 @@ namespace dnlib.DotNet {
 		internal static bool IsMulticastDelegate(ITypeDefOrRef baseType) => IsCorLibType(baseType, multicastDelegateString);
 
 		static readonly UTF8String systemString = new("System");
-		static readonly UTF8String enumString = new("Enum");
+		internal static readonly UTF8String enumString = new("Enum");
 		static readonly UTF8String valueTypeString = new("ValueType");
 		static readonly UTF8String multicastDelegateString = new("MulticastDelegate");
 
@@ -2774,6 +2774,31 @@ namespace dnlib.DotNet {
 		}
 
 		static bool IsNestedVisibility(int attributes) => (attributes & (int)TypeAttributes.VisibilityMask) > (int)TypeAttributes.Public;
+
+		/// <summary>
+		/// Gets the element type of the enum's field when the module was loaded, or <see cref="ElementType.End"/> if the type
+		/// wasn't an enum or if the field's type isn't a primitive type.
+		/// </summary>
+		internal ElementType GetOriginalEnumElementType() {
+			if (!ReaderModule.TablesStream.TryReadTypeDefRow(OrigRid, out var typeRow) || (typeRow.Flags & (uint)TypeAttributes.ClassSemanticsMask) != (uint)TypeAttributes.Class)
+				return ElementType.End;
+			if (ReaderModule.ResolveTypeDefOrRef(extendsCodedToken) is not ITypeDefOrRef baseType || !IsCorLibType(baseType, enumString))
+				return ElementType.End;
+			// The first instance field with a valid signature, see GetEnumFieldType()
+			var ignoredFields = ReaderModule.IsReadLikeMono ? FieldAttributes.Static : FieldAttributes.Static | FieldAttributes.Literal;
+			var list = ReaderModule.Metadata.GetFieldRidList(OrigRid);
+			for (int i = 0; i < list.Count; i++) {
+				if (!ReaderModule.TablesStream.TryReadFieldRow(list[i], out var row) || (row.Flags & (int)ignoredFields) != 0)
+					continue;
+				// PERF: it's almost always a primitive type. This is called for every enum value in a custom attribute.
+				if (ReaderModule.BlobStream.TryCreateReader(row.Signature, out var reader) && reader.Length == 2 &&
+					reader.ReadByte() == (byte)CallingConvention.Field && (ElementType)reader.ReadByte() is >= ElementType.Boolean and <= ElementType.R8 and var elementType)
+					return elementType;
+				if (ReaderModule.ReadSignature(row.Signature, new GenericParamContext(this)) is FieldSig { IsInvalid: false } fieldSig)
+					return fieldSig.Type.RemoveModifiers()?.ElementType is >= ElementType.Boolean and <= ElementType.R8 and var fieldElementType ? fieldElementType : ElementType.End;
+			}
+			return ElementType.End;
+		}
 
 		/// <summary>
 		/// Gets all methods <paramref name="method"/> overrides

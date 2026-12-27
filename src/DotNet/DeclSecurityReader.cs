@@ -12,6 +12,8 @@ namespace dnlib.DotNet {
 		DataReader reader;
 		readonly ModuleDef module;
 		readonly GenericParamContext gpContext;
+		// true if the blob is in the module's metadata: its type names are the names the types had when the module was loaded
+		readonly bool isOriginalData;
 
 		/// <summary>
 		/// Reads a <c>DeclSecurity</c> blob
@@ -19,7 +21,7 @@ namespace dnlib.DotNet {
 		/// <param name="module">Module that will own the returned list</param>
 		/// <param name="sig"><c>#Blob</c> offset of <c>DeclSecurity</c> signature</param>
 		/// <returns>A list of <see cref="SecurityAttribute"/>s</returns>
-		public static IList<SecurityAttribute> Read(ModuleDefMD module, uint sig) => Read(module, module.BlobStream.CreateReader(sig), new GenericParamContext());
+		public static IList<SecurityAttribute> Read(ModuleDefMD module, uint sig) => Read(module, sig, new GenericParamContext());
 
 		/// <summary>
 		/// Reads a <c>DeclSecurity</c> blob
@@ -28,7 +30,8 @@ namespace dnlib.DotNet {
 		/// <param name="sig"><c>#Blob</c> offset of <c>DeclSecurity</c> signature</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A list of <see cref="SecurityAttribute"/>s</returns>
-		public static IList<SecurityAttribute> Read(ModuleDefMD module, uint sig, GenericParamContext gpContext) => Read(module, module.BlobStream.CreateReader(sig), gpContext);
+		public static IList<SecurityAttribute> Read(ModuleDefMD module, uint sig, GenericParamContext gpContext) =>
+			TryRead(module, module.BlobStream.CreateReader(sig), gpContext, isOriginalData: true) ?? [];
 
 		/// <summary>
 		/// Reads a <c>DeclSecurity</c> blob
@@ -68,12 +71,13 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Reads a <c>DeclSecurity</c> blob, returns <c>null</c> if it's invalid
 		/// </summary>
-		internal static IList<SecurityAttribute>? TryRead(ModuleDef module, DataReader signature, GenericParamContext gpContext) {
-			var reader = new DeclSecurityReader(module, signature, gpContext);
+		internal static IList<SecurityAttribute>? TryRead(ModuleDef module, DataReader signature, GenericParamContext gpContext, bool isOriginalData = false) {
+			var reader = new DeclSecurityReader(module, signature, gpContext, isOriginalData);
 			return reader.Read();
 		}
 
-		DeclSecurityReader(ModuleDef module, DataReader reader, GenericParamContext gpContext) {
+		DeclSecurityReader(ModuleDef module, DataReader reader, GenericParamContext gpContext, bool isOriginalData) {
+			this.isOriginalData = isOriginalData;
 			this.reader = reader;
 			this.module = module;
 			this.gpContext = gpContext;
@@ -108,7 +112,7 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < numAttrs; i++) {
 				var name = ReadUTF8String();
 				// Use CA search rules. Some tools don't write the fully qualified name.
-				var attrRef = TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext)
+				var attrRef = TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module, isOriginalData), gpContext)
 					?? throw new ApplicationException("Invalid attribute type name");
 				uint blobLength = reader.ReadCompressedUInt32();
 				if (blobLength > reader.BytesLeft)
@@ -118,7 +122,7 @@ namespace dnlib.DotNet {
 				var attrReader = reader.Slice(reader.Position, blobLength);
 				reader.Position += blobLength;
 				int numNamedArgs = (int)attrReader.ReadCompressedUInt32();
-				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext)
+				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext, isOriginalData)
 					?? throw new ApplicationException("Could not read named arguments");
 				list.Add(new SecurityAttribute(attrRef, namedArgs));
 			}

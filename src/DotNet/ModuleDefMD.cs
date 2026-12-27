@@ -1191,23 +1191,9 @@ namespace dnlib.DotNet {
 			if (assembly?.ManifestModule is ModuleDef manifestModule && HasExportedTypeWithName(manifestModule, typeRef))
 				return null;
 
-			// Get the type and all its enclosing types, starting with the non-nested type
-			const int MaxNestedLevels = 50;
-			int levels = 1;
-			for (var tr = typeRef; tr.ResolutionScope is TypeRef enclosingType; tr = enclosingType) {
-				if (++levels > MaxNestedLevels)
-					return null;
-			}
-			var typeRefs = new TypeRef[levels];
-			typeRefs[levels - 1] = typeRef;
-			for (int i = levels - 2; i >= 0; i--)
-				typeRefs[i] = (TypeRef)typeRefs[i + 1].ResolutionScope!;
-
-			var index = nonNestedTypeDefNameIndex;
-			if (index is null) {
-				Interlocked.CompareExchange(ref nonNestedTypeDefNameIndex, new NonNestedTypeDefNameIndex(this), null);
-				index = nonNestedTypeDefNameIndex;
-			}
+			if (GetTypeRefAndEnclosingTypes(typeRef) is not TypeRef[] typeRefs)
+				return null;
+			var index = GetNonNestedTypeDefNameIndex();
 
 			var comparer = new SigComparer(TypeDefFinder.TypeComparerOptions);
 			var nonNestedTypeRef = typeRefs[0];
@@ -1226,12 +1212,76 @@ namespace dnlib.DotNet {
 					continue;
 				if (!comparer.Equals(td, nonNestedTypeRef))
 					continue;
-				var result = levels == 1 ? td : FindNestedTypeDef(ref comparer, td, typeRefs, 1);
+				var result = typeRefs.Length == 1 ? td : FindNestedTypeDef(ref comparer, td, typeRefs, 1);
 				if (result is not null)
 					last = result;
 			}
 			return last;
 		}
+
+		/// <summary>
+		/// The name the module's assembly had when the module was loaded, or <c>null</c> if it's not known
+		/// </summary>
+		internal AssemblyDef? OriginalAssembly => ((ResolveAssembly(1) ?? Assembly) as AssemblyDefMD)?.OriginalAssembly;
+
+		/// <summary>
+		/// Finds the type that had the name when the module was loaded. The names in the metadata are used, so it's also
+		/// found if it has been renamed, moved or removed (<see cref="TypeDef.Module"/> is then <c>null</c>) since then.
+		/// Types that were added aren't found. If the file of the assembly's manifest module has an ExportedType row with the
+		/// type's name and the type isn't in this module, nothing is found, see <see cref="FindTypeDefFast(TypeRef, AssemblyDef)"/>.
+		/// </summary>
+		/// <param name="typeRef">The type to find. Its assembly is ignored.</param>
+		/// <returns>The type or <c>null</c> if it wasn't found</returns>
+		internal TypeDef? FindOriginalTypeDef(TypeRef typeRef) {
+			if (GetTypeRefAndEnclosingTypes(typeRef) is not TypeRef[] typeRefs)
+				return null;
+			var manifestModule = ResolveAssembly(1) is not null ? this : Assembly?.ManifestModule as ModuleDefMD;
+			uint exportedTypeRid = manifestModule?.FindOriginalExportedType(typeRefs) ?? 0;
+			if (exportedTypeRid != 0) {
+				// Every public type of a netmodule has a row in the manifest module. If it's the file of this module, the row has the
+				// token of this module's type, see AssemblyDef.FindTypeInFile().
+				if (manifestModule == this || !manifestModule!.TablesStream.TryReadExportedTypeRow(exportedTypeRid, out var row) || !IsTypeOfThisModule(manifestModule, exportedTypeRid))
+					return null;
+				if (row.TypeDefId != 0)
+					return MDToken.ToTable(row.TypeDefId) == Table.TypeDef ? ResolveTypeDef(MDToken.ToRID(row.TypeDefId)) : null;
+			}
+			if (originalTypeDefIndex is null)
+				Interlocked.CompareExchange(ref originalTypeDefIndex, OriginalTypeNameIndex.CreateTypeDefIndex(this), null);
+			return ResolveTypeDef(originalTypeDefIndex.Find(typeRefs));
+		}
+		OriginalTypeNameIndex? originalTypeDefIndex;
+		OriginalTypeNameIndex? originalExportedTypeIndex;
+
+		// true if an ExportedType row of the manifest module (or its enclosing type's row) has the File row of this module
+		bool IsTypeOfThisModule(ModuleDefMD manifestModule, uint rid) {
+			for (int i = 0; i < 100 && manifestModule.TablesStream.TryReadExportedTypeRow(rid, out var row); i++) {
+				if (!CodedToken.Implementation.Decode(row.Implementation, out MDToken token))
+					return false;
+				if (token.Table == Table.File)
+					return Assembly?.FindModule(manifestModule.ResolveFile(token.Rid)) == this;
+				if (token.Table != Table.ExportedType)
+					return false;
+				rid = token.Rid;
+			}
+			return false;
+		}
+
+		uint FindOriginalExportedType(TypeRef[] typeRefs) {
+			if (TablesStream.ExportedTypeTable.Rows == 0)
+				return 0;
+			if (originalExportedTypeIndex is null)
+				Interlocked.CompareExchange(ref originalExportedTypeIndex, OriginalTypeNameIndex.CreateExportedTypeIndex(this), null);
+			return originalExportedTypeIndex.Find(typeRefs);
+		}
+
+		/// <summary>
+		/// <c>true</c> if a type had the name of <paramref name="typeRef"/> when the module was loaded. The enclosing types
+		/// aren't checked.
+		/// </summary>
+		internal bool HasOriginalName(uint rid, TypeRef typeRef) =>
+			TablesStream.TryReadTypeDefRow(rid, out var row) &&
+			UTF8String.Equals(StringsStream.ReadNoNull(row.Name), UTF8String.EmptyIfNull(typeRef.Name)) &&
+			UTF8String.Equals(StringsStream.ReadNoNull(row.Namespace), UTF8String.EmptyIfNull(typeRef.Namespace));
 
 		// true if a row of the module's ExportedType table has the type's name (any row: the caller then does the
 		// normal search, which knows which rows are used)
@@ -1263,6 +1313,27 @@ namespace dnlib.DotNet {
 					return result;
 			}
 			return null;
+		}
+
+		// Gets the type and all its enclosing types, starting with the non-nested type, or null if there are too many
+		static TypeRef[]? GetTypeRefAndEnclosingTypes(TypeRef typeRef) {
+			const int MaxNestedLevels = 50;
+			int levels = 1;
+			for (var tr = typeRef; tr.ResolutionScope is TypeRef enclosingType; tr = enclosingType) {
+				if (++levels > MaxNestedLevels)
+					return null;
+			}
+			var typeRefs = new TypeRef[levels];
+			typeRefs[levels - 1] = typeRef;
+			for (int i = levels - 2; i >= 0; i--)
+				typeRefs[i] = (TypeRef)typeRefs[i + 1].ResolutionScope!;
+			return typeRefs;
+		}
+
+		NonNestedTypeDefNameIndex GetNonNestedTypeDefNameIndex() {
+			if (nonNestedTypeDefNameIndex is null)
+				Interlocked.CompareExchange(ref nonNestedTypeDefNameIndex, new NonNestedTypeDefNameIndex(this), null);
+			return nonNestedTypeDefNameIndex;
 		}
 		NonNestedTypeDefNameIndex? nonNestedTypeDefNameIndex;
 

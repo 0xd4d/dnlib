@@ -1065,6 +1065,25 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref declSecurities, tmp, null);
 		}
 
+		/// <summary>
+		/// The name (and version, public key, etc) the assembly had when it was loaded
+		/// </summary>
+		internal AssemblyDef OriginalAssembly {
+			get {
+				if (originalAssembly is null) {
+					bool b = readerModule.TablesStream.TryReadAssemblyRow(OrigRid, out var row);
+					Debug2.Assert(b);
+					Interlocked.CompareExchange(ref originalAssembly, new AssemblyDefUser(readerModule.StringsStream.ReadNoNull(row.Name),
+						new Version(row.MajorVersion, row.MinorVersion, row.BuildNumber, row.RevisionNumber),
+						new PublicKey(readerModule.BlobStream.Read(row.PublicKey)), readerModule.StringsStream.ReadNoNull(row.Locale)) {
+						Attributes = unchecked((AssemblyAttributes)row.Flags),
+					}, null);
+				}
+				return originalAssembly;
+			}
+		}
+		AssemblyDef? originalAssembly;
+
 		// The module that was read from the file of every row in readerModule.GetModuleRidList(), or null if it hasn't
 		// been read yet. Modules can't be used to find it: the user can add, remove and move modules.
 		ModuleDef?[]? modulesOfFiles;

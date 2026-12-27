@@ -209,7 +209,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override void InitializeSecurityAttributes() {
 			var gpContext = new GenericParamContext();
-			var tmp = DeclSecurityReader.TryRead(readerModule, readerModule.BlobStream.CreateReader(permissionSet), gpContext);
+			var tmp = DeclSecurityReader.TryRead(readerModule, readerModule.BlobStream.CreateReader(permissionSet), gpContext, isOriginalData: true);
 			if (tmp is null) {
 				// Keep the blob so it can be written again
 				rawData = GetBlob();
