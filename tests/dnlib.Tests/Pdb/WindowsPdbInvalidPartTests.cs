@@ -110,6 +110,68 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: the PDB wasn't loaded. The native reader ignores the invalid data after the symbol records.
+		[Theory]
+		[InlineData(new byte[] { 1 })]
+		[InlineData(new byte[] { 1, 1, 1 })]
+		[InlineData(new byte[] { 0, 0 })]
+		[InlineData(new byte[] { 0xFF, 0xFF, 1, 1 })]
+		public void InvalidDataAfterTheGlobalSymbolsIsIgnored(byte[] data) {
+			var file = new WindowsPdbFile(AddTokenMapAndEntryPoint(CreateWithOneMethod(), [0, 1]));
+			int stream = WindowsPdbFile.ReadUInt16(file.Streams[WindowsPdbFile.DbiStream]!, WindowsPdbFile.DbiSymRecordStreamOffset);
+			file.Streams[stream] = Concat(file.Streams[stream]!, data);
+			var pdb = file.ToArray();
+			AssertSequencePointIsRead(pdb);
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal("M1", module.PdbState!.UserEntryPoint!.Name);
+		}
+
+		// Fixed in this commit: the PDB wasn't loaded. The strings that aren't cut off are still read.
+		[Fact]
+		public void StringTableCanBeCutOff() {
+			// The header (12 bytes) and the strings "\0a.cs\0"
+			const int size = 12 + 6;
+			for (int length = 0; length <= size; length++) {
+				var file = new WindowsPdbFile(CreateWithOneMethod());
+				var table = file.Streams[StringTableStream];
+				Array.Resize(ref table, length);
+				file.Streams[StringTableStream] = table;
+				if (length == size)
+					AssertSequencePointIsRead(file.ToArray());
+				else
+					AssertMethodHasNoSequencePoint(file.ToArray());
+			}
+		}
+
+		// Every name id searched for the end of the last string, which took many seconds
+		[Fact]
+		public void StringWithoutAnEndIsNotReadForEveryNameId() {
+			const int count = 100000;
+			var file = new WindowsPdbFile(CreateWithOneMethod(strings => {
+				uint a = strings.Add("a.cs");
+				uint b = strings.Add(new string('b', 5000000));
+				return Concat(FileInfo(new[] { a }.Concat(Enumerable.Range(0, count).Select(i => b + (uint)i))), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+			}, hashTable: false));
+			var table = file.Streams[StringTableStream]!;
+			// The NUL and what follows the strings (the size of the hash table and the number of names)
+			Array.Resize(ref table, table.Length - 9);
+			file.Streams[StringTableStream] = table;
+			var pdb = file.ToArray();
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			AssertSequencePointIsRead(pdb);
+			Assert.InRange(stopwatch.Elapsed.TotalSeconds, 0, 20);
+		}
+
+		// Fixed in this commit: the PDB wasn't loaded
+		[Theory]
+		[InlineData(0x1000U)]
+		[InlineData(uint.MaxValue)]
+		public void SizeOfTheStringTableCanBeTooBig(uint size) {
+			var file = new WindowsPdbFile(CreateWithOneMethod());
+			WindowsPdbFile.WriteUInt32(file.Streams[StringTableStream]!, 8, size);
+			AssertSequencePointIsRead(file.ToArray());
+		}
+
 		// Only symbols with the C13 signature (4) are read: a module with another signature has no methods
 		[Theory]
 		[InlineData(1)]// CV_SIGNATURE_C7

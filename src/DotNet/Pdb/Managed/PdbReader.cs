@@ -395,10 +395,23 @@ namespace dnlib.DotNet.Pdb.Managed {
 			}
 
 			ref var stream = ref GetStreamContent(streamId);
+			const uint HeaderSize = 12;
+			if (stream.Length < HeaderSize) {
+				stringData = default;
+				return;
+			}
 			stream.Position = 8;
 
-			uint strSize = stream.ReadUInt32();
-			stringData = stream.Slice(stream.Position, strSize);
+			// If the table is cut off, the strings that are there can still be read, but not a last string without an end
+			uint strSize = Math.Min(stream.ReadUInt32(), stream.BytesLeft);
+			// Every name id could be in a last string that has no end, and all of them would search for it
+			uint strPos = stream.Position;
+			for (; strSize != 0; strSize--) {
+				stream.Position = strPos + strSize - 1;
+				if (stream.ReadByte() == 0)
+					break;
+			}
+			stringData = stream.Slice(strPos, strSize);
 		}
 
 		// A name id is the position of the string in the string table. The hash table that follows the strings
@@ -467,8 +480,14 @@ namespace dnlib.DotNet.Pdb.Managed {
 				modules.Add(module);
 			}
 
-			if (IsValidStreamIndex(symrecStream))
-				ReadGlobalSymbols(ref GetStreamContent(symrecStream));
+			if (IsValidStreamIndex(symrecStream)) {
+				try {
+					ReadGlobalSymbols(ref GetStreamContent(symrecStream));
+				}
+				catch (Exception ex) when (IsInvalidDataException(ex)) {
+					// Only the entry point is needed: if it's before the invalid data, it has been read
+				}
+			}
 
 			// The debug header is an array of stream indexes and older PDBs have fewer of them
 			const uint tokenMapStreamIndexOffset = 6 * 2;
