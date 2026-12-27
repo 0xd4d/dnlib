@@ -391,11 +391,11 @@ namespace dnlib.DotNet {
 			 *	PUBLICKEYSTRUC	publickeystruc;
 			 *	RSAPUBKEY		rsapubkey;
 			 *	BYTE			modulus[rsapubkey.bitlen/8];
-			 *	BYTE			prime1[rsapubkey.bitlen/16];		// aka P
-			 *	BYTE			prime2[rsapubkey.bitlen/16];		// aka Q
-			 *	BYTE			exponent1[rsapubkey.bitlen/16];		// aka DP
-			 *	BYTE			exponent2[rsapubkey.bitlen/16];		// aka DQ
-			 *	BYTE			coefficient[rsapubkey.bitlen/16];	// aka IQ
+			 *	BYTE			prime1[(rsapubkey.bitlen/8+1)/2];		// aka P
+			 *	BYTE			prime2[(rsapubkey.bitlen/8+1)/2];		// aka Q
+			 *	BYTE			exponent1[(rsapubkey.bitlen/8+1)/2];		// aka DP
+			 *	BYTE			exponent2[(rsapubkey.bitlen/8+1)/2];		// aka DQ
+			 *	BYTE			coefficient[(rsapubkey.bitlen/8+1)/2];	// aka IQ
 			 *	BYTE			privateExponent[rsapubkey.bitlen/8];// aka D
 			 */
 
@@ -418,7 +418,8 @@ namespace dnlib.DotNet {
 				PublicExponent = reader.ReadBytesReverse(4);
 
 				int len8 = (int)(bitLength / 8);
-				int len16 = (int)(bitLength / 16);
+				// The modulus can have an odd number of bytes, eg. 1032 bits
+				int len16 = (len8 + 1) / 2;
 
 				// Read the rest
 				Modulus = reader.ReadBytesReverse(len8);

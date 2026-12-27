@@ -1,7 +1,9 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using dnlib.DotNet;
 using dnlib.TestUtils;
@@ -45,6 +47,48 @@ namespace dnlib.Tests.StrongNames {
 			Assert.Equal(128, key.Coefficient.Length);
 			Assert.Equal(256, key.PrivateExponent.Length);
 			Assert.Equal(new byte[] { 0, 1, 0, 1 }, key.PublicExponent);
+		}
+
+		// The size of a key is a multiple of 8 bits. If the modulus has an odd number of bytes, the primes are rounded up:
+		// they were read as if they had one byte less, and the key couldn't sign anything.
+		[Fact]
+		public void KeyPairWithAnOddNumberOfModulusBytes() {
+			var blob = new List<byte> { 7, 2, 0, 0, 0, 0x24, 0, 0, (byte)'R', (byte)'S', (byte)'A', (byte)'2' };
+			blob.AddRange(LittleEndian.GetBytes(2056));
+			blob.AddRange(new byte[] { 1, 0, 1, 0 });
+			// Every number is one value repeated: modulus, prime 1, prime 2, exponent 1, exponent 2, coefficient, private exponent
+			var lengths = new[] { 257, 129, 129, 129, 129, 129, 257 };
+			for (int i = 0; i < lengths.Length; i++)
+				blob.AddRange(Enumerable.Repeat((byte)(i + 1), lengths[i]));
+
+			var key = new StrongNameKey([.. blob]);
+
+			var numbers = new[] { key.Modulus, key.Prime1, key.Prime2, key.Exponent1, key.Exponent2, key.Coefficient, key.PrivateExponent };
+			for (int i = 0; i < lengths.Length; i++)
+				Assert.Equal(Enumerable.Repeat((byte)(i + 1), lengths[i]), numbers[i]);
+			Assert.Equal(blob, key.CreateStrongName());
+		}
+
+		// A real key with an odd number of modulus bytes signs data
+		[Fact]
+		public void KeyWithAnOddNumberOfModulusBytesSigns() {
+			byte[] blob;
+			using var rsa = new RSACryptoServiceProvider(2056);
+			try {
+				blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			}
+			catch (Exception ex) when (ex is CryptographicException or ArgumentException) {
+				// Mono: ArgumentException
+				Assert.Skip("The runtime can't create or export a key with 2056 bits");
+				return;
+			}
+			using var keyRsa = new StrongNameKey(blob).CreateRSA();
+			var data = new byte[] { 1, 2, 3 };
+			var signature = keyRsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+			using var publicRsa = RSA.Create();
+			publicRsa.ImportParameters(rsa.ExportParameters(includePrivateParameters: false));
+			Assert.True(publicRsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
 		}
 
 		[Fact]
