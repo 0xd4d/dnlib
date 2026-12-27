@@ -975,6 +975,9 @@ namespace dnlib.DotNet {
 				var enumSig = underlyingType as ValueTypeSig ?? (underlyingType as GenericInstSig)?.GenericType as ValueTypeSig;
 				if (enumSig is null || i >= maxEnums)
 					return underlyingType;
+				// `valuetype System.Int32` instead of `int32`: Mono allows it
+				if (td.Module?.CorLibTypes.GetCorLibTypeSig(enumSig.TypeDefOrRef) is { IsPrimitive: true } corLibType)
+					return corLibType;
 				td = enumSig.TypeDef ?? enumSig.TypeRef?.Resolve();
 				if (td is null)
 					return null;
