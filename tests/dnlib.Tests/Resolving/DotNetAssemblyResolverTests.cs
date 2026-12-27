@@ -218,6 +218,20 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(Create(WriteFrameworkDependentApp("8.0.0"))));
 		}
 
+		// The closest version is 8.0.1. It's a release version, so its latest patch 8.0.5 is used, and the host only checks if
+		// that version has a deps.json file. Without 8.0.1, it's a pre-release version, which isn't rolled to a patch.
+		// Fixed in this commit: versions without a deps.json file were always ignored
+		[Theory]
+		[InlineData(true, "8.0.5")]
+		[InlineData(false, "8.0.2-alpha")]
+		public void OnlyTheVersionThatIsPickedMustHaveADepsJsonFile(bool hasDirectory, string expected) {
+			AddNetCoreApp("8.0.2-alpha");
+			AddNetCoreApp("8.0.5");
+			if (hasDirectory)
+				Directory.CreateDirectory(Path.Combine(Root, "shared", NetCoreApp, "8.0.1"));
+			Assert.Equal("Microsoft.NETCore.App " + expected, Fx(Create(WriteFrameworkDependentApp("8.0.0-alpha"))));
+		}
+
 		[Fact]
 		public void AFrameworkThatReferencesAnotherFrameworkIsResolved() {
 			AddNetCoreApp("8.0.5");

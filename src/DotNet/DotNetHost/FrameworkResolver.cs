@@ -50,6 +50,8 @@ namespace dnlib.DotNet.DotNetHost {
 		// The versions of a framework directory that have a .deps.json file, a framework is resolved again for
 		// each reference and retry (the lists aren't modified)
 		readonly Dictionary<string, List<FxVersion>> versionsWithDepsJson = new(StringComparer.Ordinal);
+		// All versions of these directories (the lists aren't modified)
+		readonly Dictionary<string, List<FxVersion>> allVersions = new(StringComparer.Ordinal);
 		// The versions of a reference pack directory that have a ref/<tfm>/ directory (the lists aren't modified)
 		readonly Dictionary<string, List<FxVersion>> refPackVersions = new(StringComparer.Ordinal);
 		// The frameworks' runtimeconfig.json files (they aren't modified)
@@ -63,6 +65,8 @@ namespace dnlib.DotNet.DotNetHost {
 		// A real app has at most 3 frameworks (eg. the app, Microsoft.AspNetCore.App, Microsoft.NETCore.App). A
 		// hostile .NET directory can have frameworks that reference each other in a wide tree.
 		internal const int MaxFrameworks = 16;
+		// Directories of uninstalled versions that still have some files
+		const int MaxVersionsWithoutDepsJson = 32;
 
 		FrameworkResolver(string? dotnetRoot, HostSettings settings, JsonReadBudget? budget, bool useReferencePacks) {
 			this.dotnetRoot = dotnetRoot;
@@ -236,10 +240,24 @@ namespace dnlib.DotNet.DotNetHost {
 				return ResolveClosest(fxRef, oldestRequestedVersion, fxDir, GetVersionsWithDepsJson(fxDir, depsFileName));
 			}
 
-			// The host resolves, and if the version has no .deps.json file, removes it and resolves again (quadratic
-			// with many version directories). Removing the versions without a .deps.json file first is the same.
+			// The host resolves, and if the version has no .deps.json file, removes it and resolves again. Removing the
+			// versions without a .deps.json file first isn't always the same: a release version without the file can decide
+			// that the latest patch of its minor version is used and not a pre-release version. It's quadratic with many
+			// version directories, so dnlib removes the rest of them after a few tries.
 			var versions = GetVersionsWithDepsJson(fxDir, depsFileName);
-			var resolvedVer = ResolveFrameworkReferenceFromVersionList(versions, fxRef);
+			var resolvedVer = FxVersion.Empty;
+			if (versions.Count != 0) {
+				var remaining = new List<FxVersion>(allVersions[fxDir]);
+				for (int i = 0; ; i++) {
+					resolvedVer = ResolveFrameworkReferenceFromVersionList(remaining, fxRef);
+					if (resolvedVer.IsEmpty || versions.Contains(resolvedVer))
+						break;
+					if (i < MaxVersionsWithoutDepsJson)
+						remaining.Remove(resolvedVer);
+					else
+						remaining = versions;
+				}
+			}
 			if (!resolvedVer.IsEmpty) {
 				var resolvedVerStr = resolvedVer.ToString();
 				return new FxDefinition(fxRef.Name, DepsJson.Join(fxDir, resolvedVerStr), oldestRequestedVersion, resolvedVerStr, true);
@@ -298,6 +316,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (versionsWithDepsJson.TryGetValue(key, out var versions))
 				return versions;
 			versions = GetVersions(fxDir);
+			allVersions[fxDir] = [.. versions];
 			versions.RemoveAll(a => !File2.Exists(DepsJson.Join(DepsJson.Join(fxDir, a.ToString()), depsFileName)));
 			versionsWithDepsJson.Add(key, versions);
 			return versions;
