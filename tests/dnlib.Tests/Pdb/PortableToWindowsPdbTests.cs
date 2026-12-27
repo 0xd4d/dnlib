@@ -796,6 +796,30 @@ public class C {
 			Assert.NotSame(Convert("\uD800"), Convert("\uD801"));
 		}
 
+		// The C# compiler doesn't write an assembly if it's a type of another module of the assembly.
+		// Fixed in this commit: the assembly's name was <<<NULL>>> if the file is a netmodule
+		[Fact]
+		public void ImportOfATypeInAnotherNetModuleHasNoAssembly() {
+			var module = new ModuleDefUser("m.netmodule");
+			var type = new TypeDefUser("Type");
+			module.Types.Add(type);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			type.Methods.Add(method);
+			var other = new TypeRefUser(module, "N", "Other", new ModuleRefUser(module, "other.netmodule"));
+			var nested = new TypeRefUser(module, "", "Nested", other);
+			var list = new ClassSig(new TypeRefUser(module, "System", "List`1", new AssemblyRefUser("Lib")));
+			var scope = new PdbImportScope { Parent = new PdbImportScope() };
+			scope.Imports.Add(new PdbAliasType("A1", other));
+			scope.Imports.Add(new PdbAliasType("A2", nested));
+			scope.Imports.Add(new PdbImportType(new TypeSpecUser(new GenericInstSig(list, new ClassSig(nested)))));
+			var converter = CreateConverter(module, (format, args) => throw new InvalidOperationException(format));
+			Assert.Equal(new[] {
+				"AA1 TN.Other",
+				"AA2 TN.Other+Nested",
+				"TSystem.List`1[N.Other+Nested], Lib, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+			}, converter.Convert(method, scope)!.Strings);
+		}
+
 		// The scope of a hoisted local is added to the innermost scope that contains it, and the scopes that it contains are moved to it
 		[Fact]
 		public void ScopeOfAHoistedVisualBasicLocalIsAddedToTheScopes() {

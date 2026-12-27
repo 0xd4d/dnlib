@@ -73,8 +73,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// The compiler writes the assembly unless the type is in this module, also if it's the corlib
 		bool IFullNameFactoryHelper.MustUseAssemblyName(IType? type) {
-			if (type is TypeRef tr && TypeRef.GetNonNestedTypeRef(tr)?.ResolutionScope == module)
-				return false;
+			if (type is TypeRef tr) {
+				var scope = TypeRef.GetNonNestedTypeRef(tr)?.ResolutionScope;
+				if (scope == module)
+					return false;
+				// A netmodule has no assembly, the type is in another module of the same assembly
+				if (scope is ModuleRef && module.Assembly is null)
+					return false;
+			}
 			return FullNameFactory.MustUseAssemblyName(module, type, allowCorlib: false);
 		}
 
