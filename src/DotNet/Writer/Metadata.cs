@@ -1400,6 +1400,11 @@ namespace dnlib.DotNet.Writer {
 				debugMetadataOwner.Error(message, args);
 				return;
 			}
+			if (isAddingUnusedAttributes) {
+				hasUnusedAttributeError = true;
+				Warning(message, args);
+				return;
+			}
 			errorContext.Append("Error", ref message, ref args);
 			GetLogger().Log(this, LoggerEvent.Error, message, args);
 		}
@@ -1560,6 +1565,7 @@ namespace dnlib.DotNet.Writer {
 			OnMetadataEvent(Writer.MetadataEvent.EndWriteMethodBodies);
 
 			// After the method bodies (they can add ModuleRefs), before the custom attributes are sorted
+			AddNetModuleAssemblyAttributes();
 			AddModuleRefFiles();
 			AddWinMDCorLibReference();
 
@@ -1883,6 +1889,28 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < count; i++)
 				AddExportedType(sortedTypes[i]);
 		}
+
+		/// <summary>
+		/// A netmodule has no <c>Assembly</c> row, so compilers write the attributes of the assembly as the custom attributes
+		/// of <c>TypeRef</c>s that nothing references (<c>AssemblyAttributesGoHere</c>, <c>AssemblyAttributesGoHereM</c>, etc).
+		/// The compiler or linker that creates the assembly copies them.
+		/// </summary>
+		void AddNetModuleAssemblyAttributes() {
+			if (module is not ModuleDefMD mod || module.IsManifestModule)
+				return;
+			using var _ = errorContext.SetSource("assembly attributes of a netmodule");
+			// The module works without these rows, so it's not an error if an attribute can't be written, eg. because its type
+			// was removed
+			isAddingUnusedAttributes = true;
+			uint count = mod.TablesStream.TypeRefTable.Rows;
+			for (uint rid = 1; rid <= count; rid++) {
+				if (mod.ResolveTypeRef(rid) is TypeRef { HasCustomAttributes: true } typeRef)
+					AddTypeRef(typeRef);
+			}
+			isAddingUnusedAttributes = false;
+		}
+		bool isAddingUnusedAttributes;
+		bool hasUnusedAttributeError;
 
 		/// <summary>
 		/// The runtime finds the modules of a multi-module assembly with the manifest's <c>File</c> table. A module (a
@@ -3787,12 +3815,19 @@ namespace dnlib.DotNet.Writer {
 				Error("Can't encode HasCustomAttribute token 0x{0:X8}.", token.Raw);
 				encodedToken = 0;
 			}
+			hasUnusedAttributeError = false;
+			if (isAddingUnusedAttributes && !IsDefinedInModule(ca.Constructor as IMethodDefOrRef)) {
+				Warning("The type of custom attribute '{0}' was removed. The attribute isn't written.", ca.TypeFullName);
+				return;
+			}
 			var bwctx = AllocBinaryWriterContext();
 			var caBlob = CustomAttributeWriter.Write(this, ca, bwctx);
 			Free(ref bwctx);
 			var row = new RawCustomAttributeRow(encodedToken,
 						AddCustomAttributeType(ca.Constructor),
 						blobHeap.Add(caBlob));
+			if (hasUnusedAttributeError)
+				return;
 			customAttributeInfos.Add(ca, row);
 		}
 

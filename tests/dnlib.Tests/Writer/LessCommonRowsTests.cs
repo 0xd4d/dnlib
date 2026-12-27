@@ -513,6 +513,36 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(["First.netmodule", "Second.netmodule"], WriteAndGetFileNames(m => m.Assembly!.Modules.Add(new ModuleDefUser("New.netmodule"))));
 		}
 
+		// The compiler writes the attributes of the assembly on TypeRefs that nothing references
+		[Fact]
+		public void TheAssemblyAttributesOfANetModuleAreWritten() {
+			const string source = "[assembly: System.Reflection.AssemblyProduct(\"Product\")] [assembly: System.Security.AllowPartiallyTrustedCallers] class C { }";
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
+			static string[] GetAttributes(ModuleDef module) =>
+				[.. module.GetTypeRefs().Where(a => a.HasCustomAttributes).SelectMany(a => a.CustomAttributes, (a, b) => $"{a.FullName}: {b.TypeFullName}({string.Join(", ", b.ConstructorArguments.Select(c => c.Value))})").OrderBy(a => a, StringComparer.Ordinal)];
+			var expected = GetAttributes(module);
+			Assert.Contains(expected, a => a.Contains("AssemblyAttributesGoHere", StringComparison.Ordinal) && a.Contains("(Product)", StringComparison.Ordinal));
+
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(expected, GetAttributes(written));
+		}
+
+		// It's not an error if an attribute of the assembly can't be written: nothing in the module uses it
+		[Fact]
+		public void AnAssemblyAttributeOfANetModuleIsLeftOutIfItsTypeWasRemoved() {
+			const string source = "[assembly: A(1)] [assembly: A(2)] [assembly: System.Reflection.AssemblyProduct(\"Product\")] [System.AttributeUsage(System.AttributeTargets.All, AllowMultiple = true)] class A : System.Attribute { public A(int i) { } }";
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
+			module.Types.Remove(module.Find("A", isReflectionName: true)!);
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var attributes = written.GetTypeRefs().SelectMany(a => a.CustomAttributes).Select(a => a.TypeFullName).ToArray();
+			Assert.Contains("System.Reflection.AssemblyProductAttribute", attributes);
+			Assert.All(attributes, a => Assert.StartsWith("System.", a, StringComparison.Ordinal));
+		}
+
 		// .NET Framework can't load the type if the module has no File row
 		[Fact]
 		public void ANewModuleRefThatIsTheScopeOfATypeHasAFileRow() {
