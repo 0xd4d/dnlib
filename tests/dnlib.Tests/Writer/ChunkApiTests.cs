@@ -155,6 +155,38 @@ namespace dnlib.Tests.Writer {
 			Assert.Throws<InvalidOperationException>(() => chunks.Remove(tiny));
 		}
 
+		// A body that was removed can't be shared with a body that's added later: it isn't written
+		[Theory, InlineData(false), InlineData(true)]
+		public void ABodyThatIsAddedAfterAnEqualBodyWasRemovedIsWritten(bool isFat) {
+			MethodBody Create() => isFat ?
+				new([0x13, 0x30, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2A], null) :
+				new([0x06, 0x2A]);
+			var chunks = new MethodBodyChunks(shareBodies: true);
+			var removed = chunks.Add(Create());
+			Assert.True(chunks.Remove(removed));
+			var added = Create();
+
+			Assert.Same(added, chunks.Add(added));
+			Assert.Same(added, chunks.Add(Create()));
+			chunks.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal((RVA)0x2000, added.RVA);
+			Assert.Equal(added.GetFileLength(), chunks.GetFileLength());
+		}
+
+		[Fact]
+		public void AnEqualBodyIsNotRemovedIfBodiesAreNotShared() {
+			var chunks = new MethodBodyChunks(shareBodies: false);
+			var first = chunks.Add(new MethodBody([0x06, 0x2A]));
+			var second = chunks.Add(new MethodBody([0x06, 0x2A]));
+			Assert.NotSame(first, second);
+
+			Assert.True(chunks.Remove(second));
+
+			chunks.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal((RVA)0x2000, first.RVA);
+			Assert.Equal((RVA)0, second.RVA);
+		}
+
 		// The relocations are grouped by 4KB page: each page has a block with its RVA, the block size and an
 		// entry per relocation (padded to an even number of entries)
 		[Fact]

@@ -133,7 +133,17 @@ namespace dnlib.DotNet.Writer {
 				throw new InvalidOperationException("Reusing old body locations is enabled. Can't remove bodies.");
 
 			var list = methodBody.IsFat ? fatMethods : tinyMethods;
-			return list.Remove(methodBody);
+			// If bodies aren't shared, there can be an equal body that's used by another method
+			int index = list.FindIndex(a => ReferenceEquals(a, methodBody));
+			if (index < 0)
+				index = list.IndexOf(methodBody);
+			if (index < 0)
+				return false;
+			list.RemoveAt(index);
+			// Or Add() would return the removed body if an equal body is added
+			if (shareBodies)
+				(methodBody.IsFat ? fatMethodsDict : tinyMethodsDict)!.Remove(methodBody);
+			return true;
 		}
 
 		/// <summary>
