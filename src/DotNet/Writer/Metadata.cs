@@ -1663,6 +1663,7 @@ namespace dnlib.DotNet.Writer {
 				AddInterfaceImpls(typeRid, type.Interfaces);
 				AddClassLayout(type);
 				AddNestedType(type, type.DeclaringType);
+				CheckVisibility(type);
 
 				var fields = type.Fields;
 				count = fields.Count;
@@ -1797,6 +1798,21 @@ namespace dnlib.DotNet.Writer {
 			else
 				Warning("{0} '{1}' has {3} but not the {2} flag. The runtime can ignore the data: set the flag.", member.MDToken.Table, memberName, flagName, data);
 		}
+
+		// The runtime can't load a type if its visibility isn't the one of a nested or non-nested type. Moving a type doesn't
+		// change its visibility.
+		void CheckVisibility(TypeDef type) {
+			bool isNested = type.DeclaringType is not null;
+			if (IsNestedVisibility((uint)type.Attributes) == isNested)
+				return;
+			// No warning if the file was already like that
+			if (type is TypeDefMD typeMD && IsNestedVisibility(GetOriginalFlags(typeMD.ReaderModule, new MDToken(Table.TypeDef, typeMD.OrigRid))) != isNested &&
+				typeMD.ReaderModule.Metadata.GetNestedClassRid(typeMD.OrigRid) != 0 == isNested)
+				return;
+			Warning("Type '{0}' is {1} but its visibility is {2}. The runtime can't load it: set TypeDef.Visibility.", type, isNested ? "nested" : "not nested", type.Visibility);
+		}
+
+		static bool IsNestedVisibility(uint attributes) => (attributes & (uint)TypeAttributes.VisibilityMask) > (uint)TypeAttributes.Public;
 
 		static uint GetOriginalFlags(ModuleDefMD mod, MDToken token) {
 			var tables = mod.TablesStream;

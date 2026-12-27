@@ -495,6 +495,26 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// CoreCLR can't load a type that was moved if its visibility wasn't changed too
+		[Fact]
+		public void AMovedTypeWithTheWrongVisibilityIsAWarning() {
+			var type = new TypeDefUser("Ns", "Moved", Types.Object.TypeDefOrRef) { Visibility = TypeAttributes.Public };
+			created.Module.Types.Add(type);
+			Assert.Empty(GetWarnings(created.Module));
+
+			created.Module.Types.Remove(type);
+			created.Type.NestedTypes.Add(type);
+			Assert.Contains("is nested", Assert.Single(GetWarnings(created.Module)), StringComparison.Ordinal);
+			using (var read = created.WriteAndRead())
+				Assert.Empty(GetWarnings(read));
+			type.Visibility = TypeAttributes.NestedPublic;
+			Assert.Empty(GetWarnings(created.Module));
+
+			created.Type.NestedTypes.Remove(type);
+			created.Module.Types.Add(type);
+			Assert.Contains("is not nested", Assert.Single(GetWarnings(created.Module)), StringComparison.Ordinal);
+		}
+
 		// A field that was read had both
 		[Fact]
 		public void RemovingTheDataOfAReadMemberIsAWarning() {
