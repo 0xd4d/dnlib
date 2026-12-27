@@ -477,6 +477,32 @@ End Namespace
 			Assert.DoesNotContain("$VB$ResumableLocal_outside", dump, StringComparison.Ordinal);
 		}
 
+		// All messages are passed to log
+		static ImportScopeConverter CreateConverter(ModuleDef module, Action<string, object?[]> log, long? maxTotalSize = null) {
+			var converter = new ImportScopeConverter(module, null, log, log);
+			if (maxTotalSize is not null)
+				converter.MaxTotalSize = maxTotalSize.Value;
+			return converter;
+		}
+
+		// It's only a warning: more methods have converted imports than before, so the limit can be reached by a file that was written before
+		[Fact]
+		public void TooManyImportsAreAWarning() {
+			var module = new ModuleDefUser("m");
+			var type = new TypeDefUser("Type");
+			module.Types.Add(type);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			type.Methods.Add(method);
+			var scope = new PdbImportScope();
+			for (int i = 0; i < 10; i++)
+				scope.Imports.Add(new PdbImportNamespace("Namespace"));
+			Action<string, object?[]> throwError = (format, args) => throw new InvalidOperationException(format);
+			var warnings = new List<string>();
+			var converter = new ImportScopeConverter(module, null, throwError, (format, args) => warnings.Add(format)) { MaxTotalSize = 50 };
+			Assert.Null(converter.Convert(method, scope));
+			Assert.StartsWith("Too many imports", Assert.Single(warnings), StringComparison.Ordinal);
+		}
+
 		// A Windows PDB has the imports of all parent scopes in each method with other imports.
 		// Fixed in this commit: imports that can't be written weren't counted
 		[Theory]
@@ -497,7 +523,7 @@ End Namespace
 					scope.Imports.Add(new PdbImportNamespace("N" + i));
 					methods[i].Body!.PdbMethod!.Scope!.ImportScope = scope;
 				}
-				var converter = new ImportScopeConverter(module, null, (format, args) => logger.Log(null, LoggerEvent.Error, format, args)) { MaxTotalSize = 25 * nameLength };
+				var converter = CreateConverter(module, (format, args) => logger.Log(null, LoggerEvent.Error, format, args), 25 * nameLength);
 				Assert.Equal(new[] { true, true, false, false }, methods.Take(4).Select(a => converter.Convert(a, a.Body!.PdbMethod!.Scope!.ImportScope!) is not null));
 			}
 			// The third method stops when it reaches the limit
@@ -534,7 +560,7 @@ End Namespace
 				scope.Imports[i] = new PdbImportAssemblyNamespace(unknown, "N");
 
 			var errors = new List<string>();
-			var converter = new ImportScopeConverter(module, null, (format, args) => errors.Add(format)) { MaxTotalSize = maxTotalSize };
+			var converter = CreateConverter(module, (format, args) => errors.Add(format), maxTotalSize);
 			Assert.Equal(expected, converter.Convert(method, scope) is not null);
 			int converted = errors.RemoveAll(a => a.EndsWith("has no alias", StringComparison.Ordinal));
 			if (expected) {
@@ -573,7 +599,7 @@ End Namespace
 			module.Types.Add(type);
 			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
 			type.Methods.Add(method);
-			var converter = new ImportScopeConverter(module, null, (format, args) => throw new InvalidOperationException(format));
+			var converter = CreateConverter(module, (format, args) => throw new InvalidOperationException(format));
 			WindowsPdbImports Convert(params string[] namespaces) {
 				var scope = new PdbImportScope { Parent = new PdbImportScope() };
 				foreach (var ns in namespaces)

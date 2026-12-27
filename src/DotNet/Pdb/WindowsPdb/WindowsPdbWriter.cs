@@ -43,7 +43,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			visitedScopes = [];
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
 			TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? defaultNamespace);
-			importScopeConverter = new ImportScopeConverter(module, defaultNamespace is null ? null : defaultNamespace.Namespace ?? string.Empty, Error);
+			importScopeConverter = new ImportScopeConverter(module, defaultNamespace is null ? null : defaultNamespace.Namespace ?? string.Empty, Error, Warning);
 			importForwards = new CSharpImportForwards(IsWritten, static scope => GetNamespaces(scope, out _), Warning);
 			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
 			try {
@@ -517,13 +517,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				if (importScopeConverter.IsVisualBasic)
 					result.Add("@" + new MDToken(MD.Table.Method, metadata.GetRid(imports.Method)).Raw.ToString(CultureInfo.InvariantCulture));
 			}
-			if (importScopeConverter.AssemblyAliasesMethod is null)
-				result.AddRange(importScopeConverter.GetAssemblyAliasStrings());
+			if (imports.Aliases.Method is null)
+				result.AddRange(imports.Aliases.Strings);
 			return result;
 		}
 
-		void AddImportInfos(MethodDef method, WindowsPdbImports imports, bool isForwarded, List<PdbCustomDebugInfo> cdiBuilder) {
-			var aliasesMethod = importScopeConverter.AssemblyAliasesMethod;
+		static void AddImportInfos(MethodDef method, WindowsPdbImports imports, bool isForwarded, List<PdbCustomDebugInfo> cdiBuilder) {
+			var aliasesMethod = imports.Aliases.Method;
 			if (isForwarded)
 				cdiBuilder.Add(new PdbForwardMethodInfoCustomDebugInfo(imports.Method!));
 			else {
@@ -536,8 +536,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				if (aliasesMethod is not null)
 					cdiBuilder.Add(new PdbForwardModuleInfoCustomDebugInfo(aliasesMethod));
 			}
-			if (aliasesMethod is null && importScopeConverter.GetAssemblyAliasStrings().Count != 0)
-				importScopeConverter.AssemblyAliasesMethod = method;
+			if (aliasesMethod is null && imports.Aliases.Strings.Count != 0)
+				imports.Aliases.Method = method;
 		}
 
 		// Like the C# compiler and Pdb2Pdb, a dynamic local with too many flags or a too long name is ignored

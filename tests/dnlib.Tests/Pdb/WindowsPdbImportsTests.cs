@@ -391,6 +391,41 @@ namespace N {
 			Assert.Equal(thirdImports, GetCSharpImports(written, what == "both methods with imports removed" ? "PFourth" : "PThird"));
 		}
 
+		// Fixed in this commit: only the aliases of the first project were written. An import of another project was an error,
+		// or it was an import of another assembly if both projects used the same alias.
+		[Theory]
+		[InlineData(PdbKind.Portable)]
+		[InlineData(PdbKind.Windows)]
+		public void EachMergedProjectHasItsAssemblyAliases(PdbKind kind) {
+			SkipUnlessWindows();
+			using var module = Load(CompileWithAlias("P", "Lib1", kind));
+			using var otherModule = Load(CompileWithAlias("Q", "Lib2", kind));
+			foreach (var type in otherModule.Types.Where(a => !a.IsGlobalModuleType).ToArray()) {
+				otherModule.Types.Remove(type);
+				module.Types.Add(type);
+			}
+			using var written = WriteAndLoad(module);
+			foreach (var (prefix, assembly) in new[] { ("P", "Lib1"), ("Q", "Lib2") }) {
+				Assert.Equal("[XL|ELib L]ZL " + assembly, GetCSharpImports(written, prefix + "First"));
+				Assert.Equal("[XL|ELib L]ZL " + assembly, GetCSharpImports(written, prefix + "Second"));
+				Assert.Equal("[USystem][XL|ELib L]ZL " + assembly, GetCSharpImports(written, prefix + "Third"));
+			}
+		}
+
+		// Fixed in this commit: it was an error for all other methods if the first method had an import scope that the user created
+		[Fact]
+		public void MethodWithoutTheImportScopeOfTheProjectDoesNotHideTheAssemblyAliases() {
+			SkipUnlessWindows();
+			using var module = Load(CompileWithAlias("P", "Lib1", PdbKind.Portable));
+			var scope = new PdbImportScope();
+			scope.Imports.Add(new PdbImportNamespace("New"));
+			GetMethod(module, "PFirst").Body!.PdbMethod!.Scope!.ImportScope = scope;
+			using var written = WriteAndLoad(module);
+			Assert.Equal("[UNew]", GetCSharpImports(written, "PFirst"));
+			Assert.Equal("[XL|ELib L]ZL Lib1", GetCSharpImports(written, "PSecond"));
+			Assert.Equal("[USystem][XL|ELib L]ZL Lib1", GetCSharpImports(written, "PThird"));
+		}
+
 		static void MoveTypes(ModuleDef from, ModuleDef to) {
 			foreach (var type in from.Types.Where(a => !a.IsGlobalModuleType).ToArray()) {
 				from.Types.Remove(type);
@@ -443,6 +478,34 @@ namespace N {
 			source.Dispose();
 			using var written = WriteAndLoad(module, "The assembly aliases (extern alias)");
 			Assert.Equal("[USystem][XL|ELib L]", GetCSharpImports(written, "PThird"));
+		}
+
+		// The user can change the parent of an import scope. The aliases of the first project were always used.
+		[Theory]
+		[InlineData("L2")]
+		[InlineData("L")]
+		public void ImportThatUsesAnAliasOfAnotherProjectIsWritten(string otherAlias) {
+			SkipUnlessWindows();
+			using var module = Load(CompileWithAlias("P", "Lib1", PdbKind.Portable));
+			using var otherModule = Load(CompileWithAlias("Q", "Lib2", PdbKind.Portable));
+			static PdbImportScope GetImportScope(ModuleDef module, string name) => GetMethod(module, name).Body!.PdbMethod!.Scope!.ImportScope!;
+			var otherProject = GetImportScope(otherModule, "QFirst").Parent!;
+			for (int i = 0; i < otherProject.Imports.Count; i++) {
+				if (otherProject.Imports[i] is PdbAliasAssemblyReference alias)
+					otherProject.Imports[i] = new PdbAliasAssemblyReference(otherAlias, alias.TargetAssembly);
+			}
+			var third = GetImportScope(module, "PThird");
+			third.Parent = new PdbImportScope { Parent = otherProject };
+			third.Imports.Add(new PdbImportAssemblyNamespace(GetImportScope(module, "PFirst").Imports.OfType<PdbImportAssemblyNamespace>().Single().TargetAssembly, "Lib"));
+			// The other project has another assembly with this alias
+			if (otherAlias == "L") {
+				using var written = WriteAndLoad(module, "An import isn't written, the alias L of assembly");
+				Assert.Equal("[USystem][]ZL Lib2", GetCSharpImports(written, "PThird"));
+			}
+			else {
+				using var written = WriteAndLoad(module);
+				Assert.Equal("[USystem|ELib L][]ZL2 Lib2|ZL Lib1", GetCSharpImports(written, "PThird"));
+			}
 		}
 	}
 }

@@ -17,6 +17,22 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		public readonly List<ushort> Groups = [];
 		/// <summary>The method that has the strings or <c>null</c> if no method has them yet. The other methods refer to it.</summary>
 		public MethodDef? Method;
+		/// <summary>C#: the aliases of the assembly references of the project</summary>
+		public AssemblyAliases Aliases;
+
+		public WindowsPdbImports(AssemblyAliases aliases) => Aliases = aliases;
+	}
+
+	/// <summary>
+	/// C#: the aliases of the assembly references (/reference:alias=file) of a project. There's only one project unless
+	/// assemblies were merged.
+	/// </summary>
+	sealed class AssemblyAliases {
+		public readonly List<PdbAliasAssemblyReference> References = [];
+		/// <summary>The string of each reference</summary>
+		public readonly List<string> Strings = [];
+		/// <summary>The method that has the strings or <c>null</c> if no method has them yet. The other methods refer to it.</summary>
+		public MethodDef? Method;
 	}
 
 	/// <summary>
@@ -26,6 +42,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 	sealed class ImportScopeConverter : IFullNameFactoryHelper {
 		readonly ModuleDef module;
 		readonly Action<string, object?[]> error;
+		readonly Action<string, object?[]> warning;
 		// The default namespace of a VB project, null if it's not a VB file
 		readonly string? vbDefaultNamespace;
 		// The key is the import scope, and the VB namespace of the method
@@ -38,23 +55,25 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		internal long MaxTotalSize { get; set; } = 256 * 1024 * 1024;
 		long totalSize;
 		bool reportedTotalSize;
-		// C#: the aliases of the assembly references (/reference:alias=file). The project's import scope has them.
-		List<PdbAliasAssemblyReference>? assemblyAliases;
+		// The key is all strings of the aliases
+		readonly Dictionary<string, AssemblyAliases> stringsToAliases = new(StringComparer.Ordinal);
+		readonly AssemblyAliases noAliases = new();
+		readonly Dictionary<PdbImportScope, AssemblyAliases> projectToAliases = [];
+		// The first aliases that were found
+		AssemblyAliases? defaultAliases;
+		// The aliases of another project that the current import scope needs
+		readonly List<PdbAliasAssemblyReference> otherReferences = [];
 
 		/// <summary>
 		/// <c>true</c> if it's a VB file. Only the VB compiler writes the default namespace.
 		/// </summary>
 		public bool IsVisualBasic => vbDefaultNamespace is not null;
 
-		/// <summary>
-		/// C#: the method that has the strings of the assembly reference aliases or <c>null</c> if no method has them yet
-		/// </summary>
-		public MethodDef? AssemblyAliasesMethod { get; set; }
-
-		public ImportScopeConverter(ModuleDef module, string? vbDefaultNamespace, Action<string, object?[]> error) {
+		public ImportScopeConverter(ModuleDef module, string? vbDefaultNamespace, Action<string, object?[]> error, Action<string, object?[]> warning) {
 			this.module = module;
 			this.vbDefaultNamespace = vbDefaultNamespace;
 			this.error = error;
+			this.warning = warning;
 		}
 
 		// The compiler writes the assembly unless the type is in this module, also if it's the corlib
@@ -65,19 +84,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		void Error(string message, params object?[] args) => error(message, args);
-
-		/// <summary>
-		/// Gets the strings of the assembly reference aliases. Call it after <see cref="Convert"/>.
-		/// </summary>
-		public List<string> GetAssemblyAliasStrings() {
-			var result = new List<string>();
-			// VB has no extern aliases
-			if (assemblyAliases is not null && !IsVisualBasic) {
-				foreach (var alias in assemblyAliases)
-					result.Add("Z" + alias.Alias + " " + alias.TargetAssembly?.FullName);
-			}
-			return result;
-		}
+		void Warning(string message, params object?[] args) => warning(message, args);
 
 		/// <summary>
 		/// Converts the import scope of a method. Methods with the same imports get the same instance. Returns <c>null</c> if
@@ -94,7 +101,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (imports is null) {
 				if (!reportedTotalSize) {
 					reportedTotalSize = true;
-					Error("Too many imports for a Windows PDB, the imports of some methods aren't written");
+					Warning("Too many imports for a Windows PDB, the imports of some methods aren't written");
 				}
 				return null;
 			}
@@ -114,6 +121,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The strings are written as zero terminated strings
 			foreach (var s in imports.Strings)
 				sb.Append('\0').Append(s);
+			// The same alias can be another assembly in another project
+			foreach (var s in imports.Aliases.Strings)
+				sb.Append("\0Z").Append(s);
 			// All strings of a big file can use a lot of memory, so only keep the hash. Encoding.UTF8 can't be used, different
 			// unpaired surrogates would be the same char.
 			var bytes = WriterUtils.GetUTF8BytesKeepUnpairedSurrogates(sb.ToString());
@@ -132,7 +142,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		WindowsPdbImports? Create(PdbImportScope importScope, string methodNamespace) {
 			if (totalSize > MaxTotalSize)
 				return null;
-			var result = new WindowsPdbImports();
 			totalSize += methodNamespace.Length + (vbDefaultNamespace?.Length ?? 0);
 
 			// From the innermost scope (a namespace) to the outermost scope (the project)
@@ -147,16 +156,22 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 
 			var declaredAliases = new HashSet<string>(StringComparer.Ordinal);
-			bool addAssemblyAliases = assemblyAliases is null;
-			assemblyAliases ??= [];
+			otherReferences.Clear();
+			List<PdbAliasAssemblyReference>? references = null;
+			bool onlyProjectHasAliases = true;
 			foreach (var scope in scopes) {
 				foreach (var import in scope.Imports) {
 					if (import is PdbImportAssemblyReferenceAlias { Alias: not null } declaredAlias)
 						declaredAliases.Add(declaredAlias.Alias);
-					else if (addAssemblyAliases && import is PdbAliasAssemblyReference alias)
-						assemblyAliases.Add(alias);
+					// VB has no extern aliases
+					else if (!IsVisualBasic && import is PdbAliasAssemblyReference alias) {
+						(references ??= []).Add(alias);
+						onlyProjectHasAliases &= scope == scopes[scopes.Count - 1];
+					}
 				}
 			}
+			var aliases = GetAssemblyAliases(references, onlyProjectHasAliases ? scopes[scopes.Count - 1] : null);
+			var result = new WindowsPdbImports(aliases);
 
 			for (int i = 0; i < scopes.Count; i++) {
 				bool isProject = i == scopes.Count - 1;
@@ -174,7 +189,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("PDB import is null");
 						continue;
 					}
-					var s = IsVisualBasic ? ToVisualBasicString(import, isProject) : ToCSharpString(import, declaredAliases);
+					var s = IsVisualBasic ? ToVisualBasicString(import, isProject) : ToCSharpString(import, declaredAliases, aliases);
 					totalSize += (s?.Length ?? 0) + 16;
 					if (s is null)
 						continue;
@@ -204,10 +219,43 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				else if (!isProject || count > 0)
 					result.Groups.Add((ushort)count);
 			}
+			if (otherReferences.Count != 0) {
+				if (references is not null)
+					otherReferences.InsertRange(0, references);
+				result.Aliases = GetAssemblyAliases(otherReferences, null);
+			}
 			return result;
 		}
 
-		string? ToCSharpString(PdbImport import, HashSet<string> declaredAliases) {
+		// Each project has its own import scope with the aliases. project is null if other import scopes have aliases too.
+		AssemblyAliases GetAssemblyAliases(List<PdbAliasAssemblyReference>? references, PdbImportScope? project) {
+			// It could be an import scope that the user created. The other methods have the aliases that it needs.
+			if (references is null)
+				return defaultAliases ?? noAliases;
+			if (project is not null && projectToAliases.TryGetValue(project, out var aliases))
+				return aliases;
+			aliases = new AssemblyAliases();
+			var key = new StringBuilder();
+			foreach (var reference in references) {
+				var s = "Z" + reference.Alias + " " + reference.TargetAssembly?.FullName;
+				aliases.References.Add(reference);
+				aliases.Strings.Add(s);
+				key.Append(s).Append('\0');
+			}
+			var keyString = key.ToString();
+			if (stringsToAliases.TryGetValue(keyString, out var sameAliases))
+				aliases = sameAliases;
+			else {
+				totalSize += keyString.Length;
+				stringsToAliases.Add(keyString, aliases);
+			}
+			defaultAliases ??= aliases;
+			if (project is not null)
+				projectToAliases.Add(project, aliases);
+			return aliases;
+		}
+
+		string? ToCSharpString(PdbImport import, HashSet<string> declaredAliases, AssemblyAliases aliases) {
 			switch (import) {
 			case PdbImportNamespace ns:
 				return "U" + ns.TargetNamespace;
@@ -225,17 +273,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return "X" + alias.Alias;
 
 			case PdbImportAssemblyNamespace ns:
-				return GetAssemblyAlias(ns.TargetAssembly, declaredAliases) is string asmAlias ? "E" + ns.TargetNamespace + " " + asmAlias : null;
+				return GetAssemblyAlias(ns.TargetAssembly, declaredAliases, aliases) is string asmAlias ? "E" + ns.TargetNamespace + " " + asmAlias : null;
 
 			case PdbAliasAssemblyNamespace ns:
-				return GetAssemblyAlias(ns.TargetAssembly, declaredAliases) is string asmAlias2 ? "A" + ns.Alias + " E" + ns.TargetNamespace + " " + asmAlias2 : null;
+				return GetAssemblyAlias(ns.TargetAssembly, declaredAliases, aliases) is string asmAlias2 ? "A" + ns.Alias + " E" + ns.TargetNamespace + " " + asmAlias2 : null;
 
 			case PdbImportXmlNamespace ns:
 				// Only VB has them, Pdb2Pdb writes the VB string too
 				return "@FX:" + ns.Alias + "=" + ns.TargetNamespace;
 
 			case PdbAliasAssemblyReference:
-				// Written once, see GetAssemblyAliasStrings()
+				// Written once, see AssemblyAliases
 				return null;
 
 			default:
@@ -296,18 +344,35 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// An assembly reference can have more than one alias. An alias that the file declares (extern alias) is used if there's
 		// one, else (a global using) the first alias.
-		string? GetAssemblyAlias(AssemblyRef? assembly, HashSet<string> declaredAliases) {
-			string? result = null;
-			totalSize += assemblyAliases!.Count;
-			foreach (var alias in assemblyAliases) {
-				if (assembly is null || alias.TargetAssembly is null || !AssemblyNameComparer.CompareAll.Equals(assembly, alias.TargetAssembly))
-					continue;
-				if (declaredAliases.Contains(alias.Alias))
-					return alias.Alias;
-				result ??= alias.Alias;
+		string? GetAssemblyAlias(AssemblyRef? assembly, HashSet<string> declaredAliases, AssemblyAliases aliases) {
+			var result = FindAssemblyAlias(assembly, declaredAliases, aliases);
+			if (result is null && defaultAliases is not null && defaultAliases != aliases) {
+				// The user could have changed the parent scope, so it's an import scope of another project
+				result = FindAssemblyAlias(assembly, declaredAliases, defaultAliases);
+				if (result is not null) {
+					if (aliases.References.Exists(a => a.Alias == result.Alias)) {
+						Warning("An import isn't written, the alias {0} of assembly {1} is an alias of another assembly in the project", result.Alias, assembly);
+						return null;
+					}
+					if (!otherReferences.Contains(result))
+						otherReferences.Add(result);
+				}
 			}
 			if (result is null)
 				Error("Assembly {0} of an import has no alias", assembly);
+			return result?.Alias;
+		}
+
+		PdbAliasAssemblyReference? FindAssemblyAlias(AssemblyRef? assembly, HashSet<string> declaredAliases, AssemblyAliases aliases) {
+			PdbAliasAssemblyReference? result = null;
+			totalSize += aliases.References.Count;
+			foreach (var alias in aliases.References) {
+				if (assembly is null || alias.TargetAssembly is null || !AssemblyNameComparer.CompareAll.Equals(assembly, alias.TargetAssembly))
+					continue;
+				if (declaredAliases.Contains(alias.Alias))
+					return alias;
+				result ??= alias;
+			}
 			return result;
 		}
 	}
