@@ -842,6 +842,11 @@ namespace dnlib.DotNet.Writer {
 			throw new InvalidOperationException("This writer has already been used to write the module. Create a new writer to write it again.");
 		int written;
 
+		/// <summary>
+		/// <c>true</c> if the derived class reads data that it has written to <see cref="destStream"/>
+		/// </summary>
+		private protected virtual bool ReadsWrittenFile => false;
+
 		void WriteCore(Stream dest) {
 			pdbState = TheOptions.WritePdb && Module.PdbState is not null ? Module.PdbState : null;
 			if (TheOptions.DelaySign) {
@@ -855,7 +860,7 @@ namespace dnlib.DotNet.Writer {
 			// user's stream can't do that, write the file to memory first. Don't do it if it's not needed: the file can be
 			// too big for a MemoryStream.
 			userDestStream = dest;
-			bool isRead = TheOptions.AddCheckSum || TheOptions.StrongNameKey is not null ||
+			bool isRead = ReadsWrittenFile || TheOptions.AddCheckSum || TheOptions.StrongNameKey is not null ||
 				(TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0;
 			bool isBuffered = !dest.CanSeek || (isRead && !dest.CanRead);
 			destStream = isBuffered ? new MemoryStream() : dest;

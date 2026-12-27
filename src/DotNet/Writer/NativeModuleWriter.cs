@@ -894,8 +894,9 @@ namespace dnlib.DotNet.Writer {
 			}
 			UpdateFieldData(writer);
 			UpdateMvidSection(writer);
+			var newImageBase = UpdateAddresses(writer);
 			var sectionSizes = new SectionSizes(fileAlignment, sectionAlignment, headerLen, GetSectionSizeInfos);
-			UpdateHeaderFields(writer, entryPointIsManagedOrNoEntryPoint, entryPointToken, ref sectionSizes);
+			UpdateHeaderFields(writer, entryPointIsManagedOrNoEntryPoint, entryPointToken, ref sectionSizes, newImageBase);
 			OnWriterEvent(ModuleWriterEvent.EndWriteChunks);
 
 			OnWriterEvent(ModuleWriterEvent.BeginStrongNameSign);
@@ -943,6 +944,68 @@ namespace dnlib.DotNet.Writer {
 				if (ranges.Overlaps(kv.Key, (uint)kv.Value.Length))
 					Warning("The new initial value of a field (RVA {0:X8}) is overwritten by a vtable: the field is a slot in the vtable. Use ModuleDef.VTableFixups.", (uint)kv.Key);
 			}
+		}
+
+		// The addresses are read from the new file
+		private protected override bool ReadsWrittenFile => GetNewImageBase() is not null;
+
+		// Gets the new image base, or null if it isn't changed. The file keeps its image base if the new one doesn't fit in the header.
+		ulong? GetNewImageBase() =>
+			Options.PEHeadersOptions.ImageBase is ulong imageBase && imageBase != peImage.ImageNTHeaders.OptionalHeader.ImageBase &&
+			(Is64Bit() || imageBase <= uint.MaxValue) ? imageBase : null;
+
+		/// <summary>
+		/// Updates all addresses in the original sections if the user changed the image base. It's called after everything has been written
+		/// since the addresses can be in the new data.
+		/// </summary>
+		/// <returns>The new image base, or <c>null</c> if the file must keep its image base</returns>
+		ulong? UpdateAddresses(DataWriter writer) {
+			if (GetNewImageBase() is not ulong imageBase)
+				return null;
+
+			// An event listener could've changed the option after the file was created
+			if (!destStream.CanRead) {
+				Warning("The image base isn't changed: the new file can't be read. Set the image base before the module is written.");
+				return null;
+			}
+
+			var relocations = new List<BaseRelocation>(BaseRelocation.Read(peImage));
+			var optionalHeader = peImage.ImageNTHeaders.OptionalHeader;
+			// A 32-bit IL-only file also has native code (its entry point)
+			if (relocations.Count == 0 && ((ModuleDefMD.Metadata.ImageCor20Header.Flags & ComImageFlags.ILOnly) == 0 || optionalHeader.AddressOfEntryPoint != 0)) {
+				Warning("The image base isn't changed: the file has native code and no base relocations");
+				return null;
+			}
+			foreach (var relocation in relocations) {
+				if (relocation.Type is not (BaseRelocation.HIGHLOW or BaseRelocation.DIR64)) {
+					Warning("The image base isn't changed: unsupported base relocation type {0}", relocation.Type);
+					return null;
+				}
+			}
+
+			ulong difference = unchecked(imageBase - optionalHeader.ImageBase);
+			var pos = writer.Position;
+			var buffer = new byte[8];
+			foreach (var relocation in relocations) {
+				int size = relocation.Type == BaseRelocation.HIGHLOW ? 4 : 8;
+				// Ignore invalid relocations
+				if (relocation.Rva > uint.MaxValue || !IsInOneSectionsFileData((RVA)relocation.Rva, (uint)size))
+					continue;
+				long offset = ToWriterOffset((RVA)relocation.Rva);
+				destStream.Position = offset;
+				StreamUtils.ReadAll(destStream, buffer, 0, size);
+				ulong address = 0;
+				for (int i = 0; i < size; i++)
+					address |= (ulong)buffer[i] << (i * 8);
+				address = unchecked(address + difference);
+				writer.Position = offset;
+				if (size == 4)
+					writer.WriteUInt32(unchecked((uint)address));
+				else
+					writer.WriteUInt64(address);
+			}
+			writer.Position = pos;
+			return imageBase;
 		}
 
 		// The .mvid section has a copy of the module version ID so tools can read it without reading the metadata
@@ -1023,7 +1086,7 @@ namespace dnlib.DotNet.Writer {
 		/// Updates the PE header and COR20 header fields that need updating. All sections are
 		/// also updated, and the new ones are added.
 		/// </summary>
-		void UpdateHeaderFields(DataWriter writer, bool entryPointIsManagedOrNoEntryPoint, uint entryPointToken, ref SectionSizes sectionSizes) {
+		void UpdateHeaderFields(DataWriter writer, bool entryPointIsManagedOrNoEntryPoint, uint entryPointToken, ref SectionSizes sectionSizes, ulong? newImageBase) {
 			long fileHeaderOffset = destStreamBaseOffset + (long)peImage.ImageNTHeaders.FileHeader.StartOffset;
 			long optionalHeaderOffset = destStreamBaseOffset + (long)peImage.ImageNTHeaders.OptionalHeader.StartOffset;
 			// Same offset as the first section header (if any), the image could have no sections
@@ -1070,7 +1133,7 @@ namespace dnlib.DotNet.Writer {
 				writer.Position += 4;   // EntryPoint
 				writer.WriteUInt32(sectionSizes.BaseOfCode);
 				writer.WriteUInt32(sectionSizes.BaseOfData);
-				WriteUInt32(writer, peOptions.ImageBase);
+				WriteUInt32(writer, newImageBase);
 				WriteAlignments(writer);
 				WriteUInt16(writer, peOptions.MajorOperatingSystemVersion);
 				WriteUInt16(writer, peOptions.MinorOperatingSystemVersion);
@@ -1101,7 +1164,7 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(sectionSizes.SizeOfUninitdData);
 				writer.Position += 4;   // EntryPoint
 				writer.WriteUInt32(sectionSizes.BaseOfCode);
-				WriteUInt64(writer, peOptions.ImageBase);
+				WriteUInt64(writer, newImageBase);
 				WriteAlignments(writer);
 				WriteUInt16(writer, peOptions.MajorOperatingSystemVersion);
 				WriteUInt16(writer, peOptions.MinorOperatingSystemVersion);

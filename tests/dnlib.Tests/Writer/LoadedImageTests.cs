@@ -156,5 +156,23 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(isDump ? 1 : 0, peReader.ReadDebugDirectory().Count(a => (int)a.Type == 20));
 			});
 		}
+
+		[Theory, InlineData(false), InlineData(true)]
+		public void RelocationsThatAreNotMappedAreNotUsedByNativeModuleWriter(bool isDump) {
+			var memoryImage = LoadImage(CreateImageWithAddresses(), out int gapRva);
+			MoveDirectory(memoryImage, 5, gapRva);
+
+			var logger = new LogCollector();
+			UseModule(memoryImage, isDump, module => {
+				ulong oldImageBase = module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.ImageBase;
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = logger };
+				options.PEHeadersOptions.ImageBase = 0x20000000;
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+				using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+				Assert.Equal(isDump ? 0x20000000 : oldImageBase, peReader.PEHeaders.PEHeader!.ImageBase);
+			});
+			Assert.Equal(isDump ? 0 : 1, logger.Messages.Count);
+		}
 	}
 }

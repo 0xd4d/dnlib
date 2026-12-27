@@ -73,19 +73,9 @@ namespace dnlib.DotNet.Writer {
 					ranges[count++] = ranges[i];
 			}
 
-			var reader = peImage.CreateReader(directory.VirtualAddress, directory.Size);
-			while (reader.CanRead(8U)) {
-				uint pageRva = reader.ReadUInt32();
-				uint blockSize = reader.ReadUInt32();
-				if (blockSize < 8)
-					break;
-				uint entries = Math.Min(blockSize - 8, reader.BytesLeft) / 2;
-				for (uint i = 0; i < entries; i++) {
-					uint entry = reader.ReadUInt16();
-					// IMAGE_REL_BASED_ABSOLUTE is padding
-					if (entry >> 12 != 0 && Contains(ranges, count, (ulong)pageRva + (entry & 0xFFF)))
-						return true;
-				}
+			foreach (var relocation in BaseRelocation.Read(peImage)) {
+				if (Contains(ranges, count, relocation.Rva))
+					return true;
 			}
 			return false;
 		}

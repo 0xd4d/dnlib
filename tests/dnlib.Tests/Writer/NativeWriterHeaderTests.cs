@@ -277,5 +277,78 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(data, written.Skip(offset).Take(data.Length));
 			}
 		}
+
+		// All addresses in the file are absolute: they're only right if the file is loaded at its image base. Windows updates them
+		// if it's loaded somewhere else.
+		[Theory]
+		[InlineData(0x20000000UL, false)]
+		[InlineData(0x20000000UL, true)]
+		[InlineData(0x00010000UL, true)]
+		// It doesn't fit in the header, the old one is kept
+		[InlineData(0x100000000UL, true)]
+		public void ANewImageBaseUpdatesAllAddresses(ulong imageBase, bool optimizeImageSize) {
+			var image = IlAssembler.Assemble(@"
+.assembly extern mscorlib { }
+.assembly Addresses { }
+.module Addresses.dll
+.corflags 0x00000002
+.data VAL = int32(42)
+.data PTR = &(VAL)
+.class public abstract sealed C extends [mscorlib]System.Object {
+	.field public static int32 V at VAL
+	.field public static int32 P at PTR
+}").Image;
+			uint originalImageBase = (uint)ReadHeaders(image, a => a.PEHeader!.ImageBase);
+			Assert.NotEqual(imageBase, originalImageBase);
+			static (uint, uint) GetAddresses(ModuleDefMD module) {
+				var type = module.Find("C", isReflectionName: true)!;
+				return ((uint)type.FindField("V")!.RVA, LittleEndian.ToUInt32(type.FindField("P")!.InitialValue!, 0));
+			}
+
+			byte[] written;
+			uint rva;
+			using (var module = ModuleDefMD.Load(image)) {
+				(rva, uint address) = GetAddresses(module);
+				Assert.Equal(originalImageBase + rva, address);
+				written = NativeWrite(module, optimizeImageSize, options => options.PEHeadersOptions.ImageBase = imageBase);
+
+				// The writer reads the addresses in the new file, which this stream can't do
+				using var directory = new TempDirectory();
+				var fileName = Path.Combine(directory.Path, "Addresses.dll");
+				using (var writeOnly = new FileStream(fileName, FileMode.Create, FileAccess.Write)) {
+					var options = new NativeModuleWriterOptions(module, optimizeImageSize);
+					options.PEHeadersOptions.ImageBase = imageBase;
+					module.NativeWrite(writeOnly, options);
+				}
+				Assert.Equal(written, File.ReadAllBytes(fileName));
+			}
+
+			uint expectedImageBase = imageBase > uint.MaxValue ? originalImageBase : (uint)imageBase;
+			Assert.Equal(expectedImageBase, ReadHeaders(written, a => a.PEHeader!.ImageBase));
+			using (var module = ModuleDefMD.Load(written))
+				Assert.Equal((rva, expectedImageBase + rva), GetAddresses(module));
+		}
+
+		[Theory]
+		[InlineData(Platform.X86, false, true)]
+		[InlineData(Platform.X86, true, false)]
+		// It has no native code
+		[InlineData(Platform.X64, true, true)]
+		public void TheImageBaseIsKeptIfTheAddressesAreNotKnown(Platform platform, bool removeRelocations, bool isValid) {
+			var image = Compile(platform);
+			if (removeRelocations) {
+				var headers = ReadHeaders(image, a => a);
+				Array.Clear(image, headers.PEHeaderStartOffset + (platform == Platform.X64 ? 0x70 : 0x60) + 5 * 8, 8);
+			}
+			using var module = ModuleDefMD.Load(image);
+			var warnings = new WarningCounter();
+			var written = NativeWrite(module, optimizeImageSize: true, options => {
+				options.PEHeadersOptions.ImageBase = 0x20000000;
+				options.Logger = warnings;
+			});
+
+			Assert.Equal(isValid ? 0 : 1, warnings.Count);
+			Assert.Equal(isValid ? 0x20000000UL : ReadHeaders(image, a => a.PEHeader!.ImageBase), ReadHeaders(written, a => a.PEHeader!.ImageBase));
+		}
 	}
 }
