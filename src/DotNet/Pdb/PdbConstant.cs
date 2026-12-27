@@ -22,12 +22,29 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the type of the constant
 		/// </summary>
-		public TypeSig? Type { get; set; }
+		public TypeSig? Type {
+			get;
+			set {
+				field = value;
+				IsOriginal = false;
+			}
+		}
 
 		/// <summary>
 		/// Gets/sets the value of the constant
 		/// </summary>
-		public object? Value { get; set; }
+		public object? Value {
+			get;
+			set {
+				field = value;
+				IsOriginal = false;
+			}
+		}
+
+		/// <summary>
+		/// <c>true</c> if the type and the value were read from a PDB file and weren't changed
+		/// </summary>
+		internal bool IsOriginal { get; set; }
 
 		/// <summary>
 		/// Constructor

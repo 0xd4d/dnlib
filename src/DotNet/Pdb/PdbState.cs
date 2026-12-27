@@ -722,6 +722,7 @@ recursive_call:
 						break;
 					}
 				}
+				constant.IsOriginal = true;
 				state.PdbScope.Constants.Add(constant);
 			}
 

@@ -4689,6 +4689,8 @@ namespace dnlib.DotNet.Writer {
 			};
 		}
 
+		Action<string> CreateConstantWarning(PdbConstant constant) => message => Warning("PDB constant '{0}': {1}", constant.Name, message);
+
 		void AddLocalConstant(PdbConstant constant) {
 			Debug2.Assert(debugMetadata is not null);
 			if (constant is null) {
@@ -4709,7 +4711,9 @@ namespace dnlib.DotNet.Writer {
 			var writer = bwctx.Writer;
 			outStream.SetLength(0);
 			outStream.Position = 0;
-			LocalConstantSigBlobWriter.Write(this, this, writer, type, constant.Value);
+			// Nothing is reported if it was read from a file and wasn't changed
+			LocalConstantSigBlobWriter.Write(this, this, writer, type, constant.Value,
+				constant.IsOriginal ? null : CreateConstantWarning(constant));
 			var signature = outStream.ToArray();
 			Free(ref bwctx);
 

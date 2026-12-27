@@ -8,14 +8,16 @@ namespace dnlib.DotNet.Pdb.Portable {
 	readonly struct LocalConstantSigBlobWriter {
 		readonly IWriterError helper;
 		readonly Metadata systemMetadata;
+		readonly Action<string>? warning;
 
-		LocalConstantSigBlobWriter(IWriterError helper, Metadata systemMetadata) {
+		LocalConstantSigBlobWriter(IWriterError helper, Metadata systemMetadata, Action<string>? warning) {
+			this.warning = warning;
 			this.helper = helper;
 			this.systemMetadata = systemMetadata;
 		}
 
-		public static void Write(IWriterError helper, Metadata systemMetadata, DataWriter writer, TypeSig? type, object? value) {
-			var sigWriter = new LocalConstantSigBlobWriter(helper, systemMetadata);
+		public static void Write(IWriterError helper, Metadata systemMetadata, DataWriter writer, TypeSig? type, object? value, Action<string>? warning) {
+			var sigWriter = new LocalConstantSigBlobWriter(helper, systemMetadata, warning);
 			sigWriter.Write(writer, type, value);
 		}
 
@@ -233,6 +235,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 				}
 				// It's an error, the value isn't an integer
 				et = underlyingEt;
+			}
+			else if (warning is not null && et != underlyingEt && IsPrimitive(underlyingEt)) {
+				// Roslyn's expression evaluator ignores such a constant and all constants after it
+				warning($"The type of the value is {et}, but the underlying type of the enum is {underlyingEt}");
 			}
 			writer.Position--;
 			writer.WriteByte((byte)et);

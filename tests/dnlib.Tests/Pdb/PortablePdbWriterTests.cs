@@ -393,6 +393,34 @@ public enum CharEnum : ushort { }
 			}
 		}
 
+		// Fixed in this commit: there was no warning, but a debugger ignores such a constant and the constants after it
+		[Fact]
+		public void NewEnumConstantWithAValueOfAnotherTypeIsAWarning() {
+			static PdbConstant Add(ModuleDefMD module, object value) {
+				var type = new TypeDefUser("NewEnum", module.CorLibTypes.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+				type.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				module.Types.Add(type);
+				var constant = new PdbConstant("EnumConstant", new ValueTypeSig(type), value);
+				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(constant);
+				return constant;
+			}
+			const string expected = "PDB constant 'EnumConstant': The type of the value is I8, but the underlying type of the enum is I4";
+			var warnings = new List<string>();
+			var written = ChangeAndWrite(module => Add(module, 5L), options => options.Logger = new WarningCollector(warnings));
+			Assert.Contains(expected, Assert.Single(warnings), StringComparison.Ordinal);
+
+			// The value is written, and nothing is reported if the constant was read from a file, unless it was changed
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var constant = DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants.Single(a => a.Name == "EnumConstant");
+			Assert.Equal(5L, constant.Value);
+			warnings.Clear();
+			RoundTrip.WriteWithPortablePdb(writtenModule, changeOptions: options => options.Logger = new WarningCollector(warnings));
+			Assert.Empty(warnings);
+			constant.Value = 6L;
+			RoundTrip.WriteWithPortablePdb(writtenModule, changeOptions: options => options.Logger = new WarningCollector(warnings));
+			Assert.Contains(expected, Assert.Single(warnings), StringComparison.Ordinal);
+		}
+
 		// Fixed in 482ed58b: a constant from a Windows PDB can have no type (Microsoft's PDB converter writes
 		// such constants). A portable PDB needs one, so the type of the value is written. Null is a null object.
 		[Fact]
