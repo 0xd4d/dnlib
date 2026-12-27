@@ -250,26 +250,39 @@ namespace dnlib.PE {
 		/// </summary>
 		/// <param name="rva">The RVA to convert</param>
 		/// <returns>The file offset</returns>
-		public FileOffset ToFileOffset(RVA rva) {
+		public FileOffset ToFileOffset(RVA rva) => TryToFileOffset(rva, out var offset) ? offset : 0;
+
+		/// <summary>
+		/// Converts an <see cref="RVA"/> to a <see cref="FileOffset"/>. It can be 0 if a section's data is at the start of the file.
+		/// </summary>
+		/// <param name="rva">The RVA to convert</param>
+		/// <param name="offset">Updated with the file offset or 0 if out of range</param>
+		/// <returns><c>false</c> if out of range</returns>
+		public bool TryToFileOffset(RVA rva, out FileOffset offset) {
+			offset = 0;
 			var section = ToImageSectionHeader(rva);
 			if (section is not null) {
-				uint offset = rva - section.VirtualAddress;
+				uint sectionOffset = rva - section.VirtualAddress;
 				// Virtual size may be bigger than raw size and there may be no corresponding file offset to rva
-				if (offset < section.SizeOfRawData) {
+				if (sectionOffset < section.SizeOfRawData) {
 					// A bogus PointerToRawData can put the data past 4 GB (the CLR rejects such a section): no file
 					// offset, it isn't wrapped to a small offset (other data)
-					ulong fileOffset = (ulong)section.PointerToRawData + offset;
-					return fileOffset <= uint.MaxValue ? (FileOffset)fileOffset : 0;
+					ulong fileOffset = (ulong)section.PointerToRawData + sectionOffset;
+					if (fileOffset > uint.MaxValue)
+						return false;
+					offset = (FileOffset)fileOffset;
+					return true;
 				}
-				return 0;
+				return false;
 			}
 
 			// Check if rva is larger than memory layout size
 			if ((uint)rva >= ImageNTHeaders.OptionalHeader.SizeOfImage)
-				return 0;
+				return false;
 
 			// If not in any section, rva is in pe headers and don't convert it
-			return (FileOffset)rva;
+			offset = (FileOffset)rva;
+			return true;
 		}
 
 		static ulong AlignUp(ulong val, uint alignment) => unchecked((val + alignment - 1) & ~(ulong)(alignment - 1));

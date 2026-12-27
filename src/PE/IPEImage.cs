@@ -92,14 +92,15 @@ namespace dnlib.PE {
 		DataReader CreateReader(FileOffset offset, uint length);
 
 		/// <summary>
-		/// Creates a <see cref="DataReader"/> from <paramref name="rva"/> to the end of the image
+		/// Creates a <see cref="DataReader"/> from <paramref name="rva"/> to the end of the image.
+		/// It's empty if the file has no data at <paramref name="rva"/>.
 		/// </summary>
 		/// <param name="rva">RVA of data</param>
 		/// <returns></returns>
 		DataReader CreateReader(RVA rva);
 
 		/// <summary>
-		/// Creates a <see cref="DataReader"/>
+		/// Creates a <see cref="DataReader"/>. It's empty if the file has no data at <paramref name="rva"/>.
 		/// </summary>
 		/// <param name="rva">RVA of data</param>
 		/// <param name="length">Length of data</param>

@@ -220,6 +220,31 @@ namespace dnlib.Tests.Loading {
 			Assert.Equal((uint)Image.Length, image.DataReaderFactory.Length);
 		}
 
+		// The file offset is 0 if an address has no data in the file. The reader had the start of the file: the DOS header.
+		[Fact]
+		public void ReaderOfAnAddressWithoutDataIsEmpty() {
+			using var image = new PEImage(Image);
+			// In memory, its data is followed by zeros up to the end of the image
+			var section = image.ImageSectionHeaders.Last();
+			uint sizeOfImage = image.ImageNTHeaders.OptionalHeader.SizeOfImage;
+			Assert.True((uint)section.VirtualAddress + section.SizeOfRawData < sizeOfImage);
+			foreach (var rva in new[] { section.VirtualAddress + section.SizeOfRawData, (RVA)sizeOfImage, (RVA)0x7FFFFFFF, (RVA)uint.MaxValue }) {
+				Assert.Equal((FileOffset)0, image.ToFileOffset(rva));
+				Assert.Equal(0U, image.CreateReader(rva).Length);
+				Assert.Equal(0U, image.CreateReader(rva, 16).Length);
+			}
+			// The last byte of the section, and the DOS header
+			Assert.Equal(1U, image.CreateReader(section.VirtualAddress + section.SizeOfRawData - 1, 1).Length);
+			Assert.Equal((uint)Image.Length, image.CreateReader((RVA)0).Length);
+			Assert.Equal(new[] { (byte)'M', (byte)'Z' }, image.CreateReader((RVA)0, 2).ToArray());
+
+			// It's also the DOS header if SizeOfImage is 0
+			var data = (byte[])Image.Clone();
+			LittleEndian.GetBytes(0).CopyTo(data, GetPEHeaderOffset(data) + 24 + 56);
+			using var emptyImage = new PEImage(data);
+			Assert.Equal(new[] { (byte)'M', (byte)'Z' }, emptyImage.CreateReader((RVA)0, 2).ToArray());
+		}
+
 		// The image owns its Win32 resources: the old ones are disposed when they're replaced
 		[Fact]
 		public void Win32ResourcesCanBeReplaced() {

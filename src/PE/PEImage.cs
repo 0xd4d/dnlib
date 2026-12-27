@@ -450,10 +450,17 @@ namespace dnlib.PE {
 			DataReaderFactory.CreateReader((uint)offset, length);
 
 		/// <inheritdoc/>
-		public DataReader CreateReader(RVA rva) => CreateReader(ToFileOffset(rva));
+		public DataReader CreateReader(RVA rva) => CreateReader(rva, uint.MaxValue);
 
 		/// <inheritdoc/>
-		public DataReader CreateReader(RVA rva, uint length) => CreateReader(ToFileOffset(rva), length);
+		public DataReader CreateReader(RVA rva, uint length) {
+			if (!IsFileImageLayout)
+				return CreateReader(ToFileOffset(rva), length);
+			// ToFileOffset() returns 0 if there's no data in the file, but that's also the offset of the DOS header
+			if (!peInfo.TryToFileOffset(rva, out var offset) && rva != 0)
+				return CreateReader((FileOffset)DataReaderFactory.Length, 0);
+			return CreateReader(offset, length);
+		}
 
 		/// <inheritdoc/>
 		public DataReader CreateReader() => DataReaderFactory.CreateReader();
