@@ -104,6 +104,7 @@ namespace dnlib.DotNet.Emit {
 				break;
 
 			case OperandType.InlineSwitch:
+				sb.Append(extra);
 				if (op is not IList<Instruction?> targets)
 					sb.Append("null");
 				else {

@@ -398,7 +398,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal("IL_0000: ldc.i4 123", OpCodes.Ldc_I4.ToInstruction(123).ToString());
 			Assert.Equal("IL_0000: ldstr \"a\\tb\"", OpCodes.Ldstr.ToInstruction("a\tb").ToString());
 			Assert.Equal("IL_0000: call System.Void System.Console::Method(System.String)", OpCodes.Call.ToInstruction(method).ToString());
-			Assert.Equal("IL_0000: switch(IL_001A,null)", new Instruction(OpCodes.Switch, new Instruction?[] { target, null }).ToString());
+			Assert.Equal("IL_0000: switch (IL_001A,null)", new Instruction(OpCodes.Switch, new Instruction?[] { target, null }).ToString());
 		}
 
 		// The text of the operand of every kind of instruction, also if the operand is missing or of another kind
