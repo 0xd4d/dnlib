@@ -3430,7 +3430,7 @@ namespace dnlib.DotNet.Writer {
 			}
 			if (manifestResourceInfos.TryGetRid(alr, out uint rid))
 				return rid;
-			var row = new RawManifestResourceRow(0,
+			var row = new RawManifestResourceRow(alr.Offset ?? 0,
 						(uint)alr.Attributes,
 						stringsHeap.Add(alr.Name),
 						AddImplementation(alr.Assembly));
@@ -3449,7 +3449,9 @@ namespace dnlib.DotNet.Writer {
 			}
 			if (manifestResourceInfos.TryGetRid(lr, out uint rid))
 				return rid;
-			var row = new RawManifestResourceRow(0,
+			// If the file is a module, it's the offset of the data in the module's resources. Mono uses it, the CLR
+			// looks up the name in the module.
+			var row = new RawManifestResourceRow(lr.Offset ?? 0,
 						(uint)lr.Attributes,
 						stringsHeap.Add(lr.Name),
 						AddImplementation(lr.File));

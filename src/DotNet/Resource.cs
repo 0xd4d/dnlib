@@ -47,7 +47,11 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the offset of the resource
+		/// Gets/sets the offset of the resource. The module writer writes the offset of a <see cref="LinkedResource"/>
+		/// and an <see cref="AssemblyLinkedResource"/> (0 if it's <c>null</c>) and ignores the offset of an
+		/// <see cref="EmbeddedResource"/>. If a <see cref="LinkedResource"/> is in another module of the assembly, it's
+		/// the offset of the data in that module's resources, and Mono needs it: if that module is written too, set it
+		/// to the resource's new offset in the written file.
 		/// </summary>
 		public uint? Offset {
 			get => offset;

@@ -261,5 +261,27 @@ namespace dnlib.Tests.Writer {
 			Assert.Same(inFile, module.Resources.FindLinkedResource("InAFile"));
 			Assert.Null(module.Resources.FindEmbeddedResource("InAFile"));
 		}
+
+		// Fixed in this commit: the offset was always written as 0. If the file is a module, Mono reads the data at this
+		// offset in the module's resources: the second resource of the module had the data of the first one.
+		[Fact]
+		public void OffsetsOfResourcesInOtherFilesAndAssembliesAreWritten() {
+			var created = new CreatedModule();
+			var file = new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, null);
+			var library = new AssemblyRefUser("ResourceLibrary", new System.Version(1, 0, 0, 0));
+			created.Module.Resources.Add(new LinkedResource("First", file, ManifestResourceAttributes.Public));
+			created.Module.Resources.Add(new LinkedResource("Second", file, ManifestResourceAttributes.Public) { Offset = 0x1234 });
+			created.Module.Resources.Add(new AssemblyLinkedResource("InAnotherAssembly", library, ManifestResourceAttributes.Public) { Offset = 8 });
+
+			using var module = created.WriteAndRead();
+			Assert.Equal(new uint?[] { 0, 0x1234, 8 }, module.Resources.Select(a => a.Offset));
+
+			// It's the same if the file is read and written, and a new offset is used
+			module.Resources[0].Offset = 0x5678;
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(new uint?[] { 0x5678, 0x1234, 8 }, written.Resources.Select(a => a.Offset));
+		}
 	}
 }
