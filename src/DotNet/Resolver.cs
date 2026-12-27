@@ -124,7 +124,8 @@ namespace dnlib.DotNet {
 
 				var asmResolver = etModule!.Context.AssemblyResolver;
 				var etAsmRef = exportedType.DefinitionAssembly;
-				if (savedAssembly is not null && asmResolver == savedResolver && AssemblyNameComparer.CompareAll.Equals(etAsmRef, savedAssembly))
+				// Both references are null if the rows' Implementation is invalid (the resolver can return an assembly for null)
+				if (asmResolver == savedResolver && AssemblyNameComparer.CompareAll.Equals(etAsmRef, savedAssembly))
 					return null;
 				if (i >= savedIndex * 2) {
 					savedAssembly = etAsmRef;

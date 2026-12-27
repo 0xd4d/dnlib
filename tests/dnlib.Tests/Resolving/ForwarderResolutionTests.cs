@@ -246,6 +246,35 @@ namespace dnlib.Tests.Resolving {
 			Assert.InRange(resolver.Calls, 1, 3 * length + 2);
 		}
 
+		sealed class OneAssemblyResolver : IAssemblyResolver {
+			public AssemblyDef? Assembly;
+			public int Calls;
+
+			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) {
+				Calls++;
+				return Assembly;
+			}
+		}
+
+		// An ExportedType row without a valid Implementation has no assembly reference (null). If the resolver returns an
+		// assembly for it, it can be a cycle too: it was only found after 1024 steps (found by the fuzzer).
+		[Fact]
+		public void ACycleOfForwardersWithoutAnAssemblyReferenceIsFoundQuickly() {
+			var resolver = new OneAssemblyResolver();
+			var context = new ModuleContext(resolver);
+			context.Resolver = new Resolver(resolver);
+			var module = new ModuleDefUser("A.dll") { Context = context };
+			resolver.Assembly = new AssemblyDefUser("A", new Version(1, 0, 0, 0));
+			resolver.Assembly.Modules.Add(module);
+			var forwarder = new ExportedTypeUser(module, 0, "Ns", "Moved", TypeAttributes.Forwarder, null);
+			module.ExportedTypes.Add(forwarder);
+			Assert.Null(forwarder.DefinitionAssembly);
+
+			Assert.Null(new TypeRefUser(module, "Ns", "Moved", new AssemblyRefUser("A", new Version(1, 0, 0, 0))).Resolve());
+
+			Assert.InRange(resolver.Calls, 1, 5);
+		}
+
 		// The same assembly name with another version isn't a cycle
 		[Fact]
 		public void AForwarderToAnotherVersionOfTheAssemblyIsNotACycle() {
