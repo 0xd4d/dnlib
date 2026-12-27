@@ -2874,7 +2874,7 @@ namespace dnlib.DotNet.Writer {
 							unchecked((ushort)version.Minor),
 							unchecked((ushort)version.Build),
 							unchecked((ushort)version.Revision),
-							(uint)asmRef.Attributes,
+							(uint)GetAssemblyRefAttributes(asmRef),
 							blobHeap.Add(PublicKeyBase.GetRawData(asmRef.PublicKeyOrToken)),
 							stringsHeap.Add(asmRef.Name),
 							stringsHeap.Add(asmRef.Culture),
@@ -2884,6 +2884,14 @@ namespace dnlib.DotNet.Writer {
 			AddCustomAttributes(Table.AssemblyRef, rid, asmRef);
 			AddCustomDebugInformationList(Table.AssemblyRef, rid, asmRef);
 			return rid;
+		}
+
+		// The flag says whether it's a public key or a token. It's not updated when PublicKeyOrToken is set.
+		static AssemblyAttributes GetAssemblyRefAttributes(AssemblyRef asmRef) {
+			var key = asmRef.PublicKeyOrToken;
+			if (key.IsNullOrEmpty)
+				return asmRef.Attributes;
+			return key is PublicKey ? asmRef.Attributes | AssemblyAttributes.PublicKey : asmRef.Attributes & ~AssemblyAttributes.PublicKey;
 		}
 
 		// Each number of a version is 16 bits in the metadata. A bigger number is written with its low 16 bits

@@ -92,5 +92,24 @@ namespace dnlib.Tests.Model {
 			Assert.Equal(guid, info.Guid);
 			Assert.Equal(new byte[] { 1, 2, 3 }, info.Data);
 		}
+
+		// The runtime reads a key without the flag as a token, and a token with the flag as a key
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void TheWrittenPublicKeyFlagIsTheKindOfTheKey(bool isKey) {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			PublicKeyBase key = isKey ? new PublicKey(new byte[160]) : new PublicKeyToken("0123456789abcdef");
+			PublicKeyBase oldKey = isKey ? new PublicKeyToken("0123456789abcdef") : new PublicKey(new byte[160]);
+			var asmRef = new AssemblyRefUser("Library", new Version(1, 0, 0, 0), oldKey) { PublicKeyOrToken = key };
+			Assert.Equal(!isKey, asmRef.HasPublicKey);
+			created.AddField("Field", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other", asmRef)));
+
+			using var module = created.WriteAndRead();
+			var written = module.GetAssemblyRef("Library")!;
+			Assert.Equal(isKey, written.HasPublicKey);
+			Assert.Equal(key.GetType(), written.PublicKeyOrToken.GetType());
+			Assert.Equal(key.Data, written.PublicKeyOrToken.Data);
+		}
 	}
 }
