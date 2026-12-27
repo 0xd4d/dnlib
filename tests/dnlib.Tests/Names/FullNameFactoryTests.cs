@@ -92,6 +92,21 @@ namespace dnlib.Tests.Names {
 			}
 		}
 
+		// System.Type has no full name if the type contains generic parameters, and neither have the properties of dnlib's types.
+		// The static methods return a name, but a generic parameter isn't in an assembly ("!0, <<<NULL>>>").
+		[Fact]
+		public void GenericParameterHasNoAssembly() {
+			var typeParameter = new GenericVar(0);
+			var instance = new GenericInstSig(new ClassSig((TypeRef)nestedRef.ResolutionScope!), typeParameter);
+
+			Assert.Equal("!0", FullNameFactory.AssemblyQualifiedName(typeParameter));
+			Assert.Equal("!!1[]", FullNameFactory.AssemblyQualifiedName(new SZArraySig(new GenericMVar(1))));
+			Assert.Equal("Ns.Outer`1[!0]", FullNameFactory.FullName(instance, isReflection: true));
+			Assert.Equal("Ns.Outer`1[!0][], " + LibraryName, FullNameFactory.AssemblyQualifiedName(new SZArraySig(instance)));
+			Assert.Equal("", instance.ReflectionFullName);
+			Assert.Equal("", typeParameter.AssemblyQualifiedName);
+		}
+
 		[Fact]
 		public void NameOfNullIsEmpty() {
 			Assert.Equal("", FullNameFactory.FullName((IType?)null, isReflection: false, helper: null, sb: null));

@@ -1130,6 +1130,11 @@ namespace dnlib.DotNet {
 
 		bool MustUseAssemblyName(IType? type) {
 			type = GetDefinitionType(type);
+			if (type is GenericSig) {
+				// A generic parameter isn't in an assembly. The runtime can't find it by its name, so it's still an error in a blob.
+				hasError = true;
+				return false;
+			}
 			if (IsInUnknownAssembly(type))
 				return false;
 			return helper is null || helper.MustUseAssemblyName(type);
@@ -1148,6 +1153,8 @@ namespace dnlib.DotNet {
 					type = GetDefinitionType(tdr.TypeDefOrRef);
 				else if ((gis = sig as GenericInstSig) is not null)
 					type = GetDefinitionType(gis.GenericType);
+				else if (sig is GenericSig)
+					type = sig;
 				else
 					type = GetDefinitionType(sig.Next);
 			}
