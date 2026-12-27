@@ -440,7 +440,9 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
 			var sig = SignatureReader.ReadTypeSig(ReaderModule, signatureOffset, gpContext, signatureRecursionDepth, out extraData);
-			sig?.Rid = OrigRid;
+			// Every signature of the module shares the core library types (eg. CorLibTypes.Int32)
+			if (sig is not CorLibTypeSig)
+				sig?.Rid = OrigRid;
 			return sig;
 		}
 

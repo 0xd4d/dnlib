@@ -4,8 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
 using dnlib.IO;
+using dnlib.Tests.Writer;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -130,6 +132,22 @@ namespace dnlib.Tests.Signatures {
 
 			AssertInvalid(ReadType(GenericInst, CModOpt));
 			AssertInvalid(ReadType(GenericInst, CModOpt, structToken));
+		}
+
+		// The core library types are shared by every signature, but a TypeSig has the row id of its TypeSpec
+		[Fact]
+		public void TypeSpecOfACoreLibraryTypeDoesNotChangeTheSharedType() {
+			var created = new CreatedModule();
+			created.AddMethod("Method", OpCodes.Ldtoken.ToInstruction((ITypeDefOrRef)new TypeSpecUser(created.Module.CorLibTypes.Int32)), OpCodes.Pop.ToInstruction(),
+				OpCodes.Ldtoken.ToInstruction((ITypeDefOrRef)new TypeSpecUser(new SZArraySig(created.Module.CorLibTypes.Int32))), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			using var readModule = created.WriteAndRead();
+			var int32 = readModule.CorLibTypes.Int32;
+			uint rid = int32.Rid;
+
+			Assert.Same(int32, readModule.ResolveTypeSpec(1)!.TypeSig);
+			Assert.Equal(rid, int32.Rid);
+			// Other types aren't shared
+			Assert.Equal(2U, readModule.ResolveTypeSpec(2)!.TypeSig.Rid);
 		}
 
 		[Fact]
