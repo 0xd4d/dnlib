@@ -275,6 +275,7 @@ namespace dnlib.Tests.Pdb {
 		[Theory]
 		[InlineData("all instructions are replaced", true)]
 		[InlineData("the body is replaced", true)]
+		[InlineData("the body is replaced after LoadEverything", true)]
 		[InlineData("the body is replaced before it's read", true)]
 		[InlineData("the body is removed", false)]
 		public void InfosOfInstructionsThatWereRemovedAreLeftOut(string change, bool isStateMachine) {
@@ -294,6 +295,10 @@ namespace dnlib.Tests.Pdb {
 					break;
 				case "the body is replaced":
 					_ = method.Body;
+					method.Body = newBody;
+					break;
+				case "the body is replaced after LoadEverything":
+					module.LoadEverything();
 					method.Body = newBody;
 					break;
 				case "the body is replaced before it's read":

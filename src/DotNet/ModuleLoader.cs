@@ -297,6 +297,7 @@ namespace dnlib.DotNet {
 			Add(obj.EncId);
 			Add(obj.EncBaseId);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			Add(obj.Assembly);
 			Add(obj.Types);
 			Add(obj.ExportedTypes);
@@ -320,6 +321,7 @@ namespace dnlib.DotNet {
 			Add(obj.Name);
 			Add(obj.Namespace);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(TypeDef? obj) {
@@ -342,12 +344,14 @@ namespace dnlib.DotNet {
 			Add(obj.Events);
 			Add(obj.Properties);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(FieldDef? obj) {
 			if (obj is null)
 				return;
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			Add(obj.Attributes);
 			Add(obj.Name);
 			Add(obj.FieldSig);
@@ -374,6 +378,7 @@ namespace dnlib.DotNet {
 			Add(obj.ImplMap);
 			Add(obj.MethodBody);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			Add(obj.Overrides);
 			Add(obj.DeclaringType);
 			Add(obj.Parameters);
@@ -390,6 +395,7 @@ namespace dnlib.DotNet {
 			Add(obj.MarshalType);
 			Add(obj.Constant);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(InterfaceImpl? obj) {
@@ -397,6 +403,7 @@ namespace dnlib.DotNet {
 				return;
 			Add(obj.Interface);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(MemberRef? obj) {
@@ -406,6 +413,7 @@ namespace dnlib.DotNet {
 			Add(obj.Name);
 			Add(obj.Signature);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		static void Load(Constant? obj) {
@@ -421,6 +429,7 @@ namespace dnlib.DotNet {
 			Add(obj.Action);
 			Add(obj.SecurityAttributes);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			obj.GetBlob();
 		}
 
@@ -436,6 +445,7 @@ namespace dnlib.DotNet {
 				return;
 			Add(obj.Signature);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(EventDef? obj) {
@@ -445,6 +455,7 @@ namespace dnlib.DotNet {
 			Add(obj.Name);
 			Add(obj.EventType);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			Add(obj.AddMethod);
 			Add(obj.InvokeMethod);
 			Add(obj.RemoveMethod);
@@ -460,6 +471,7 @@ namespace dnlib.DotNet {
 			Add(obj.PropertySig);
 			Add(obj.Constant);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			Add(obj.GetMethods);
 			Add(obj.SetMethods);
 			Add(obj.OtherMethods);
@@ -471,6 +483,7 @@ namespace dnlib.DotNet {
 				return;
 			Add(obj.Name);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(TypeSpec? obj) {
@@ -479,6 +492,7 @@ namespace dnlib.DotNet {
 			Add(obj.TypeSig);
 			Add(obj.ExtraData);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(ImplMap? obj) {
@@ -503,6 +517,7 @@ namespace dnlib.DotNet {
 			Add(obj.DeclSecurities);
 			Add(obj.Modules);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(AssemblyRef? obj) {
@@ -515,6 +530,7 @@ namespace dnlib.DotNet {
 			Add(obj.Culture);
 			Add(obj.Hash);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(FileDef? obj) {
@@ -524,12 +540,14 @@ namespace dnlib.DotNet {
 			Add(obj.Name);
 			Add(obj.HashValue);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(ExportedType? obj) {
 			if (obj is null)
 				return;
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 			Add(obj.Attributes);
 			Add(obj.TypeDefId);
 			Add(obj.TypeName);
@@ -545,6 +563,7 @@ namespace dnlib.DotNet {
 			Add(obj.Name);
 			Add(obj.Attributes);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 
 			switch (obj.ResourceType) {
 			case ResourceType.Embedded:
@@ -575,6 +594,7 @@ namespace dnlib.DotNet {
 			Add(obj.Name);
 			Add(obj.Implementation);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(GenericParam? obj) {
@@ -587,6 +607,7 @@ namespace dnlib.DotNet {
 			Add(obj.Kind);
 			Add(obj.GenericParamConstraints);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(MethodSpec? obj) {
@@ -595,6 +616,7 @@ namespace dnlib.DotNet {
 			Add(obj.Method);
 			Add(obj.GenericInstMethodSig);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(GenericParamConstraint? obj) {
@@ -603,6 +625,7 @@ namespace dnlib.DotNet {
 			Add(obj.Owner);
 			Add(obj.Constraint);
 			Add(obj.CustomAttributes);
+			AddCustomDebugInfos(obj);
 		}
 
 		void Load(CANamedArgument? obj) {
@@ -663,6 +686,19 @@ namespace dnlib.DotNet {
 		}
 
 		static void Load(PdbMethod? obj) { }
+
+		void AddCustomDebugInfos(IHasCustomDebugInformation obj) {
+			// Don't create thousands of empty lists if there's no PDB
+			if (module.PdbState is null)
+				return;
+			if (obj is MethodDef method) {
+				method.LoadCustomDebugInfos();
+				return;
+			}
+			// PdbTypeDefinitionDocumentsDebugInfo.Documents only uses PdbState. It's not used here, or the documents would be written
+			// again if the user removes them from PdbState.
+			_ = obj.CustomDebugInfos;
+		}
 
 		void Load(ResourceDirectory? obj) {
 			if (obj is null)

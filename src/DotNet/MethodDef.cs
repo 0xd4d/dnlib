@@ -271,6 +271,11 @@ namespace dnlib.DotNet {
 
 		private protected virtual void OnMethodBodyFreed_NoLock() { }
 
+		/// <summary>
+		/// Called by <see cref="ModuleDef.LoadEverything"/> to read everything that <see cref="CustomDebugInfos"/> needs
+		/// </summary>
+		internal virtual void LoadCustomDebugInfos() { }
+
 		private protected bool IsMethodBody_NoLock(MethodBody? body) => methodBody == body;
 
 		/// <summary>Called to read the method body when <see cref="MethodBody"/> is used the first time, or after <see cref="FreeMethodBody"/></summary>
@@ -1213,6 +1218,21 @@ namespace dnlib.DotNet {
 		// the offsets of instructions and the indexes of locals: they can only be looked up before the user changes the body.
 		// null if they weren't read. Only used if theLock is held.
 		IList<PdbCustomDebugInfo>? bodyCustomDebugInfos;
+
+		internal override void LoadCustomDebugInfos() {
+			_ = MethodBody;
+			theLock.Enter();
+			try {
+				// Don't initialize customDebugInfos if they were read together with the body: if the user changes the body later,
+				// what uses removed instructions must still be left out
+				if (bodyCustomDebugInfos is not null)
+					return;
+			}
+			finally {
+				theLock.Exit();
+			}
+			_ = CustomDebugInfos;
+		}
 
 		private protected override void OnMethodBodyFreed_NoLock() {
 			bodyCustomDebugInfos = null;

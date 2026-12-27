@@ -164,6 +164,58 @@ namespace dnlib.Tests.Pdb {
 			Assert.Equal(1, reader.DisposeCount);
 		}
 
+		// Every row has a custom debug info
+		sealed class InfoReader : SymbolReader {
+			public int ReadCount;
+			public override void Initialize(ModuleDef module) { }
+			public override PdbFileKind PdbFileKind => PdbFileKind.PortablePDB;
+			public override int UserEntryPoint => 0;
+			public override IList<SymbolDocument> Documents => Array.Empty<SymbolDocument>();
+			public override SymbolMethod? GetMethod(MethodDef method, int version) => new InfoMethod(this);
+			public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) => Add(result);
+
+			void Add(IList<PdbCustomDebugInfo> result) {
+				ReadCount++;
+				result.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, []));
+			}
+
+			sealed class InfoMethod(InfoReader reader) : SymbolMethod {
+				public override int Token => 0;
+				public override SymbolScope? RootScope => null;
+				public override IList<SymbolSequencePoint> SequencePoints => Array.Empty<SymbolSequencePoint>();
+				public override void GetCustomDebugInfos(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) => reader.Add(result);
+			}
+		}
+
+		// Fixed in this commit: LoadEverything() didn't read the custom debug infos
+		[Fact]
+		public void LoadEverythingReadsTheCustomDebugInfos() {
+			var reader = new InfoReader();
+			using var module = LoadWithReader(reader);
+			module.LoadEverything();
+			int count = reader.ReadCount;
+
+			var objects = new List<IHasCustomDebugInformation> { module, module.Assembly! };
+			objects.AddRange(module.GetAssemblyRefs());
+			objects.AddRange(module.GetTypeRefs());
+			objects.AddRange(module.GetMemberRefs());
+			foreach (var type in module.GetTypes()) {
+				objects.Add(type);
+				objects.AddRange(type.Fields);
+				objects.AddRange(type.Properties);
+				objects.AddRange(type.Interfaces);
+				objects.AddRange(type.GenericParameters);
+				foreach (var method in type.Methods) {
+					if (method.HasBody)
+						objects.Add(method);
+					objects.AddRange(method.ParamDefs);
+				}
+			}
+			Assert.All(objects, a => Assert.Single(a.CustomDebugInfos));
+			Assert.Equal(count, reader.ReadCount);
+			Assert.True(count >= objects.Count);
+		}
+
 		// A scope can have custom debug info. It's written to a portable PDB and read again.
 		[Fact]
 		public void CustomDebugInfoOfAScopeIsRead() {
