@@ -293,7 +293,7 @@ namespace dnlib.DotNet.Writer {
 				throw new ArgumentNullException(nameof(module));
 			if (module is ModuleDefMD mod) {
 				if (addCustomHeaps) {
-					// The written module always has compressed metadata (#~). If the original module has ENC metadata (#-),
+					// The written module usually has compressed metadata (#~), else GetHeaps() doesn't add these heaps. If the original module has ENC metadata (#-),
 					// the first heap with a known name is used, but in a module with compressed metadata the last one is
 					// used. A duplicate heap that was ignored would be used instead of the heap we write, and a #- or
 					// #Schema heap would also turn it into ENC metadata, so don't add them.
@@ -4905,7 +4905,10 @@ namespace dnlib.DotNet.Writer {
 				if (!blobHeap.IsEmpty || AlwaysCreateBlobHeap)
 					heaps.Add(blobHeap);
 
-				heaps.AddRange(options.CustomHeaps);
+				if (tablesHeap.IsENC)
+					AddCustomHeapsToENCMetadata(heaps);
+				else
+					heaps.AddRange(options.CustomHeaps);
 				options.RaiseMetadataHeapsAdded(new MetadataHeapsAddedEventArgs(this, heaps));
 				if (heaps.Count > ushort.MaxValue) {
 					Error("There are too many metadata heaps: {0}. The max is {1}, the last custom heaps aren't written.", heaps.Count, ushort.MaxValue);
@@ -4926,6 +4929,26 @@ namespace dnlib.DotNet.Writer {
 
 			return heaps;
 		}
+
+		// The runtime uses the first heap with a known name if the tables heap is #- (and the last one if it's #~), it also
+		// accepts lower case names, and it reads all columns as 4 bytes if there's a #JTD heap. The unused heaps of a file with a
+		// #~ heap (see MetadataOptions.PreserveHeapOrder()) would be used instead of our heaps.
+		void AddCustomHeapsToENCMetadata(List<IHeap> heaps) {
+			foreach (var heap in options.CustomHeaps) {
+				if (heap is DataReaderHeap { OptionalOriginalStream: not null } && IsUsedInENCMetadata(heap.Name))
+					Warning("The metadata heap '{0}' of the original file isn't written. It wasn't used, but it would be used in the new file since the tables heap is #-.", heap.Name);
+				else
+					heaps.Add(heap);
+			}
+		}
+
+		bool IsUsedInENCMetadata(string name) =>
+			name.ToUpperInvariant() switch {
+				"#~" or "#-" or "#SCHEMA" or "#STRINGS" or "#US" or "#BLOB" or "#GUID" => true,
+				// The user could've set the option because the file has this heap
+				"#JTD" => !(options.TablesHeapOptions.ForceBigColumns ?? false),
+				_ => false,
+			};
 
 		/// <inheritdoc/>
 		public uint GetFileLength() => length;

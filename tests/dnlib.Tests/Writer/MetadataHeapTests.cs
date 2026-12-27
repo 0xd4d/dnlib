@@ -164,5 +164,53 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new[] { "#Blob", "#GUID", "#Strings", "#US", "#~" }, names.Where(a => a != "#C").OrderBy(a => a, System.StringComparer.Ordinal));
 			ModuleComparer.AssertEqual(module, written);
 		}
+
+		// A file with #~ metadata can have an unused heap with a known name (the last one is used). If the new file has #- metadata, the
+		// first one is used, and it also ignores the case.
+		[Theory]
+		[InlineData("#Strings", true)]
+		[InlineData("#US", true)]
+		[InlineData("#Blob", true)]
+		[InlineData("#GUID", true)]
+		[InlineData("#strings", true)]
+		[InlineData("#JTD", true)]
+		[InlineData("#Other", false)]
+		public void UnusedHeapsOfTheFileAreNotUsedByTheNewFile(string name, bool isUsed) {
+			byte[] image;
+			using (var module = ModuleDefMD.Load(CompiledImage)) {
+				image = Write(module, options => {
+					options.MetadataOptions.CustomHeaps.Add(new CustomHeap(name, [0, (byte)'X', 0, 0]));
+					options.MetadataOptions.MetadataHeapsAdded += (sender, e) => e.Heaps.Reverse();
+				});
+			}
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.True(module.Metadata.IsCompressed);
+				Assert.Equal(name, GetStreamNames(module)[0]);
+				foreach (bool enc in new[] { false, true }) {
+					var warnings = new WarningCounter();
+					var written = Write(module, options => {
+						options.MetadataOptions.PreserveHeapOrder(module, addCustomHeaps: true);
+						options.MetadataOptions.TablesHeapOptions.UseENC = enc;
+						options.Logger = warnings;
+					});
+
+					using var writtenModule = ModuleDefMD.Load(written);
+					Assert.Equal(!enc, writtenModule.Metadata.IsCompressed);
+					Assert.Equal(enc && isUsed ? 5 : 6, GetStreamNames(writtenModule).Length);
+					Assert.Equal(enc && isUsed ? 1 : 0, warnings.Count);
+					ModuleComparer.AssertEqual(module, writtenModule);
+				}
+			}
+		}
+
+		sealed class WarningCounter : ILogger {
+			public int Count { get; private set; }
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.Equal(LoggerEvent.Warning, loggerEvent);
+				Count++;
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
 	}
 }
