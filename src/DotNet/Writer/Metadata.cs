@@ -1381,6 +1381,11 @@ namespace dnlib.DotNet.Writer {
 			return chunk;
 		}
 
+		/// <summary>
+		/// All fields whose data is written to a new location
+		/// </summary>
+		internal IEnumerable<KeyValuePair<FieldDef, ByteArrayChunk>> FieldInitialValues => fieldToInitialValue;
+
 		ILogger GetLogger() => Logger ?? DummyLogger.ThrowModuleWriterExceptionOnErrorInstance;
 
 		/// <summary>

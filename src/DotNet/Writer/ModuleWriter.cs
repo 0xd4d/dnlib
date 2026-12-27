@@ -158,11 +158,26 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		protected override long WriteImpl() {
-			if (HasCppInitializers())
+			bool hasCppInitializers = HasCppInitializers();
+			if (hasCppInitializers)
 				Warning("This is a C++/CLI file and its C++ initializers won't be run: the C++ startup code needs the original location of the fields with initial values. Use NativeWrite().");
 			Initialize();
 			metadata.CreateTables();
+			// A C++/CLI file has all of this data, and NativeWrite() was already recommended
+			if (!hasCppInitializers)
+				WarnAboutLostNativeData();
 			return WriteFile();
+		}
+
+		void WarnAboutLostNativeData() {
+			if (LostNativeData.HasVTableSlotsOfMethodsThatAreNotExported(module))
+				Warning("The module has vtable fixups with methods that aren't exported and they aren't written. Use NativeWrite(), or export the methods (MethodDef.ExportInfo).");
+			if (module is not ModuleDefMD moduleMD)
+				return;
+			if (LostNativeData.HasFieldDataWithAddresses(moduleMD, metadata))
+				Warning("The initial value of a field has the address of other data in the original file. The address isn't updated. Use NativeWrite().");
+			if (LostNativeData.HasSharedWritableFieldData(moduleMD, metadata))
+				Warning("Two or more fields share the same writable data in the original file. Each field gets its own copy of the data. Use NativeWrite().");
 		}
 
 		// The C++ startup code calls all methods in a table that starts at the address of field __xc_ma_a and ends at field
@@ -345,7 +360,8 @@ namespace dnlib.DotNet.Writer {
 			// writer's events sets PEHeadersOptions.TimeDateStamp later
 			peHeaders.TimeDateStamp = GetTimeDateStamp();
 			imageCor20Header.EntryPoint = GetEntryPoint();
-			imageCor20Header.Flags = UpdateStrongNameSignedFlag(Options.Cor20HeaderOptions.Flags ?? ComImageFlags.ILOnly);
+			var cor20Flags = UpdateStrongNameSignedFlag(Options.Cor20HeaderOptions.Flags ?? ComImageFlags.ILOnly);
+			imageCor20Header.Flags = cor20Flags;
 
 			importAddressTable.ImportDirectory = importDirectory;
 			importDirectory.ImportAddressTable = importAddressTable;

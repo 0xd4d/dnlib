@@ -886,6 +886,12 @@ namespace dnlib.DotNet {
 		internal bool IsInitialValueAtImageBase(byte[] initialValue) => initialValueAtImageBase is byte[] value && ReferenceEquals(value, initialValue);
 
 		/// <summary>
+		/// RVA of the data of the field that was read, or 0 if it has none
+		/// </summary>
+		internal uint OrigDataRva =>
+			ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row) ? row.RVA : 0;
+
+		/// <summary>
 		/// <c>true</c> if the data of the field that was read is in a writable section
 		/// </summary>
 		internal bool IsOrigDataWritable =>
