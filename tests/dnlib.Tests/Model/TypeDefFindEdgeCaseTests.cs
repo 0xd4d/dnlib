@@ -121,9 +121,8 @@ namespace dnlib.Tests.Model {
 			Assert.Equal("Can't create the .cctor: the type must be added to a module first", exception.Message);
 		}
 
-		// Resolves every type reference to the same type and counts how often it's asked
-		sealed class SameTypeResolver : IResolver {
-			public TypeDef? Type;
+		// Resolves every type reference to a new type, whose base type is a type reference, and counts how often it's asked
+		sealed class NewTypeResolver : IResolver {
 			public int Count;
 
 			public bool ProjectWinMDRefs { get; set; }
@@ -133,15 +132,15 @@ namespace dnlib.Tests.Model {
 				// A lot more than the limit, see the test
 				if (++Count > 3000)
 					throw new InvalidOperationException("The base types were read too many times");
-				return Type;
+				return new TypeDefUser("", "Type" + Count, typeRef);
 			}
 
 			public IMemberForwarded? Resolve(MemberRef? memberRef) => null;
 		}
 
-		// Found by mutation testing: the methods that also search the base types stop after 1000 types. The
-		// base type of this type is a reference to itself, so the chain has no end. The runtime doesn't load
-		// such a type, and has no limit for the number of base types.
+		// Found by mutation testing: the methods that also search the base types stop after 1000 types. Every
+		// base type is a new type, so the chain has no end and isn't a cycle (it's found sooner, see BaseTypeCycleTests).
+		// The runtime has no limit for the number of base types.
 		[Theory]
 		[InlineData("method by name")]
 		[InlineData("method by signature")]
@@ -152,11 +151,10 @@ namespace dnlib.Tests.Model {
 		[InlineData("property by name")]
 		[InlineData("property by signature")]
 		public void BaseTypeSearchStopsAfter1000Types(string search) {
-			var resolver = new SameTypeResolver();
+			var resolver = new NewTypeResolver();
 			module.Context = new ModuleContext(resolver);
-			var derived = new TypeDefUser("", "Derived", new TypeRefUser(module, "", "Derived", module));
+			var derived = new TypeDefUser("", "Derived", new TypeRefUser(module, "", "Base", module));
 			module.Types.Add(derived);
-			resolver.Type = derived;
 			object? found = search switch {
 				"method by name" => derived.FindMethodCheckBaseType("Missing"),
 				"method by signature" => derived.FindMethodCheckBaseType("Missing", MethodSig.CreateStatic(CorLib.Void)),

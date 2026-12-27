@@ -1186,6 +1186,7 @@ namespace dnlib.DotNet {
 			var td = this;
 			MethodDef? baseNonVirtual = null;
 			bool searchBaseNonVirtual = true;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int level = 0; td is not null && level < MAX_BASE_TYPE_DEPTH; level++) {
 				var virtualMd = FindMethodInSlotOrder(td, typeArgs, level, name, sig, comparer, caseInsensitive, out var nonVirtualMd);
 				if (level == 0) {
@@ -1202,6 +1203,8 @@ namespace dnlib.DotNet {
 				if (td.IsInterface)
 					break;
 				td = GetBaseTypeDef(td, ref typeArgs);
+				if (cycle.IsCycle(td))
+					break;
 			}
 			// Instance constructors aren't inherited
 			if (baseNonVirtual is not null && baseNonVirtual.IsInstanceConstructor)
@@ -1312,6 +1315,8 @@ namespace dnlib.DotNet {
 			var methodSig = GenericTypeArgsSubstitutor.Substitute(method.MethodSig, typeArgs);
 			var comparer = new SigComparer();
 			var baseType = GetBaseTypeDef(td, ref typeArgs);
+			// Not td: if it's a cycle, td is one of its own base types and its methods are also checked
+			var cycle = new BaseTypeCycleDetector(baseType);
 			for (int i = level + 1; baseType is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var methods = baseType.Methods;
 				int count = methods.Count;
@@ -1327,6 +1332,8 @@ namespace dnlib.DotNet {
 				if (baseType.IsInterface)
 					break;
 				baseType = GetBaseTypeDef(baseType, ref typeArgs);
+				if (cycle.IsCycle(baseType))
+					break;
 			}
 			return false;
 		}
@@ -1776,6 +1783,46 @@ namespace dnlib.DotNet {
 		// Prevents an infinite loop if the base types form a cycle (eg. A : B and B : A)
 		const int MAX_BASE_TYPE_DEPTH = 1000;
 
+		// Finds base types that form a cycle (a corrupt file) long before MAX_BASE_TYPE_DEPTH: each step can call the assembly
+		// resolver. It's Brent's algorithm, see CycleDetector, but a resolver that doesn't cache returns new types each time.
+		// The arguments of a generic type aren't compared: a type can't have itself as a base type, whatever they are.
+		struct BaseTypeCycleDetector {
+			TypeDef? saved;
+			int power;
+			int steps;
+
+			public BaseTypeCycleDetector(TypeDef? first) {
+				saved = first;
+				power = 1;
+				steps = 0;
+			}
+
+			public bool IsCycle(TypeDef? next) {
+				if (next is null)
+					return false;
+				if (IsSameType(next, saved))
+					return true;
+				if (++steps == power) {
+					saved = next;
+					power <<= 1;
+					steps = 0;
+				}
+				return false;
+			}
+
+			// Also true if it's the same type of an assembly that was loaded again. The names are checked first, they're almost
+			// always different.
+			static bool IsSameType(TypeDef a, TypeDef? b) {
+				if (a == b)
+					return true;
+				if (b is null || a.Rid != b.Rid || !UTF8String.Equals(a.Name, b.Name) || !UTF8String.Equals(a.Namespace, b.Namespace))
+					return false;
+				ModuleDef? ma = a.Module, mb = b.Module;
+				return ma is not null && mb is not null && ma != mb && UTF8String.Equals(ma.Name, mb.Name) &&
+					AssemblyNameComparer.CompareAll.Equals(ma.Assembly, mb.Assembly) && a.FullName == b.FullName;
+			}
+		}
+
 		/// <summary>
 		/// Resolves the base type of <paramref name="td"/> and updates <paramref name="typeArgs"/>
 		/// so it contains the base type's generic arguments, expressed in terms of the type where the
@@ -1839,11 +1886,14 @@ namespace dnlib.DotNet {
 		public MethodDef? FindMethodCheckBaseType(UTF8String? name, MethodSig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
 			IList<TypeSig>? typeArgs = null;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var md = td.FindMethod(name, sig, options, sourceModule, typeArgs);
 				if (md is not null)
 					return md;
 				td = GetBaseTypeDef(td, ref typeArgs);
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -1855,11 +1905,14 @@ namespace dnlib.DotNet {
 		/// <returns>The method or <c>null</c> if it wasn't found</returns>
 		public MethodDef? FindMethodCheckBaseType(UTF8String? name) {
 			var td = this;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var md = td.FindMethod(name);
 				if (md is not null)
 					return md;
 				td = td.BaseType.ResolveTypeDef();
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -1910,11 +1963,14 @@ namespace dnlib.DotNet {
 		public FieldDef? FindFieldCheckBaseType(UTF8String? name, FieldSig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
 			IList<TypeSig>? typeArgs = null;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var fd = td.FindField(name, sig, options, sourceModule, typeArgs);
 				if (fd is not null)
 					return fd;
 				td = GetBaseTypeDef(td, ref typeArgs);
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -1926,11 +1982,14 @@ namespace dnlib.DotNet {
 		/// <returns>The field or <c>null</c> if it wasn't found</returns>
 		public FieldDef? FindFieldCheckBaseType(UTF8String? name) {
 			var td = this;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var fd = td.FindField(name);
 				if (fd is not null)
 					return fd;
 				td = td.BaseType.ResolveTypeDef();
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -1981,11 +2040,14 @@ namespace dnlib.DotNet {
 		public EventDef? FindEventCheckBaseType(UTF8String? name, ITypeDefOrRef? eventType, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
 			IList<TypeSig>? typeArgs = null;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var ed = td.FindEvent(name, eventType, options, sourceModule, typeArgs);
 				if (ed is not null)
 					return ed;
 				td = GetBaseTypeDef(td, ref typeArgs);
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -1997,11 +2059,14 @@ namespace dnlib.DotNet {
 		/// <returns>The event or <c>null</c> if it wasn't found</returns>
 		public EventDef? FindEventCheckBaseType(UTF8String? name) {
 			var td = this;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var ed = td.FindEvent(name);
 				if (ed is not null)
 					return ed;
 				td = td.BaseType.ResolveTypeDef();
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -2052,11 +2117,14 @@ namespace dnlib.DotNet {
 		public PropertyDef? FindPropertyCheckBaseType(UTF8String? name, PropertySig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
 			IList<TypeSig>? typeArgs = null;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var pd = td.FindProperty(name, sig, options, sourceModule, typeArgs);
 				if (pd is not null)
 					return pd;
 				td = GetBaseTypeDef(td, ref typeArgs);
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
@@ -2068,11 +2136,14 @@ namespace dnlib.DotNet {
 		/// <returns>The property or <c>null</c> if it wasn't found</returns>
 		public PropertyDef? FindPropertyCheckBaseType(UTF8String? name) {
 			var td = this;
+			var cycle = new BaseTypeCycleDetector(td);
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var pd = td.FindProperty(name);
 				if (pd is not null)
 					return pd;
 				td = td.BaseType.ResolveTypeDef();
+				if (cycle.IsCycle(td))
+					break;
 			}
 			return null;
 		}
