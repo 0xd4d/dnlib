@@ -101,15 +101,8 @@ namespace dnlib.DotNet {
 
 		// forwarder: the ExportedType row of the type that AssemblyDef.Find() found (or null)
 		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule, ExportedType? forwarder = null) {
-			// The forwarders can form a cycle, and each step searches all rows of an assembly and calls the assembly
-			// resolver, so don't wait for the limit. A resolver that doesn't cache returns new assemblies each time, so the
-			// references are compared: the same reference and resolver give the same assembly, and it has the same forwarder.
-			// It's Brent's algorithm, see CycleDetector.
-			IAssembly? savedAssembly = null;
-			IAssemblyResolver? savedResolver = null;
-			int savedIndex = 0;
-			// Same limit as the CLR, see coreclr: vm/clsload.cpp (const_cMaxTypeForwardingChainSize)
-			for (int i = 0; i < 1024; i++) {
+			var cycle = new ForwarderCycleDetector();
+			for (int i = 0; i < ForwarderCycleDetector.MaxForwarders; i++) {
 				ExportedType? exportedType;
 				ModuleDef? etModule;
 				if (forwarder?.Module is ModuleDef forwarderModule) {
@@ -124,15 +117,10 @@ namespace dnlib.DotNet {
 
 				var asmResolver = etModule!.Context.AssemblyResolver;
 				var etAsmRef = exportedType.DefinitionAssembly;
-				// Both references are null if the rows' Implementation is invalid (the resolver can return an assembly for null)
-				if (asmResolver == savedResolver && AssemblyNameComparer.CompareAll.Equals(etAsmRef, savedAssembly))
+				var source = sourceModule ?? typeRef.Module;
+				if (cycle.IsCycle(etAsmRef, asmResolver, source))
 					return null;
-				if (i >= savedIndex * 2) {
-					savedAssembly = etAsmRef;
-					savedResolver = asmResolver;
-					savedIndex = i;
-				}
-				var etAsm = asmResolver.Resolve(etAsmRef, sourceModule ?? typeRef.Module);
+				var etAsm = asmResolver.Resolve(etAsmRef, source);
 				if (etAsm is null)
 					return null;
 

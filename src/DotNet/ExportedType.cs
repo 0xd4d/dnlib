@@ -486,8 +486,6 @@ namespace dnlib.DotNet {
 			set => ModifyAttributes(value, TypeAttributes.HasSecurity);
 		}
 
-		const int MAX_LOOP_ITERS = 50;
-
 		/// <summary>
 		/// <c>true</c> if this type has been moved to another assembly: its <see cref="Implementation"/> (or the one of its
 		/// outermost enclosing exported type) is an <see cref="AssemblyRef"/>. Like the CLR, the
@@ -534,11 +532,16 @@ namespace dnlib.DotNet {
 		}
 
 		static TypeDef? Resolve(ModuleDef? sourceModule, ExportedType? et) {
-			for (int i = 0; i < MAX_LOOP_ITERS; i++) {
+			var cycle = new ForwarderCycleDetector();
+			for (int i = 0; i < ForwarderCycleDetector.MaxForwarders; i++) {
 				if (et is null || et.module is null)
 					break;
 				var resolver = et.module.Context.AssemblyResolver;
-				var etAsm = resolver.Resolve(et.DefinitionAssembly, sourceModule ?? et.module);
+				var etAsmRef = et.DefinitionAssembly;
+				var source = sourceModule ?? et.module;
+				if (cycle.IsCycle(etAsmRef, resolver, source))
+					break;
+				var etAsm = resolver.Resolve(etAsmRef, source);
 				if (etAsm is null)
 					break;
 

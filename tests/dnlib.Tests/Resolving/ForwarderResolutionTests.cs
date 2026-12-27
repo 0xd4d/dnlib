@@ -244,6 +244,12 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(new TypeRefUser(user, "Ns", "Moved", new AssemblyRefUser("A0", new Version(1, 0, 0, 0))).Resolve());
 
 			Assert.InRange(resolver.Calls, 1, 3 * length + 2);
+
+			// ExportedType.Resolve() follows the forwarders too: it stopped after 50, also if it wasn't a cycle
+			resolver.Calls = 0;
+			Assert.Null(new ExportedTypeUser(user, 0, "Ns", "Moved", TypeAttributes.Forwarder, new AssemblyRefUser("A0", new Version(1, 0, 0, 0))).Resolve());
+
+			Assert.InRange(resolver.Calls, 1, 3 * length + 3);
 		}
 
 		sealed class OneAssemblyResolver : IAssemblyResolver {
@@ -273,6 +279,35 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(new TypeRefUser(module, "Ns", "Moved", new AssemblyRefUser("A", new Version(1, 0, 0, 0))).Resolve());
 
 			Assert.InRange(resolver.Calls, 1, 5);
+
+			resolver.Calls = 0;
+			Assert.Null(forwarder.Resolve());
+			Assert.InRange(resolver.Calls, 1, 5);
+		}
+
+		// A TypeRef and an ExportedType follow the same number of forwarders (1024, like the CLR)
+		[Theory]
+		[InlineData(51)]
+		[InlineData(1000)]
+		public void ALongChainOfForwardersResolves(int length) {
+			var assemblies = new List<AssemblyDef>();
+			var context = new ModuleContext(new VersionResolver(assemblies));
+			context.Resolver = new Resolver(context.AssemblyResolver);
+			for (int i = 0; i <= length; i++) {
+				var module = new ModuleDefUser("A.dll") { Context = context };
+				var assembly = new AssemblyDefUser("A", new Version(i, 0, 0, 0));
+				assembly.Modules.Add(module);
+				assemblies.Add(assembly);
+				if (i < length)
+					module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "Moved", TypeAttributes.Forwarder, new AssemblyRefUser("A", new Version(i + 1, 0, 0, 0))));
+				else
+					AddType(module, "Moved");
+			}
+			var type = assemblies[length].ManifestModule!.Find("Ns.Moved", isReflectionName: true)!;
+			var user = new ModuleDefUser("User.dll") { Context = context };
+
+			Assert.Same(type, new TypeRefUser(user, "Ns", "Moved", new AssemblyRefUser("A", new Version(0, 0, 0, 0))).Resolve());
+			Assert.Same(type, assemblies[0].ManifestModule!.ExportedTypes[0].Resolve());
 		}
 
 		// The same assembly name with another version isn't a cycle
