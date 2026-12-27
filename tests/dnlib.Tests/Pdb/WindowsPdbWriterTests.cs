@@ -575,6 +575,39 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: they were written in the user's order, and Pdb2Pdb ignored the scopes that aren't sorted
+		[Fact]
+		public void ScopesAreSorted() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
+				var parent = new PdbScope { Start = instructions[0], End = null };
+				root.Scopes.Clear();
+				root.Scopes.Add(parent);
+				foreach (var (start, end) in new[] { (4, 5), (1, 2), (2, 3), (2, 4), (0, 1) }) {
+					var scope = new PdbScope { Start = instructions[start], End = instructions[end] };
+					scope.Constants.Add(new PdbConstant($"c{start}_{end}", module.CorLibTypes.Int32, 1));
+					parent.Scopes.Add(scope);
+				}
+				written = Write(module);
+				// The user's list isn't changed
+				Assert.Equal("c4_5", parent.Scopes[0].Constants[0].Name);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var names = new List<string>();
+				void AddNames(PdbScope scope) {
+					names.AddRange(scope.Constants.Select(a => a.Name).Where(a => a.Length == 4 && a[2] == '_'));
+					foreach (var child in scope.Scopes)
+						AddNames(child);
+				}
+				AddNames(DebugInfoSource.GetRootScope(module, "Sum"));
+				Assert.Equal(new[] { "c0_1", "c1_2", "c2_3", "c2_4", "c4_5" }, names);
+			}
+		}
+
 		// A local that the debugger hides is a compiler generated local in a Windows PDB
 		[Fact]
 		public void HiddenLocalIsWrittenAsACompilerGeneratedLocal() {

@@ -453,6 +453,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return toOffset.TryGetValue(instr, out uint instrOffset) && instrOffset == offset;
 			}
 
+			/// <summary>
+			/// Gets the start of the scope. A scope without a valid start instruction is last, like in <see cref="GetOffset"/>.
+			/// </summary>
+			public readonly uint GetSortOffset(PdbScope? scope) =>
+				scope?.Start is Instruction instr && toOffset.TryGetValue(instr, out uint offset) ? offset : BodySize;
+
 			public readonly int GetOffset(Instruction? instr) {
 				if (instr is null)
 					return (int)BodySize;
@@ -1110,12 +1116,39 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						info.Method, info.Method.MDToken.Raw);
 				}
 			}
-			var scopes = scope.Scopes;
+			var scopes = GetSortedScopes(ref info, scope.Scopes);
 			count = scopes.Count;
 			for (int i = 0; i < count; i++)
 				WriteScope(ref info, scopes[i], recursionCounter + 1, startOffset, endOffset, namespacesScope: namespacesScope, hoistedLocals: hoistedLocals);
 			writer.CloseScope(startOffset == 0 && endOffset == info.BodySize ? endOffset : endOffset - localsEndScopeIncValue);
 			return true;
+		}
+
+		// Pdb2Pdb ignores a scope that starts before the previous scope, and all scopes after it
+		static IList<PdbScope> GetSortedScopes(ref CurrentMethod info, IList<PdbScope> scopes) {
+			int count = scopes.Count;
+			if (count <= 1)
+				return scopes;
+			uint prevOffset = 0;
+			int index = 0;
+			while (index < count && info.GetSortOffset(scopes[index]) is uint offset && offset >= prevOffset) {
+				prevOffset = offset;
+				index++;
+			}
+			if (index == count)
+				return scopes;
+			var offsets = new uint[count];
+			var order = new int[count];
+			for (int i = 0; i < count; i++) {
+				offsets[i] = info.GetSortOffset(scopes[i]);
+				order[i] = i;
+			}
+			// The index makes the sort stable
+			Array.Sort(order, (a, b) => offsets[a] != offsets[b] ? offsets[a].CompareTo(offsets[b]) : a.CompareTo(b));
+			var result = new PdbScope[count];
+			for (int i = 0; i < count; i++)
+				result[i] = scopes[order[i]];
+			return result;
 		}
 
 		/// <summary>
