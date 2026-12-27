@@ -350,5 +350,23 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(isValid ? 0 : 1, warnings.Count);
 			Assert.Equal(isValid ? 0x20000000UL : ReadHeaders(image, a => a.PEHeader!.ImageBase), ReadHeaders(written, a => a.PEHeader!.ImageBase));
 		}
+
+		[Theory]
+		[InlineData(null, null, 0)]
+		[InlineData(0x2000U, 0x200U, 0)]
+		[InlineData(0x1000U, null, 1)]
+		[InlineData(null, 0x1000U, 1)]
+		public void OtherAlignmentsAreAWarning(uint? sectionAlignment, uint? fileAlignment, int expectedWarnings) {
+			using var module = ModuleDefMD.Load(Compile(Platform.AnyCpu));
+			var warnings = new WarningCounter();
+			var written = NativeWrite(module, optimizeImageSize: true, options => {
+				options.PEHeadersOptions.SectionAlignment = sectionAlignment;
+				options.PEHeadersOptions.FileAlignment = fileAlignment;
+				options.Logger = warnings;
+			});
+
+			Assert.Equal((0x2000, 0x200), ReadHeaders(written, a => (a.PEHeader!.SectionAlignment, a.PEHeader.FileAlignment)));
+			Assert.Equal(expectedWarnings, warnings.Count);
+		}
 	}
 }

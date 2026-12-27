@@ -256,6 +256,9 @@ namespace dnlib.DotNet.Writer {
 			fileAlignment = optHdr.FileAlignment;
 			sectionAlignment = optHdr.SectionAlignment;
 			writeAlignments = false;
+			var peOptions = Options.PEHeadersOptions;
+			if ((peOptions.SectionAlignment ?? sectionAlignment) != sectionAlignment || (peOptions.FileAlignment ?? fileAlignment) != fileAlignment)
+				Warning("PEHeadersOptions.SectionAlignment and FileAlignment are ignored: the new file has the original alignments. Use Write().");
 			if (IsPowerOfTwo(sectionAlignment) && IsPowerOfTwo(fileAlignment))
 				return;
 			Error("Invalid PE alignment: SectionAlignment = 0x{0:X}, FileAlignment = 0x{1:X}. Both must be powers of two.", sectionAlignment, fileAlignment);

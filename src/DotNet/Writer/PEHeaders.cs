@@ -75,12 +75,12 @@ namespace dnlib.DotNet.Writer {
 		public ulong? ImageBase;
 
 		/// <summary>
-		/// IMAGE_OPTIONAL_HEADER.SectionAlignment value
+		/// IMAGE_OPTIONAL_HEADER.SectionAlignment value. <see cref="NativeModuleWriter"/> always uses the original value.
 		/// </summary>
 		public uint? SectionAlignment;
 
 		/// <summary>
-		/// IMAGE_OPTIONAL_HEADER.FileAlignment value
+		/// IMAGE_OPTIONAL_HEADER.FileAlignment value. <see cref="NativeModuleWriter"/> always uses the original value.
 		/// </summary>
 		public uint? FileAlignment;
 
