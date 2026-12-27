@@ -248,5 +248,34 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(written))
 				Assert.Equal(mvid, module.Mvid);
 		}
+
+		// Old linkers and bind.exe write the directory after the section headers. The new section headers are written there.
+		[Theory, InlineData(false), InlineData(true)]
+		public void BoundImportDirectoryIsRemovedIfItIsOverwritten(bool optimizeImageSize) {
+			var image = Compile(Platform.AnyCpu);
+			var headers = ReadHeaders(image, a => a);
+			int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + headers.SectionHeaders.Length * 40;
+			var data = Enumerable.Range(1, 32).Select(a => (byte)a).ToArray();
+			Assert.True(offset + data.Length <= headers.PEHeader!.SizeOfHeaders);
+			data.CopyTo(image, offset);
+			int directoryOffset = headers.PEHeaderStartOffset + 0x60 + 11 * 8;
+			LittleEndian.GetBytes(offset).CopyTo(image, directoryOffset);
+			LittleEndian.GetBytes(data.Length).CopyTo(image, directoryOffset + 4);
+
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image))
+				written = NativeWrite(module, optimizeImageSize);
+
+			var directory = ReadHeaders(written, a => a.PEHeader!.BoundImportTableDirectory);
+			if (ReadHeaders(written, a => a.SectionHeaders.Length) > headers.SectionHeaders.Length) {
+				Assert.False(optimizeImageSize);
+				Assert.Equal((0, 0), (directory.RelativeVirtualAddress, directory.Size));
+			}
+			else {
+				Assert.True(optimizeImageSize);
+				Assert.Equal((offset, data.Length), (directory.RelativeVirtualAddress, directory.Size));
+				Assert.Equal(data, written.Skip(offset).Take(data.Length));
+			}
+		}
 	}
 }

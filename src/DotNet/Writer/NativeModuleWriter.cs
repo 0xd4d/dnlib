@@ -1150,6 +1150,14 @@ namespace dnlib.DotNet.Writer {
 			writer.Position = dataDirOffset + 6 * 8;
 			writer.WriteDebugDirectory(debugDirectory);
 
+			// The bound import directory follows the section headers. Clear it if the new section headers overwrite it. It has
+			// the addresses of the imported functions if all DLLs have the expected versions, and Windows doesn't need it.
+			uint boundImportOffset = (uint)peImage.ImageNTHeaders.OptionalHeader.DataDirectories[11].VirtualAddress;
+			if (boundImportOffset != 0 && destStreamBaseOffset + boundImportOffset < sectionsOffset + (origSections.Count + sections.Count) * 0x28) {
+				writer.Position = dataDirOffset + 11 * 8;
+				writer.WriteDataDirectory(null);
+			}
+
 			// Write a new Metadata data directory
 			writer.Position = dataDirOffset + 14 * 8;
 			writer.WriteDataDirectory(imageCor20Header);
