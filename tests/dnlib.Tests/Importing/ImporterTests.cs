@@ -765,6 +765,28 @@ namespace dnlib.Tests.Importing {
 			Assert.Null(imported.ResolutionScope);
 		}
 
+		// A netmodule that isn't opened with its manifest module has no assembly: its types are referenced through its name, like
+		// its global methods. They had no scope, and the CLR doesn't find a nested type if its enclosing type has no scope.
+		[Fact]
+		public void TypeOfANetmoduleWithoutAnAssemblyIsReferencedThroughItsModule() {
+			var source = new ModuleDefUser("Source.netmodule");
+			var type = new TypeDefUser("Ns", "Outer", source.CorLibTypes.Object.TypeDefOrRef);
+			var nested = new TypeDefUser("Nested");
+			type.NestedTypes.Add(nested);
+			source.Types.Add(type);
+
+			foreach (var target in new[] { CreateModule("Target"), new ModuleDefUser("Target.netmodule") }) {
+				foreach (var toImport in new ITypeDefOrRef[] { nested, new TypeRefUser(source, "", "Nested", new TypeRefUser(source, "Ns", "Outer", source)) }) {
+					var imported = Assert.IsType<TypeRef>(new Importer(target).Import(toImport), exactMatch: false);
+					Assert.Equal("Ns.Outer/Nested", imported.FullName);
+					Assert.Equal("Source.netmodule", Assert.IsType<ModuleRef>(imported.DeclaringType!.ResolutionScope, exactMatch: false).Name);
+				}
+			}
+			// The module itself
+			var self = Assert.IsType<TypeRef>(new Importer(source).Import(type), exactMatch: false);
+			Assert.Same(source, self.ResolutionScope);
+		}
+
 		// With TryToUseExistingAssemblyRefs, a reference to the type's assembly that the target module already has
 		// (in its AssemblyRef table) is the scope of the imported type, also if it's another version
 		[Fact]

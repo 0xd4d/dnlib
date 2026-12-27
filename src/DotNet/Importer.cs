@@ -908,8 +908,15 @@ namespace dnlib.DotNet {
 		/// <see cref="ModuleDef.GetModuleRefName"/>) or <c>null</c> if it's the manifest module (the type is referenced
 		/// by an <see cref="AssemblyRef"/>)</param>
 		readonly IResolutionScope? CreateScopeReference(IAssembly? defAsm, UTF8String? defModName) {
-			if (defAsm is null)
-				return null;
+			if (defAsm is null) {
+				if (UTF8String.IsNullOrEmpty(defModName))
+					return null;
+				// It's a type of a netmodule. Assume it's in the same assembly as this module, like its global members. Without a
+				// scope, the CLR doesn't find a nested type, or a type that the manifest module doesn't export.
+				if (StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), defModName.String))
+					return module;
+				return module.UpdateRowId(new ModuleRefUser(module, defModName));
+			}
 			var modAsm = module.Assembly;
 			if (modAsm is not null && UTF8String.CaseInsensitiveEquals(modAsm.Name, defAsm.Name)) {
 				// A module ref uses the name in the manifest module's metadata
