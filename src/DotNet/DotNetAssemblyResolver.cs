@@ -48,6 +48,8 @@ namespace dnlib.DotNet {
 		readonly ReadOnlyCollection<string> resourceDirectories;
 		// Simple name -> path of the TPA list
 		readonly Dictionary<string, string> tpa;
+		// true if the TPA list has the app's main assembly (AppPath)
+		readonly bool isAppInTpa;
 		// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
 		readonly List<string> appPaths;
 		readonly ResolverSearchPaths preSearchPaths = [];
@@ -106,6 +108,7 @@ namespace dnlib.DotNet {
 			assemblyPaths = appContext.TpaPaths.AsReadOnly();
 			resourceDirectories = appContext.ResourceRoots.AsReadOnly();
 			tpa = appContext.Tpa;
+			isAppInTpa = AppPath is not null && tpa.TryGetValue(Path.GetFileNameWithoutExtension(AppPath), out var tpaAppPath) && pathComparer.Equals(GetFullPath(tpaAppPath), GetFullPath(AppPath));
 			appPaths = appContext.AppPaths;
 			olderFrameworkDirs = [.. appContext.Frameworks.Where(a => !a.IsRollForwardMatch).Select(a => GetFullPath(a.Directory)).
 				OfType<string>().Select(a => a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar)];
@@ -445,6 +448,8 @@ namespace dnlib.DotNet {
 
 		enum ProbeKind : byte {
 			Normal,
+			// The app's main assembly
+			App,
 			// The runtime's TPA list (a neutral reference)
 			Tpa,
 			// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
@@ -463,8 +468,13 @@ namespace dnlib.DotNet {
 			foreach (var path in GetSearchPathFiles(preSearchPaths, simpleName, culture))
 				yield return new ProbePath(path, ProbeKind.Normal);
 			if (culture.Length == 0) {
-				if (tpa.TryGetValue(simpleName, out var tpaPath))
-					yield return new ProbePath(tpaPath, ProbeKind.Tpa);
+				bool isInTpa = tpa.TryGetValue(simpleName, out var tpaPath);
+				// The runtime has already loaded the app's main assembly, and an assembly that's loaded is found by its name.
+				// The TPA list normally has it, but not if the app's files were renamed (its deps.json still has the old name).
+				if (AppPath is not null && !(isAppInTpa && isInTpa) && BinderNameComparer.Instance.Equals(GetAppAssemblyName(AppPath), simpleName))
+					yield return new ProbePath(AppPath, ProbeKind.App);
+				if (isInTpa)
+					yield return new ProbePath(tpaPath!, ProbeKind.Tpa);
 				// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
 				foreach (var path in GetSearchPathFiles(appPaths, simpleName, culture))
 					yield return new ProbePath(path, ProbeKind.AppPaths);
@@ -488,6 +498,18 @@ namespace dnlib.DotNet {
 			foreach (var path in GetSearchPathFiles(postSearchPaths, simpleName, culture))
 				yield return new ProbePath(path, ProbeKind.Normal);
 		}
+
+		// The lock is held. The name of the app's main assembly, or an empty string if it's not an assembly. The file is
+		// read once: it's needed for every assembly that isn't in the TPA list.
+		string GetAppAssemblyName(string appPath) {
+			if (appAssemblyName is null) {
+				var asm = TryLoad(appPath, null);
+				appAssemblyName = UTF8String.ToSystemStringOrEmpty(asm?.Name);
+				DisposeAndClear(ref asm);
+			}
+			return appAssemblyName;
+		}
+		string? appAssemblyName;
 
 		// The lock is held. The runtime's fallback (AssemblyLoadContext.ResolveSatelliteAssembly()): <name>.resources is
 		// in the <culture> directory of its parent assembly <name> (a satellite assembly that the deps.json files don't

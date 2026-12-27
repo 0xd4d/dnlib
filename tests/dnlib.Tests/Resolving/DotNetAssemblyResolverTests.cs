@@ -816,6 +816,34 @@ namespace dnlib.Tests.Resolving {
 			Assert.NotNull(r.Resolve(new AssemblyRefUser("Extra", new Version(10, 0, 0, 0)), null));
 		}
 
+		// The app's main file was renamed, so its assembly has another name: the runtime loads the file first and then finds
+		// the assembly by its name.
+		// Fixed in this commit: it wasn't found, or it was the file with the old name if it's still there
+		[Theory]
+		[InlineData("old name", false)]
+		[InlineData("old name", true)]
+		[InlineData("new name", false)]
+		[InlineData("other file", false)]
+		public void AReferenceToARenamedAppIsTheApp(string nameInDepsJson, bool hasOldFile) {
+			AddNetCoreApp("8.0.1");
+			WriteAssembly(Path.Combine(AppDir, "Cleaned.dll"), "App", "2.0.0.0");
+			if (hasOldFile)
+				WriteAssembly(Path.Combine(AppDir, "App.dll"), "App", "2.0.0.0");
+			WriteAppDeps("", "", appName: nameInDepsJson switch {
+				"old name" => "App",
+				"new name" => "Cleaned",
+				_ => "Other",
+			});
+			if (nameInDepsJson != "new name")
+				File.Move(Path.Combine(AppDir, (nameInDepsJson == "old name" ? "App" : "Other") + ".deps.json"), Path.Combine(AppDir, "Cleaned.deps.json"));
+			var r = Create(WriteFrameworkDependentApp(appName: "Cleaned"));
+
+			Assert.Null(r.Resolve(new AssemblyRefUser("Missing"), null));
+			Assert.Null(r.Resolve(new AssemblyRefUser("Cleaned"), null));
+			Assert.NotNull(r.Resolve(new AssemblyRefUser("System.Runtime"), null));
+			Assert.Equal("app/Cleaned.dll", r.Resolve(new AssemblyRefUser("App", new Version(1, 0, 0, 0)), null)?.ManifestModule?.Location is string location ? Rel(location) : null);
+		}
+
 		[Fact]
 		public void TheSearchPathsAndTheCacheAreUsed() {
 			AddNetCoreApp("8.0.1");
