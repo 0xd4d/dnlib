@@ -563,8 +563,6 @@ namespace dnlib.DotNet {
 		// Generic type and method args that replace the generic params when hashing reflection types, see GetHashCode_MethodSig(MethodBase)
 		Type[]? reflectionTypeArgs;
 		Type[]? reflectionMethodArgs;
-		// The declaring type passed to GetHashCode(Type, Type) when hashing a reflectionTypeArgs/reflectionMethodArgs arg
-		Type? reflectionGenArgsDeclaringType;
 		readonly ModuleDef? sourceModule;
 		// Type pairs that are currently being compared for type equivalence
 		internal TIAHelper.TypeDefPairList? typeEquivalenceVisited;
@@ -3886,12 +3884,13 @@ exit:;
 		public bool Equals(TypeSig? a, Type? b) {
 			b = GetUnmodifiedType(b, out var modifiedB);
 			if (modifiedB is null)
-				return Equals(a, b, null, false);
-			// Same as when comparing a field's type: compare the modifiers, then the unmodified type
+				return Equals(a, b, false);
+			// Same as when comparing a field's type: compare the modifiers, then the unmodified type. A modified type is
+			// created from a signature, see ReflectionExtensions.IsGenericInstTypeInSignature().
 			if (!recursionCounter.Increment())
 				return false;
 			bool result = ModifiersEquals(a, modifiedB.GetRequiredCustomModifiers2(), modifiedB.GetOptionalCustomModifiers2(), out var a2) &&
-				Equals(a2, b, null, modifiedB.IsGenericInstOfOwnGenericParams(b!), modifiedB);
+				Equals(a2, b, b!.IsGenericTypeDefinition, modifiedB);
 			recursionCounter.Decrement();
 			return result;
 		}
@@ -3908,10 +3907,11 @@ exit:;
 			return b;
 		}
 
-		bool Equals(ITypeDefOrRef? a, Type? b, Type? declaringType) {
+		bool Equals(ITypeDefOrRef? a, Type? b, bool treatAsGenericInst) {
 			if (a is TypeSpec ts)
-				return Equals(ts.TypeSig, b, declaringType);
-			return Equals(a, b);
+				return Equals(ts.TypeSig, b, treatAsGenericInst);
+			// Must match the hash code: a generic instance type isn't equal to its generic type definition
+			return !treatAsGenericInst && Equals(a, b);
 		}
 
 		/// <summary>
@@ -3937,14 +3937,12 @@ exit:;
 		/// </summary>
 		/// <param name="a">Type #1</param>
 		/// <param name="b">Type #2</param>
-		/// <param name="declaringType">Root declaring type to check if we should
-		/// treat <paramref name="b"/> as a generic instance type</param>
 		/// <param name="treatAsGenericInst"><c>true</c> if we should treat <paramref name="b"/>
 		/// as a generic instance type</param>
 		/// <param name="modifiedB">The .NET 8+ modified type of <paramref name="b"/> or <c>null</c>.
 		/// It's only used to compare function pointer calling conventions and modifiers.</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(TypeSig? a, Type? b, Type? declaringType, bool? treatAsGenericInst = null, Type? modifiedB = null) {
+		bool Equals(TypeSig? a, Type? b, bool treatAsGenericInst, Type? modifiedB = null) {
 			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
@@ -3954,7 +3952,6 @@ exit:;
 				return false;
 			bool result;
 
-			bool treatAsGenericInst2 = treatAsGenericInst ?? (declaringType.MustTreatTypeAsGenericInstType(b) || modifiedB.IsGenericInstOfOwnGenericParams(b));
 			// Like GetHashCode(TypeSig, bool): if a generic var is replaced with a generic arg, the generic vars in the generic arg
 			// (eg. !0 in IEnumerator`1<KeyValuePair`2<!0,!1>>::get_Current()) are from another context so they aren't replaced.
 			var oldGenericArguments = genericArguments;
@@ -3988,7 +3985,7 @@ exit:;
 			case ElementType.I:
 			case ElementType.U:
 			case ElementType.Object:
-				result = Equals(((TypeDefOrRefSig)a).TypeDefOrRef, b, declaringType);
+				result = Equals(((TypeDefOrRefSig)a).TypeDefOrRef, b, treatAsGenericInst);
 				break;
 
 			case ElementType.Ptr:
@@ -3999,7 +3996,7 @@ exit:;
 					result = a is not null && a.ElementType == ElementType.FnPtr;
 				}
 				else
-					result = Equals(a.Next, b.GetElementType(), declaringType, null, modifiedB?.GetElementType());
+					result = SigPartEquals(a.Next, b.GetElementType(), modifiedB?.GetElementType());
 				break;
 
 			case ElementType.ByRef:
@@ -4010,7 +4007,7 @@ exit:;
 					result = a is not null && a.ElementType == ElementType.FnPtr;
 				}
 				else
-					result = Equals(a.Next, b.GetElementType(), declaringType, null, modifiedB?.GetElementType());
+					result = SigPartEquals(a.Next, b.GetElementType(), modifiedB?.GetElementType());
 				break;
 
 			case ElementType.SZArray:
@@ -4021,11 +4018,11 @@ exit:;
 					result = a is not null && a.ElementType == ElementType.FnPtr;
 				}
 				else
-					result = Equals(a.Next, b.GetElementType(), declaringType, null, modifiedB?.GetElementType());
+					result = SigPartEquals(a.Next, b.GetElementType(), modifiedB?.GetElementType());
 				break;
 
 			case ElementType.Pinned:
-				result = Equals(a.Next, b, declaringType, null, modifiedB);
+				result = Equals(a.Next, b, treatAsGenericInst, modifiedB);
 				break;
 
 			case ElementType.Array:
@@ -4036,13 +4033,13 @@ exit:;
 					result = ara.Rank == (uint)b.GetArrayRank() &&
 						(IsFnPtrElementType(b) ?
 								(a = ara.Next.RemoveModifiers()) is not null && a.ElementType == ElementType.FnPtr :
-								Equals(a.Next, b.GetElementType(), declaringType, null, modifiedB?.GetElementType()));
+								SigPartEquals(a.Next, b.GetElementType(), modifiedB?.GetElementType()));
 				}
 				break;
 
 			case ElementType.ValueType:
 			case ElementType.Class:
-				result = Equals(((ClassOrValueTypeSig)a).TypeDefOrRef, b, declaringType);
+				result = Equals(((ClassOrValueTypeSig)a).TypeDefOrRef, b, treatAsGenericInst);
 				break;
 
 			case ElementType.Var:
@@ -4058,24 +4055,24 @@ exit:;
 				break;
 
 			case ElementType.GenericInst:
-				if (!(b.IsGenericType && !b.IsGenericTypeDefinition) && !treatAsGenericInst2) {
+				if (!(b.IsGenericType && !b.IsGenericTypeDefinition) && !treatAsGenericInst) {
 					result = false;
 					break;
 				}
 				var gia = (GenericInstSig)a;
-				result = Equals(gia.GenericType, b.GetGenericTypeDefinition(), null, false);
+				result = Equals(gia.GenericType, b.GetGenericTypeDefinition(), false);
 				var bGenArgs = b.GetGenericArguments();
-				result = result && Equals(gia.GenericArguments, bGenArgs, declaringType, modifiedB.GetModifiedGenericArguments(bGenArgs));
+				result = result && Equals(gia.GenericArguments, bGenArgs, modifiedB.GetModifiedGenericArguments(bGenArgs));
 				break;
 
 			case ElementType.CModReqd:
 			case ElementType.CModOpt:
-				result = Equals(a.Next, b, declaringType, null, modifiedB);
+				result = Equals(a.Next, b, treatAsGenericInst, modifiedB);
 				break;
 
 			case ElementType.FnPtr:
 				if (b.IsFunctionPointer2())
-					result = Equals(((FnPtrSig)a).MethodSig, b, declaringType, modifiedB);
+					result = Equals(((FnPtrSig)a).MethodSig, b, modifiedB);
 				else {
 					// Older runtimes (before .NET 8) map function pointers to System.IntPtr
 					result = !ReflectionExtensions.SupportsFunctionPointerTypes && b == typeof(IntPtr);
@@ -4093,7 +4090,7 @@ exit:;
 				break;
 
 			case ElementType.NativeValueTypeZapSig:
-				result = b.IsNativeValueType2() && Equals(a.Next, b.GetElementType(), declaringType);
+				result = b.IsNativeValueType2() && SigPartEquals(a.Next, b.GetElementType(), null);
 				break;
 
 			case ElementType.CanonZapSig:
@@ -4117,14 +4114,16 @@ exit:;
 			return result;
 		}
 
+		// Compares a type in a signature, eg. the type of a field or parameter, an element type or a generic argument
+		bool SigPartEquals(TypeSig? a, Type? b, Type? modifiedB) => Equals(a, b, b.IsGenericInstTypeInSignature(), modifiedB);
+
 		/// <summary>
 		/// Compares a function pointer signature with a .NET 8+ function pointer type
 		/// </summary>
 		/// <param name="a">Function pointer method sig</param>
 		/// <param name="b">Function pointer type</param>
-		/// <param name="declaringType">Root declaring type</param>
 		/// <param name="modifiedB">Modified type of <paramref name="b"/> or <c>null</c></param>
-		bool Equals(MethodSig? a, Type b, Type? declaringType, Type? modifiedB) {
+		bool Equals(MethodSig? a, Type b, Type? modifiedB) {
 			// An invalid signature isn't equal to anything that exists, like null
 			if (a is null || a.IsInvalid)
 				return false;
@@ -4156,22 +4155,22 @@ exit:;
 			var modBParams = modifiedB?.GetFunctionPointerParameterTypes2();
 			if (modBParams is not null && modBParams.Length != bParams.Length)
 				modBParams = null;
-			if (!FnPtrPartEquals(a.RetType, b.GetFunctionPointerReturnType2(), modBParams is null ? null : modifiedB!.GetFunctionPointerReturnType2(), declaringType))
+			if (!FnPtrPartEquals(a.RetType, b.GetFunctionPointerReturnType2(), modBParams is null ? null : modifiedB!.GetFunctionPointerReturnType2()))
 				return false;
 			if (aParams.Count != bParams.Length)
 				return false;
 			for (int i = 0; i < bParams.Length; i++) {
-				if (!FnPtrPartEquals(aParams[i], bParams[i], modBParams?[i], declaringType))
+				if (!FnPtrPartEquals(aParams[i], bParams[i], modBParams?[i]))
 					return false;
 			}
 			return true;
 		}
 
-		bool FnPtrPartEquals(TypeSig? a, Type? b, Type? modifiedB, Type? declaringType) {
+		bool FnPtrPartEquals(TypeSig? a, Type? b, Type? modifiedB) {
 			if (modifiedB is null)
-				return Equals(a, b, declaringType);
+				return SigPartEquals(a, b, null);
 			return ModifiersEquals(a, modifiedB.GetRequiredCustomModifiers2(), modifiedB.GetOptionalCustomModifiers2(), out var a2) &&
-				Equals(a2, b, declaringType, null, modifiedB);
+				SigPartEquals(a2, b, modifiedB);
 		}
 
 		static bool IsUnmanagedCallingConvention(CallingConvention cc) => (cc & CallingConvention.Mask) switch {
@@ -4257,17 +4256,16 @@ exit:;
 		public int GetHashCode(Type? a, bool treatAsGenericInst) {
 			// TypeSig hash codes don't include modifiers, so a modified type has the same hash code as its unmodified type
 			a = GetUnmodifiedType(a, out var modifiedA);
+			// See Equals(TypeSig, Type)
 			if (modifiedA is not null)
-				treatAsGenericInst |= modifiedA.IsGenericInstOfOwnGenericParams(a!);
-			return GetHashCode(a, null, treatAsGenericInst, modifiedA);
+				treatAsGenericInst |= a!.IsGenericTypeDefinition;
+			return GetHashCode_Type(a, treatAsGenericInst);
 		}
 
-		/// <param name="a">The type</param>
-		/// <param name="declaringType">Root declaring type to check if we should treat <paramref name="a"/> as a generic instance type</param>
-		/// <param name="treatAsGenericInst">See <see cref="ReflectionExtensions.MustTreatTypeAsGenericInstType(Type, Type)"/></param>
-		/// <param name="modifiedA">The .NET 8+ modified type of <paramref name="a"/> or <c>null</c>. It's only used to check
-		/// whether a generic type definition is a generic instance type (like Equals(TypeSig, Type) does).</param>
-		int GetHashCode(Type? a, Type? declaringType, bool? treatAsGenericInst = null, Type? modifiedA = null) {
+		// Hashes a type in a signature, eg. the type of a field or parameter, an element type or a generic argument
+		int GetHashCode_SigPart(Type? a) => GetHashCode_Type(a, a.IsGenericInstTypeInSignature());
+
+		int GetHashCode_Type(Type? a, bool treatAsGenericInst) {
 			// **************************************************************************
 			// IMPORTANT: This hash code must match the TypeSig/TypeDef/TypeRef hash code
 			// **************************************************************************
@@ -4278,8 +4276,7 @@ exit:;
 				return 0;
 			int hash;
 
-			bool treatAsGenericInst2 = treatAsGenericInst ?? (declaringType.MustTreatTypeAsGenericInstType(a) || modifiedA.IsGenericInstOfOwnGenericParams(a));
-			switch (treatAsGenericInst2 ? ElementType.GenericInst : a.GetElementType2()) {
+			switch (treatAsGenericInst ? ElementType.GenericInst : a.GetElementType2()) {
 			case ElementType.Void:
 			case ElementType.Boolean:
 			case ElementType.Char:
@@ -4313,30 +4310,30 @@ exit:;
 
 			case ElementType.Ptr:
 				hash = unchecked(HASHCODE_MAGIC_ET_PTR +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode_SigPart(a.GetElementType())));
 				break;
 
 			case ElementType.ByRef:
 				hash = unchecked(HASHCODE_MAGIC_ET_BYREF +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode_SigPart(a.GetElementType())));
 				break;
 
 			case ElementType.SZArray:
 				hash = unchecked(HASHCODE_MAGIC_ET_SZARRAY +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode_SigPart(a.GetElementType())));
 				break;
 
 			case ElementType.CModReqd:
 			case ElementType.CModOpt:
 			case ElementType.Pinned:
-				hash = GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType());
+				hash = GetHashCode_SigPart(a.GetElementType());
 				break;
 
 			case ElementType.Array:
 				// The type doesn't store sizes and lower bounds, so can't use them to
 				// create the hash
 				hash = unchecked(HASHCODE_MAGIC_ET_ARRAY + a.GetArrayRank() +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode_SigPart(a.GetElementType())));
 				break;
 
 			case ElementType.Var:
@@ -4354,13 +4351,11 @@ exit:;
 				break;
 
 			case ElementType.GenericInst:
-				var aGenArgs = a.GetGenericArguments();
-				hash = unchecked(HASHCODE_MAGIC_ET_GENERICINST + GetHashCode(a.GetGenericTypeDefinition(), false) +
-					GetHashCode(aGenArgs, declaringType, modifiedA.GetModifiedGenericArguments(aGenArgs)));
+				hash = unchecked(HASHCODE_MAGIC_ET_GENERICINST + GetHashCode_Type(a.GetGenericTypeDefinition(), false) + GetHashCode(a.GetGenericArguments()));
 				break;
 
 			case ElementType.NativeValueTypeZapSig:
-				hash = unchecked(HASHCODE_MAGIC_ET_NATIVEVALUETYPEZAPSIG + GetHashCode(a.GetElementType(), declaringType));
+				hash = unchecked(HASHCODE_MAGIC_ET_NATIVEVALUETYPEZAPSIG + GetHashCode_SigPart(a.GetElementType()));
 				break;
 
 			case ElementType.ValueArray:
@@ -4384,11 +4379,8 @@ exit:;
 		/// Gets the hash code of a type list
 		/// </summary>
 		/// <param name="a">The type list</param>
-		/// <param name="declaringType">Root declaring type to check if we should
-		/// treat <paramref name="a"/> as a generic instance type</param>
-		/// <param name="modifiedA">The .NET 8+ modified types of <paramref name="a"/> or <c>null</c></param>
 		/// <returns>The hash code</returns>
-		int GetHashCode(Type[]? a, Type? declaringType, Type[]? modifiedA = null) {
+		int GetHashCode(Type[]? a) {
 			//************************************************************************
 			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
 			//************************************************************************
@@ -4398,7 +4390,7 @@ exit:;
 				return 0;
 			uint hash = 0;
 			for (int i = 0; i < a.Length; i++) {
-				hash = unchecked(hash + (uint)GetHashCode(a[i], declaringType, null, modifiedA?[i]));
+				hash = unchecked(hash + (uint)GetHashCode_SigPart(a[i]));
 				hash = (hash << 13) | (hash >> 19);
 			}
 			recursionCounter.Decrement();
@@ -4448,11 +4440,9 @@ exit:;
 		/// </summary>
 		/// <param name="a">Type list #1</param>
 		/// <param name="b">Type list #2</param>
-		/// <param name="declaringType">Root declaring type to check if we should
-		/// treat <paramref name="b"/> as a generic instance type</param>
 		/// <param name="modifiedB">The .NET 8+ modified types of <paramref name="b"/> or <c>null</c></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig>? a, Type[]? b, Type? declaringType, Type[]? modifiedB = null) {
+		bool Equals(IList<TypeSig>? a, Type[]? b, Type[]? modifiedB = null) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -4466,7 +4456,7 @@ exit:;
 			else {
 				int i;
 				for (i = 0; i < a.Count; i++) {
-					if (!Equals(a[i], b[i], declaringType, null, modifiedB?[i]))
+					if (!SigPartEquals(a[i], b[i], modifiedB?[i]))
 						break;
 				}
 				result = i == a.Count;
@@ -4756,7 +4746,7 @@ exit:;
 			}
 			bool result = Equals(a.GetCallingConvention(), b) &&
 					(DontCompareReturnType || ReturnTypeEquals(a.RetType, b)) &&
-					Equals(a.Params, b.GetParameters(), b.DeclaringType) &&
+					Equals(a.Params, b.GetParameters()) &&
 					(!a.Generic || a.GenParamCount == (uint)b.GetGenericArguments().Length);
 
 			recursionCounter.Decrement();
@@ -4859,7 +4849,7 @@ exit:;
 				// generic parameters (eg. List<!0>). System.Reflection has no such type: the declaring type of the
 				// member is the generic type definition, which is the same type.
 				if (b is not null && b.IsGenericTypeDefinition && ita is TypeSpec ts && ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
-					result = Equals(gis, b, null, true);
+					result = Equals(gis, b, true);
 				// b is the declaring type of a reflection member: null is the global type
 				else if (b is null)
 					result = ita is TypeDef itd && itd.IsGlobalModuleType;
@@ -4904,8 +4894,9 @@ exit:;
 			if (!recursionCounter.Increment())
 				return false;
 
-			// Make sure it's a MethodSpec
-			bool result = b.IsGenericMethod && !b.IsGenericMethodDefinition;
+			// A generic method definition is also the method instantiated with its own generic parameters (eg. M<!!0>, the
+			// method calls itself): reflection has no other object for it
+			bool result = b.IsGenericMethod;
 
 			// Don't compare declaring types yet because the resolved method has the wrong
 			// declaring type (its declaring type is a generic type def).
@@ -4917,7 +4908,7 @@ exit:;
 			result = result && DeclaringTypeEquals(a.Method, b);
 
 			var gim = a.GenericInstMethodSig;
-			result = result && gim is not null && Equals(gim.GenericArguments, b.GetGenericArguments(), b.DeclaringType);
+			result = result && gim is not null && Equals(gim.GenericArguments, b.GetGenericArguments());
 
 			recursionCounter.Decrement();
 			return result;
@@ -4945,7 +4936,7 @@ exit:;
 				// Must match GetHashCode(MethodSpec)
 				var genArgs = a.GetGenericArguments();
 				if (!AreAllMethodGenericParameters(genArgs))
-					hash = unchecked(hash + GetHashCode(genArgs, a.DeclaringType));
+					hash = unchecked(hash + GetHashCode(genArgs));
 			}
 
 			recursionCounter.Decrement();
@@ -4959,7 +4950,7 @@ exit:;
 			var oldReflectionMethodArgs = reflectionMethodArgs;
 			reflectionTypeArgs = null;
 			reflectionMethodArgs = null;
-			int hash = GetHashCode(a, reflectionGenArgsDeclaringType);
+			int hash = GetHashCode_SigPart(a);
 			reflectionTypeArgs = oldReflectionTypeArgs;
 			reflectionMethodArgs = oldReflectionMethodArgs;
 			return hash;
@@ -4975,15 +4966,11 @@ exit:;
 			// The sig is hashed by hashing the method def's sig and replacing its generic params with the generic args,
 			// like GetHashCode(MemberRef) and GetHashCode(MethodSpec) do: the generic method args always, and the
 			// declaring type's generic args if CompareMethodFieldDeclaringType is set. Each generic param is only
-			// replaced once. The instance's param types can't be used:
-			//	- reflection uses a generic type def for a generic type instantiated with its own generic params, eg.
-			//	  Comparison<T> in Array.Sort<T>(T[], Comparison<T>) instantiated with Comparison<T>'s T.
-			//	- a declaring type's generic arg can be a generic param of the method, eg. Task<TNewResult>.ContinueWith<TNewResult>,
-			//	  and the instance's generic method def's sig uses that generic param in place of Task<TResult>'s TResult.
+			// replaced once. The instance's param types can't be used: a declaring type's generic arg can be a generic param of
+			// the method, eg. Task<TNewResult>.ContinueWith<TNewResult>, and the instance's generic method def's sig uses that
+			// generic param in place of Task<TResult>'s TResult.
 			var oldReflectionTypeArgs = reflectionTypeArgs;
 			var oldReflectionMethodArgs = reflectionMethodArgs;
-			var oldReflectionGenArgsDeclaringType = reflectionGenArgsDeclaringType;
-			reflectionGenArgsDeclaringType = a.DeclaringType;
 			if (a.DeclaringType.IsGenericButNotGenericTypeDefinition()) {
 				var t = a;
 				a = a.ResolveMethodDefinition();
@@ -4997,14 +4984,13 @@ exit:;
 				a = ((MethodInfo)a).GetGenericMethodDefinition();
 			}
 			hash = unchecked(GetHashCode_CallingConvention(a.CallingConvention, a.IsGenericMethod) +
-					GetHashCode(a.GetParameters(), a.DeclaringType));
+					GetHashCode(a.GetParameters()));
 			if (!DontCompareReturnType)
 				hash = unchecked(hash + GetHashCode_ReturnType(a));
 			if (a.IsGenericMethod)
 				hash = unchecked(hash + GetHashCode_ElementType_MVar((uint)a.GetGenericArguments().Length));
 			reflectionTypeArgs = oldReflectionTypeArgs;
 			reflectionMethodArgs = oldReflectionMethodArgs;
-			reflectionGenArgsDeclaringType = oldReflectionGenArgsDeclaringType;
 
 			recursionCounter.Decrement();
 			return hash;
@@ -5014,9 +5000,8 @@ exit:;
 		/// Gets the hash code of a parameter list
 		/// </summary>
 		/// <param name="a">The type list</param>
-		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="a"/></param>
 		/// <returns>The hash code</returns>
-		int GetHashCode(ParameterInfo[]? a, Type? declaringType) {
+		int GetHashCode(ParameterInfo[]? a) {
 			//************************************************************************
 			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
 			//************************************************************************
@@ -5026,7 +5011,7 @@ exit:;
 				return 0;
 			uint hash = 0;
 			for (int i = 0; i < a.Length; i++) {
-				hash = unchecked(hash + (uint)GetHashCode(a[i], declaringType));
+				hash = unchecked(hash + (uint)GetHashCode_SigPart(a[i].ParameterType));
 				hash = (hash << 13) | (hash >> 19);
 			}
 			recursionCounter.Decrement();
@@ -5036,11 +5021,9 @@ exit:;
 		int GetHashCode_ReturnType(MethodBase a) {
 			var mi = a as MethodInfo;
 			if (mi is not null)
-				return GetHashCode(mi.ReturnParameter, a.DeclaringType);
+				return GetHashCode_SigPart(mi.ReturnParameter.ParameterType);
 			return GetHashCode(typeof(void));
 		}
-
-		int GetHashCode(ParameterInfo a, Type? declaringType) => GetHashCode(a.ParameterType, declaringType);
 
 		/// <summary>
 		/// Compares calling conventions
@@ -5112,7 +5095,7 @@ exit:;
 			bool result;
 			var mi = b as MethodInfo;
 			if (mi is not null)
-				result = Equals(a, mi.ReturnParameter, b.DeclaringType);
+				result = Equals(a, mi.ReturnParameter);
 			else if (b is ConstructorInfo) // It has no return parameter and no modifiers
 				result = ModifiersEquals(a, Type.EmptyTypes, Type.EmptyTypes, out var a2) && a2.IsSystemVoid();
 			else
@@ -5127,9 +5110,8 @@ exit:;
 		/// </summary>
 		/// <param name="a">Type list #1</param>
 		/// <param name="b">Type list #2</param>
-		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="b"/></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig>? a, ParameterInfo[]? b, Type? declaringType) {
+		bool Equals(IList<TypeSig>? a, ParameterInfo[]? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5143,7 +5125,7 @@ exit:;
 			else {
 				int i;
 				for (i = 0; i < a.Count; i++) {
-					if (!Equals(a[i], b[i], declaringType))
+					if (!Equals(a[i], b[i]))
 						break;
 				}
 				result = i == a.Count;
@@ -5158,9 +5140,8 @@ exit:;
 		/// </summary>
 		/// <param name="a">Parameter type #1</param>
 		/// <param name="b">Parameter #2</param>
-		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="b"/></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(TypeSig? a, ParameterInfo? b, Type? declaringType) {
+		bool Equals(TypeSig? a, ParameterInfo? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5170,7 +5151,7 @@ exit:;
 
 			var bType = b.ParameterType;
 			bool result = ModifiersEquals(a, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
-						Equals(a2, bType, declaringType, null, bType.ContainsFunctionPointer() ? b.GetModifiedParameterType2() : null);
+						SigPartEquals(a2, bType, bType.ContainsFunctionPointer() ? b.GetModifiedParameterType2() : null);
 
 			recursionCounter.Decrement();
 			return result;
@@ -5321,7 +5302,7 @@ exit:;
 				b = b.ResolveFieldDefinition();
 			var bType = b.FieldType;
 			bool result = ModifiersEquals(a.Type, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
-					Equals(a2, bType, b.DeclaringType, null, bType.ContainsFunctionPointer() ? b.GetModifiedFieldType2() : null);
+					SigPartEquals(a2, bType, bType.ContainsFunctionPointer() ? b.GetModifiedFieldType2() : null);
 
 			recursionCounter.Decrement();
 			return result;
@@ -5399,7 +5380,7 @@ exit:;
 
 			if (!CompareMethodFieldDeclaringType && a.DeclaringType.IsGenericButNotGenericTypeDefinition())
 				a = a.ResolveFieldDefinition();
-			hash = unchecked(GetHashCode_CallingConvention(0, false) + GetHashCode(a.FieldType, a.DeclaringType));
+			hash = unchecked(GetHashCode_CallingConvention(0, false) + GetHashCode_SigPart(a.FieldType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -5444,9 +5425,9 @@ exit:;
 				b = b.ResolvePropertyDefinition();
 			var bType = b.PropertyType;
 			bool result = (DontCompareReturnType || (ModifiersEquals(a.RetType, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
-					Equals(a2, bType, b.DeclaringType, null, bType.ContainsFunctionPointer() ? b.GetModifiedPropertyType2() : null))) &&
+					SigPartEquals(a2, bType, bType.ContainsFunctionPointer() ? b.GetModifiedPropertyType2() : null))) &&
 					// Indexers can be overloaded
-					Equals(a.Params, b.GetIndexParameters(), b.DeclaringType);
+					Equals(a.Params, b.GetIndexParameters());
 
 			recursionCounter.Decrement();
 			return result;
@@ -5486,7 +5467,7 @@ exit:;
 			if (!ComparePropertyDeclaringType)
 				a = a.ResolvePropertyDefinition();
 			if (!DontCompareReturnType)
-				hash = unchecked(hash + GetHashCode(a.PropertyType, a.DeclaringType));
+				hash = unchecked(hash + GetHashCode_SigPart(a.PropertyType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -5509,7 +5490,7 @@ exit:;
 			// Same as fields and methods: the event in the generic type definition is compared
 			var bDef = CompareEventDeclaringType ? b : b.ResolveEventDefinition();
 			bool result = Equals_EventNames(a.Name, b.Name) &&
-					Equals(a.EventType, bDef.EventHandlerType, bDef.DeclaringType) &&
+					Equals(a.EventType, bDef.EventHandlerType, bDef.EventHandlerType.IsGenericInstTypeInSignature()) &&
 					(!CompareEventDeclaringType || Equals_DeclaringType(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
@@ -5535,7 +5516,7 @@ exit:;
 				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 			if (!CompareEventDeclaringType)
 				a = a.ResolveEventDefinition();
-			hash = unchecked(hash + GetHashCode(a.EventHandlerType, a.DeclaringType));
+			hash = unchecked(hash + GetHashCode_SigPart(a.EventHandlerType));
 
 			recursionCounter.Decrement();
 			return hash;

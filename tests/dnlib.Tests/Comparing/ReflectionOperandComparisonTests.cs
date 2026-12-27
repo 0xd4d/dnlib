@@ -44,6 +44,20 @@ public class Generic<T> {
 		nested.Both();
 		return Method(value, Field);
 	}
+	// Reflection returns the generic type definition for a generic type instantiated with its own generic parameters, also
+	// if it's a generic argument or an array element
+	public void IsAGenericArgument(Generic<T>[] array) {
+		var list = new List<Generic<T>>();
+		list.Add(this);
+		Marker.Echo(this);
+		Marker.Echo(array);
+		Marker.Echo(new Dictionary<int, List<Generic<T>>>()).Clear();
+		var nested = new Generic<KeyValuePair<Generic<T>, int>>.Nested<Generic<T>[]>();
+		nested.Second = array;
+		nested.Both();
+	}
+	// The generic method instantiated with its own generic parameters is reflection's generic method definition
+	public V CallsItself<V>(V value, int count) => count == 0 ? value : CallsItself(value, count - 1);
 }
 public struct Value : IComparable<Value> {
 	public int X;
@@ -68,6 +82,7 @@ public static class Marker {
 	public static int Field;
 	public static readonly int[,] Matrix = new int[2, 3];
 	public static U Echo<U>(U value) => value;
+	public static U CallsItself<U>(U value, int count) => count == 0 ? value : CallsItself(value, count - 1);
 	public static T[] Repeat<T>(T value, int count) where T : struct {
 		var result = new T[count];
 		for (int i = 0; i < count; i++)

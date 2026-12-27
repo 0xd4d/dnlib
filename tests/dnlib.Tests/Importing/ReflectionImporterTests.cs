@@ -163,6 +163,35 @@ namespace dnlib.Tests.Importing {
 			Assert.Null(importer.ImportAsOperandOrNull((Type?)null));
 		}
 
+		// A signature can't have an uninstantiated generic type: if a generic type definition is an element type or a
+		// generic argument, it's the type instantiated with its own generic parameters. Only the type itself can be the
+		// definition.
+		[Fact]
+		public void GenericTypeDefinitionInsideAnotherTypeIsAnInstanceWithItsOwnParameters() {
+			const string instance = "dnlib.Tests.Importing.ReflectionImporterTests/Generic`1<!0>";
+			var type = typeof(Generic<>);
+			var types = new Dictionary<Type, string> {
+				[type.MakeArrayType()] = instance + "[]",
+				[type.MakeArrayType(2)] = instance + "[0...,0...]",
+				[type.MakeByRefType()] = instance + "&",
+				[typeof(List<>).MakeGenericType(type)] = $"System.Collections.Generic.List`1<{instance}>",
+				[typeof(List<>).MakeGenericType(type.MakeArrayType())] = $"System.Collections.Generic.List`1<{instance}[]>",
+			};
+			var importer = CreateImporter();
+			var comparer = new SigComparer();
+
+			foreach (var kv in types) {
+				var imported = importer.ImportAsTypeSig(kv.Key);
+				Assert.Equal(kv.Value, imported.FullName);
+				Assert.Equal(kv.Value, importer.ImportAsOperand(kv.Key).FullName);
+				Assert.True(comparer.Equals(imported, kv.Key));
+				Assert.Equal(comparer.GetHashCode(imported), comparer.GetHashCode(kv.Key));
+			}
+			// Also the generic argument of a method
+			var empty = importer.Import(typeof(Array).GetMethod(nameof(Array.Empty))!.MakeGenericMethod(type));
+			Assert.Equal($"{instance}[] System.Array::Empty<{instance}>()", empty.FullName);
+		}
+
 		// It's the same for a generic method definition: inside M<T>(), a call of M<T>() is M<!!0>(). Reflection
 		// returns the definition for it.
 		[Fact]

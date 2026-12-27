@@ -224,20 +224,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Checks whether <paramref name="modifiedType"/> (a .NET 8+ modified type of <paramref name="type"/> or <c>null</c>)
-		/// is a generic type instantiated with its own generic parameters, eg. the type of a field whose type is its
-		/// declaring type. It's a generic instance type in the signature, but reflection uses the generic type definition
-		/// for both of them so <paramref name="type"/> (the unmodified type) is the generic type definition.
-		/// </summary>
-		/// <param name="modifiedType">The modified type or <c>null</c></param>
-		/// <param name="type">The unmodified type</param>
-		internal static bool IsGenericInstOfOwnGenericParams([NotNullWhen(true)] this Type? modifiedType, Type type) =>
-			// A modified type is created from a signature which can't have a generic type definition (only a generic
-			// instance type), so it's a generic instance type if its unmodified type is a generic type definition. Its
-			// IsGenericTypeDefinition property can't be used: ModifiedType doesn't override it so it's always false.
-			modifiedType is not null && type.IsGenericTypeDefinition;
-
-		/// <summary>
 		/// Gets the generic arguments of <paramref name="modifiedType"/> (a .NET 8+ modified type or <c>null</c>). They
 		/// have the custom modifiers and function pointer calling conventions, eg. <c>List&lt;delegate* unmanaged[Cdecl]&lt;void&gt;[]&gt;</c>.
 		/// Returns <c>null</c> if it's <c>null</c> or if it doesn't have the same number of generic arguments as the unmodified type.
@@ -582,31 +568,14 @@ namespace dnlib.DotNet {
 			mb is not null && !mb.IsGenericMethodDefinition && mb.IsGenericMethod;
 
 		/// <summary>
-		/// Checks whether a parameter/prop/event type should be treated as if it is really a
-		/// generic instance type and not a generic type definition. In the .NET metadata (method
-		/// sig), the parameter is a generic instance type, but the CLR treats it as if it's just
-		/// a generic type def. Reflection uses the generic type def for a generic instance type instantiated
-		/// with its own generic parameters, eg. a method similar to: <c>MyType&lt;!0&gt; MyType::SomeMethod()</c>,
-		/// or a method in a generic instance type that is instantiated with the type's generic parameters, eg.
-		/// <c>ConfiguredTaskAwaitable&lt;TResult&gt;(Task&lt;TResult&gt;)</c> where <c>TResult</c> is <c>Task&lt;TResult&gt;</c>'s
-		/// generic parameter. A generic type def can't be used in a signature so it's a generic instance type.
+		/// Checks whether <paramref name="type"/>, a type in a signature (eg. the type of a field or parameter, an array's
+		/// element type or a generic argument), is a generic instance type even though reflection says that it's a generic
+		/// type definition. A signature can't have a generic type definition. Reflection returns it for a generic type that is
+		/// instantiated with its own generic parameters, eg. the return type of <c>MyType&lt;!0&gt; MyType`1::SomeMethod()</c>.
 		/// </summary>
-		/// <param name="declaringType">Declaring type of field/method/event/property</param>
-		/// <param name="t">Field/parameter/property/event type</param>
-		internal static bool MustTreatTypeAsGenericInstType([NotNullWhen(true)] this Type? declaringType, [NotNullWhen(true)] Type? t) {
-			if (declaringType is null || t is null || !t.IsGenericTypeDefinition)
-				return false;
-			if (declaringType.IsGenericTypeDefinition)
-				return t == declaringType;
-			if (declaringType.IsGenericType) {
-				// t's generic params can only be in the sig if the declaring type is instantiated with them
-				foreach (var genArg in declaringType.GetGenericArguments()) {
-					if (genArg.IsGenericParameter && genArg.DeclaringMethod is null && genArg.DeclaringType == t)
-						return true;
-				}
-			}
-			return false;
-		}
+		/// <param name="type">Type in a signature</param>
+		internal static bool IsGenericInstTypeInSignature([NotNullWhen(true)] this Type? type) =>
+			type is not null && type.IsGenericTypeDefinition;
 
 		/// <summary>
 		/// Checks whether <paramref name="type"/> is a type definition and not a type spec

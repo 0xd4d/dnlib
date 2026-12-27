@@ -257,22 +257,22 @@ namespace dnlib.DotNet {
 		/// <returns>The imported type or <c>null</c> if <paramref name="type"/> is invalid</returns>
 		public TypeSig? ImportAsTypeSigOrNull(Type? type) => ImportAsTypeSigOrNull(type, null, null);
 
+		// Imports a type in a signature, eg. the type of a field or parameter, an element type or a generic argument
+		TypeSig? ImportSigPart(Type? type, Type? modifiedType) =>
+			ImportAsTypeSigOrNull(type, type.IsGenericInstTypeInSignature(), modifiedType);
+
 		/// <param name="type">The type</param>
-		/// <param name="declaringType">Declaring type of the member or null</param>
-		/// <param name="treatAsGenericInst">See <see cref="ReflectionExtensions.MustTreatTypeAsGenericInstType(Type, Type)"/></param>
+		/// <param name="treatAsGenericInst">See <see cref="ReflectionExtensions.IsGenericInstTypeInSignature(Type)"/></param>
 		/// <param name="modifiedType">The .NET 8+ modified type of <paramref name="type"/> or null. It's only used
 		/// to get function pointer calling conventions and modifiers.</param>
-		TypeSig? ImportAsTypeSigOrNull(Type? type, Type? declaringType, bool? treatAsGenericInst = null, Type? modifiedType = null) {
+		TypeSig? ImportAsTypeSigOrNull(Type? type, bool treatAsGenericInst, Type? modifiedType) {
 			if (type is null)
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
 			try {
 				TypeSig? result;
-				bool treatAsGenericInst2 = treatAsGenericInst ??
-					((treatGenericTypeDefsAsGenericInsts && type.IsGenericTypeDefinition) || declaringType.MustTreatTypeAsGenericInstType(type) ||
-					modifiedType.IsGenericInstOfOwnGenericParams(type));
-				switch (treatAsGenericInst2 ? ElementType.GenericInst : type.GetElementType2()) {
+				switch (treatAsGenericInst ? ElementType.GenericInst : type.GetElementType2()) {
 				case ElementType.Void: result = module.CorLibTypes.Void; break;
 				case ElementType.Boolean: result = module.CorLibTypes.Boolean; break;
 				case ElementType.Char: result = module.CorLibTypes.Char; break;
@@ -290,11 +290,11 @@ namespace dnlib.DotNet {
 				case ElementType.TypedByRef: result = module.CorLibTypes.TypedReference; break;
 				case ElementType.U: result = module.CorLibTypes.UIntPtr; break;
 				case ElementType.Object: result = module.CorLibTypes.Object; break;
-				case ElementType.Ptr: result = new PtrSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
-				case ElementType.ByRef: result = new ByRefSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
-				case ElementType.SZArray: result = new SZArraySig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
-				case ElementType.FnPtr: result = ImportFnPtr(type, declaringType, modifiedType); break;
-				case ElementType.NativeValueTypeZapSig: result = new NativeValueTypeZapSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType)); break;
+				case ElementType.Ptr: result = new PtrSig(ImportSigPart(type.GetElementType(), modifiedType?.GetElementType())); break;
+				case ElementType.ByRef: result = new ByRefSig(ImportSigPart(type.GetElementType(), modifiedType?.GetElementType())); break;
+				case ElementType.SZArray: result = new SZArraySig(ImportSigPart(type.GetElementType(), modifiedType?.GetElementType())); break;
+				case ElementType.FnPtr: result = ImportFnPtr(type, modifiedType); break;
+				case ElementType.NativeValueTypeZapSig: result = new NativeValueTypeZapSig(ImportSigPart(type.GetElementType(), null)); break;
 				case ElementType.ValueType: result = new ValueTypeSig(CreateTypeDefOrRef(type)); break;
 				case ElementType.Class: result = new ClassSig(CreateTypeDefOrRef(type)); break;
 				case ElementType.Var: result = new GenericVar((uint)type.GenericParameterPosition, gpContext.Type); break;
@@ -309,15 +309,15 @@ namespace dnlib.DotNet {
 					// We don't know sizes and lower bounds. Assume it's `0..`
 					var lowerBounds = new int[type.GetArrayRank()];
 					var sizes = Array2.Empty<uint>();
-					result = new ArraySig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType()), (uint)type.GetArrayRank(), sizes, lowerBounds);
+					result = new ArraySig(ImportSigPart(type.GetElementType(), modifiedType?.GetElementType()), (uint)type.GetArrayRank(), sizes, lowerBounds);
 					break;
 
 				case ElementType.GenericInst:
 					var typeGenArgs = type.GetGenericArguments();
 					var modGenArgs = modifiedType.GetModifiedGenericArguments(typeGenArgs);
-					var git = new GenericInstSig(ImportAsTypeSigOrNull(type.GetGenericTypeDefinition(), null, false) as ClassOrValueTypeSig, (uint)typeGenArgs.Length);
+					var git = new GenericInstSig(ImportAsTypeSigOrNull(type.GetGenericTypeDefinition(), false, null) as ClassOrValueTypeSig, (uint)typeGenArgs.Length);
 					for (int i = 0; i < typeGenArgs.Length; i++)
-						git.GenericArguments.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(typeGenArgs[i], declaringType, null, modGenArgs?[i])));
+						git.GenericArguments.Add(InvalidTypeSig.IfNull(ImportSigPart(typeGenArgs[i], modGenArgs?[i])));
 					result = git;
 					break;
 
@@ -344,7 +344,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		FnPtrSig ImportFnPtr(Type type, Type? declaringType, Type? modifiedType) {
+		FnPtrSig ImportFnPtr(Type type, Type? modifiedType) {
 			// Only modified types (.NET 8+) have calling conventions and modifiers
 			if (modifiedType is not null && !modifiedType.IsFunctionPointer2())
 				modifiedType = null;
@@ -361,24 +361,17 @@ namespace dnlib.DotNet {
 			// can't tell Default from VarArg and needs a modified type to get the unmanaged calling convention.
 			var cc = ReflectionExtensions.GetFunctionPointerCallingConvention(type, modifiedType, out _);
 			var sig = new MethodSig(cc ?? (type.IsUnmanagedFunctionPointer2() ? CallingConvention.Unmanaged : CallingConvention.Default));
-			sig.RetType = ImportFnPtrPart(retType, modRetType, declaringType);
+			sig.RetType = ImportFnPtrPart(retType, modRetType);
 			for (int i = 0; i < paramTypes.Length; i++)
-				sig.Params.Add(InvalidTypeSig.IfNull(ImportFnPtrPart(paramTypes[i], modParamTypes?[i], declaringType)));
+				sig.Params.Add(InvalidTypeSig.IfNull(ImportFnPtrPart(paramTypes[i], modParamTypes?[i])));
 			return new FnPtrSig(sig);
 		}
 
-		TypeSig? ImportFnPtrPart(Type? type, Type? modifiedType, Type? declaringType) {
+		TypeSig? ImportFnPtrPart(Type? type, Type? modifiedType) {
+			var ts = ImportSigPart(type, modifiedType);
 			if (modifiedType is null)
-				return ImportAsTypeSigOrNull(type, declaringType);
-			var ts = ImportAsTypeSigOrNull(type, declaringType, null, modifiedType);
-			var requiredModifiers = modifiedType.GetRequiredCustomModifiers2();
-			var optionalModifiers = modifiedType.GetOptionalCustomModifiers2();
-			// Order of modifiers is unknown, use the same order as ImportAsTypeSigOrNull(Type, IList<Type>, IList<Type>, Type, Type)
-			foreach (var modifier in requiredModifiers)
-				ts = new CModReqdSig(ImportOrNull(modifier), ts);
-			foreach (var modifier in optionalModifiers)
-				ts = new CModOptSig(ImportOrNull(modifier), ts);
-			return ts;
+				return ts;
+			return AddModifiers(ts, modifiedType.GetRequiredCustomModifiers2(), modifiedType.GetOptionalCustomModifiers2());
 		}
 
 		readonly ITypeDefOrRef? TryResolve(TypeRef? tr) {
@@ -572,28 +565,25 @@ namespace dnlib.DotNet {
 		/// <param name="optionalModifiers">A list of all optional modifiers or <c>null</c></param>
 		/// <returns>The imported type or <c>null</c> if <paramref name="type"/> is invalid</returns>
 		public TypeSig? ImportAsTypeSigOrNull(Type? type, IList<Type>? requiredModifiers, IList<Type>? optionalModifiers) {
+			if (type is null)
+				return null;
 			// A .NET 8+ modified type (eg. from FieldInfo.GetModifiedFieldType()) doesn't support most members. Import
 			// the unmodified type with the modified type's custom modifiers (unless the caller passed modifiers).
-			if (type is not null && type.IsModifiedType()) {
-				var modifiedType = type;
+			Type? modifiedType = null;
+			if (type.IsModifiedType()) {
+				modifiedType = type;
 				type = modifiedType.UnderlyingSystemType;
 				if (IsEmpty(requiredModifiers) && IsEmpty(optionalModifiers)) {
 					requiredModifiers = modifiedType.GetRequiredCustomModifiers2();
 					optionalModifiers = modifiedType.GetOptionalCustomModifiers2();
 				}
-				return ImportAsTypeSigOrNull(type, requiredModifiers, optionalModifiers, null, modifiedType);
 			}
-			return ImportAsTypeSigOrNull(type, requiredModifiers, optionalModifiers, null);
+			// A modified type is created from a signature
+			bool treatAsGenericInst = (treatGenericTypeDefsAsGenericInsts || modifiedType is not null) && type.IsGenericInstTypeInSignature();
+			return AddModifiers(ImportAsTypeSigOrNull(type, treatAsGenericInst, modifiedType), requiredModifiers, optionalModifiers);
 		}
 
-		TypeSig? ImportAsTypeSigOrNull(Type? type, IList<Type>? requiredModifiers, IList<Type>? optionalModifiers, Type? declaringType, Type? modifiedType = null) {
-			if (type is null)
-				return null;
-			if (IsEmpty(requiredModifiers) && IsEmpty(optionalModifiers))
-				return ImportAsTypeSigOrNull(type, declaringType, null, modifiedType);
-
-			var ts = ImportAsTypeSigOrNull(type, declaringType, null, modifiedType);
-
+		TypeSig? AddModifiers(TypeSig? ts, IList<Type>? requiredModifiers, IList<Type>? optionalModifiers) {
 			// We don't know the original order of the modifiers.
 			// Assume all required modifiers are closer to the real type.
 			// Assume all modifiers should be applied in the same order as in the lists.
@@ -724,12 +714,12 @@ namespace dnlib.DotNet {
 			var sig = new MethodSig(GetCallingConvention(mb));
 
 			if (mb is MethodInfo mi)
-				sig.RetType = ImportAsTypeSigOrNull(mi.ReturnParameter, mb.DeclaringType);
+				sig.RetType = ImportParameterType(mi.ReturnParameter);
 			else
 				sig.RetType = module.CorLibTypes.Void;
 
 			foreach (var p in mb.GetParameters())
-				sig.Params.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(p, mb.DeclaringType)));
+				sig.Params.Add(InvalidTypeSig.IfNull(ImportParameterType(p)));
 
 			if (mb.IsGenericMethodDefinition)
 				sig.GenParamCount = (uint)mb.GetGenericArguments().Length;
@@ -737,10 +727,10 @@ namespace dnlib.DotNet {
 			return sig;
 		}
 
-		TypeSig? ImportAsTypeSigOrNull(ParameterInfo p, Type? declaringType) {
+		TypeSig? ImportParameterType(ParameterInfo p) {
 			var type = p.ParameterType;
 			var modifiedType = type.ContainsFunctionPointer() ? p.GetModifiedParameterType2() : null;
-			return ImportAsTypeSigOrNull(type, p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers(), declaringType, modifiedType);
+			return AddModifiers(ImportSigPart(type, modifiedType), p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers());
 		}
 
 		static CallingConvention GetCallingConvention(MethodBase mb) {
@@ -765,10 +755,8 @@ namespace dnlib.DotNet {
 		GenericInstMethodSig? CreateGenericInstMethodSig(MethodBase mb) {
 			var genMethodArgs = mb.GetGenericArguments();
 			var gim = new GenericInstMethodSig(CallingConvention.GenericInst, (uint)genMethodArgs.Length);
-			// Same as the method's param types: if a generic method arg is the declaring type (a generic type def), it's a
-			// generic inst instantiated with its own generic params since a sig can't have a generic type def
 			foreach (var gma in genMethodArgs)
-				gim.GenericArguments.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(gma, mb.DeclaringType)));
+				gim.GenericArguments.Add(InvalidTypeSig.IfNull(ImportSigPart(gma, null)));
 			return gim;
 		}
 
@@ -833,8 +821,8 @@ namespace dnlib.DotNet {
 			FieldSig fieldSig;
 			var oldContext = UseSignatureContext(parent);
 			try {
-				fieldSig = new FieldSig(ImportAsTypeSigOrNull(fieldType,
-					origField.GetRequiredCustomModifiers(), origField.GetOptionalCustomModifiers(), origField.DeclaringType, modifiedFieldType));
+				fieldSig = new FieldSig(AddModifiers(ImportSigPart(fieldType, modifiedFieldType),
+					origField.GetRequiredCustomModifiers(), origField.GetOptionalCustomModifiers()));
 			}
 			finally {
 				gpContext = oldContext;
