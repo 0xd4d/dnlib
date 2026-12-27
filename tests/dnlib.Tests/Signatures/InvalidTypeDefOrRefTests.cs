@@ -247,9 +247,55 @@ public class C : Base { public event System.Action E; }");
 			// CLASS and the token 0: the helper isn't asked for a token
 			Assert.Equal(new byte[] { 0x12, 0 }, SignatureWriter.Write(helper, new ClassSig(null)));
 			Assert.Equal(new[] { "TypeDefOrRef is invalid" }, helper.Errors);
-			helper.Errors.Clear();
-			SignatureWriter.Write(helper, new CModOptSig(null, Types.Int32));
-			Assert.Equal(new[] { "TypeDefOrRef is invalid" }, helper.Errors);
+		}
+
+		// The runtime skips the modifiers of most signatures: a method whose signature has one with a token that doesn't
+		// exist can be called. The module couldn't be written.
+		// A helper that isn't dnlib's can't be warned: it gets an error.
+		[Fact]
+		public void InvalidModifierIsWrittenAsToken0() {
+			var helper = new Helper();
+
+			Assert.Equal(new byte[] { 0x20, 0, 8 }, SignatureWriter.Write(helper, new CModOptSig(null, Types.Int32)));
+			Assert.Equal(new byte[] { 0x1F, 0, 8 }, SignatureWriter.Write(helper, new CModReqdSig(null, Types.Int32)));
+			Assert.Equal(new[] { "TypeDefOrRef is invalid", "TypeDefOrRef is invalid" }, helper.Errors);
+		}
+
+		// The CLR reads the modifiers of a field: the field can't be used if one is invalid
+		[Fact]
+		public void FieldWithAnInvalidModifierCanNotBeWritten() {
+			var created = new CreatedModule();
+			created.AddField("Field", new CModReqdSig(null, created.Module.CorLibTypes.Int32));
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+
+			Assert.Contains("TypeDefOrRef is invalid", exception.Message, StringComparison.Ordinal);
+		}
+
+		sealed class WarningLogger : ILogger {
+			public List<string> Warnings { get; } = [];
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.NotEqual(LoggerEvent.Error, loggerEvent);
+				if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(format);
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;
+		}
+
+		[Fact]
+		public void ModuleWithAnInvalidModifierCanBeWritten() {
+			var created = new CreatedModule();
+			created.AddMethod("Method", OpCodes.Ret.ToInstruction()).MethodSig.Params.Add(new CModOptSig(null, created.Module.CorLibTypes.Int32));
+			var logger = new WarningLogger();
+			var stream = new System.IO.MemoryStream();
+
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger });
+
+			Assert.Contains("custom modifier is invalid", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+			using var readModule = ModuleDefMD.Load(stream.ToArray());
+			var modifier = Assert.IsType<CModOptSig>(CreatedModule.GetType(readModule).FindMethod("Method")!.MethodSig.Params[0]);
+			Assert.True(modifier.Modifier.IsInvalid());
+			Assert.Equal(ElementType.I4, modifier.Next.ElementType);
 		}
 
 		[Theory]

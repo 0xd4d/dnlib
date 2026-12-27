@@ -450,7 +450,7 @@ namespace dnlib.DotNet.Writer {
 	/// <summary>
 	/// .NET meta data
 	/// </summary>
-	public abstract class Metadata : IReuseChunk, ISignatureWriterHelper, ITokenProvider, ICustomAttributeWriterHelper, IPortablePdbCustomDebugInfoWriterHelper, IWriterError2 {
+	public abstract class Metadata : IReuseChunk, ISignatureWriterHelper, ITokenProvider, ICustomAttributeWriterHelper, IPortablePdbCustomDebugInfoWriterHelper, IWriterError2, IWriterWarning {
 		/// <summary>
 		/// Max length of a byte array
 		/// </summary>
@@ -4235,6 +4235,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		void IWriterError2.Error(string message, params object?[] args) => Error(message, args);
+
+		void IWriterWarning.Warning(string message, params object?[] args) => Warning(message, args);
 
 		/// <inheritdoc/>
 		bool IFullNameFactoryHelper.MustUseAssemblyName(IType? type) =>

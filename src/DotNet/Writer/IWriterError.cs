@@ -30,6 +30,18 @@ namespace dnlib.DotNet.Writer {
 		void Error(string message, params object?[] args);
 	}
 
+	/// <summary>
+	/// Gets notified of warnings: some data isn't written, but the written data is valid
+	/// </summary>
+	interface IWriterWarning {
+		/// <summary>
+		/// Called to warn of something
+		/// </summary>
+		/// <param name="message">Warning message</param>
+		/// <param name="args">Optional message arguments</param>
+		void Warning(string message, params object?[] args);
+	}
+
 	static partial class Extensions {
 		/// <summary>
 		/// Called when an error is detected (eg. a null pointer or other invalid value). The error

@@ -24,6 +24,7 @@ namespace dnlib.DotNet.Writer {
 		readonly MemoryStream outStream;
 		readonly DataWriter writer;
 		readonly bool disposeStream;
+		bool isFieldSig;
 
 		/// <summary>
 		/// Write a <see cref="TypeSig"/> signature
@@ -195,7 +196,7 @@ namespace dnlib.DotNet.Writer {
 			case ElementType.CModReqd:
 			case ElementType.CModOpt:
 				writer.WriteByte((byte)typeSig.ElementType);
-				Write(((ModifierSig)typeSig).Modifier);
+				WriteModifier(((ModifierSig)typeSig).Modifier);
 				Write(typeSig.Next);
 				break;
 
@@ -216,6 +217,17 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			recursionCounter.Decrement();
+		}
+
+		readonly void WriteModifier(ITypeDefOrRef modifier) {
+			// The runtime skips a modifier in most signatures, it doesn't matter if its type exists (eg. in an obfuscated
+			// file). It reads the modifiers of a field, so it's an error there, and if the helper can't be warned.
+			if (modifier.IsInvalid() && !isFieldSig && helper is IWriterWarning warning) {
+				warning.Warning("The type of a custom modifier is invalid, token 0 is written");
+				WriteCompressedUInt32(0);
+				return;
+			}
+			Write(modifier);
 		}
 
 		readonly void Write(ITypeDefOrRef? tdr) {
@@ -316,7 +328,9 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Increment();
 
 			writer.WriteByte((byte)sig.GetCallingConvention());
+			isFieldSig = true;
 			Write(sig.Type);
+			isFieldSig = false;
 
 			recursionCounter.Decrement();
 		}
