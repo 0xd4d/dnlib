@@ -74,5 +74,54 @@ namespace dnlib.Tests.Writer {
 			var written = NativeWrite(module, optimizeImageSize, options => options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64);
 			Assert.Equal(System.Reflection.PortableExecutable.Machine.Amd64, ReadHeaders(written, a => a.CoffHeader.Machine));
 		}
+
+		// Windows doesn't start a program that has the DLL flag. The flag was only updated by Write().
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void ANewModuleKindUpdatesTheDllFlag(bool toExe, bool setOption) {
+			const System.Reflection.PortableExecutable.Characteristics dllFlag = System.Reflection.PortableExecutable.Characteristics.Dll;
+			var image = Compile(Platform.AnyCpu, toExe ? OutputKind.DynamicallyLinkedLibrary : OutputKind.ConsoleApplication);
+			var oldCharacteristics = ReadHeaders(image, a => a.CoffHeader.Characteristics);
+			Assert.Equal(toExe, (oldCharacteristics & dllFlag) != 0);
+			var newKind = toExe ? ModuleKind.Console : ModuleKind.Dll;
+
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.EntryPoint = toExe ? module.Find("Program", isReflectionName: true)!.FindMethod("Main") : null;
+				if (!setOption)
+					module.Kind = newKind;
+				written = NativeWrite(module, optimizeImageSize: true, options => {
+					if (setOption)
+						options.ModuleKind = newKind;
+				});
+			}
+
+			// Nothing else is changed
+			Assert.Equal(oldCharacteristics ^ dllFlag, ReadHeaders(written, a => a.CoffHeader.Characteristics));
+			using (var module = ModuleDefMD.Load(written))
+				Assert.Equal(newKind, module.Kind);
+			if (toExe)
+				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
+
+		// Some compilers don't set the DLL flag of a netmodule
+		[Theory, InlineData(false), InlineData(true)]
+		public void NetModuleKeepsItsDllFlag(bool hasFlag) {
+			const System.Reflection.PortableExecutable.Characteristics dllFlag = System.Reflection.PortableExecutable.Characteristics.Dll;
+			var image = Compile(Platform.AnyCpu, OutputKind.NetModule);
+			var headers = ReadHeaders(image, a => a);
+			LittleEndian.GetBytes((ushort)(hasFlag ? headers.CoffHeader.Characteristics | dllFlag : headers.CoffHeader.Characteristics & ~dllFlag)).CopyTo(image, headers.CoffHeaderStartOffset + 18);
+
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(ModuleKind.NetModule, module.Kind);
+			Assert.Equal(hasFlag, (ReadHeaders(NativeWrite(module, optimizeImageSize: true), a => a.CoffHeader.Characteristics) & dllFlag) != 0);
+
+			// It gets the flag if it's changed to a DLL
+			var written = NativeWrite(module, optimizeImageSize: true, options => options.ModuleKind = ModuleKind.Dll);
+			Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, ReadHeaders(written, a => a.CoffHeader.Characteristics) & dllFlag);
+		}
 	}
 }

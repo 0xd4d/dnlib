@@ -934,14 +934,14 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		Characteristics GetCharacteristics() {
-			var ch = ModuleDefMD.Characteristics;
-			if (Is64Bit())
-				ch &= ~Characteristics.Bit32Machine;
-			else
-				ch |= Characteristics.Bit32Machine;
+			var ch = Options.PEHeadersOptions.Characteristics ?? (Is64Bit() ?
+				ModuleDefMD.Characteristics & ~Characteristics.Bit32Machine :
+				ModuleDefMD.Characteristics | Characteristics.Bit32Machine);
+			// Same as Write(): the module kind decides if it's a DLL
 			if (Options.IsExeFile)
 				ch &= ~Characteristics.Dll;
-			else
+			// A netmodule doesn't always have the flag, some compilers don't set it
+			else if (Options.ModuleKind != ModuleKind.NetModule || ModuleDefMD.GetKind() != ModuleKind.NetModule)
 				ch |= Characteristics.Dll;
 			return ch;
 		}
@@ -984,7 +984,7 @@ namespace dnlib.DotNet.Writer {
 			WriteUInt32(writer, peOptions.PointerToSymbolTable);
 			WriteUInt32(writer, peOptions.NumberOfSymbols);
 			writer.Position += 2;    // sizeof(SizeOfOptionalHeader)
-			writer.WriteUInt16((ushort)(peOptions.Characteristics ?? GetCharacteristics()));
+			writer.WriteUInt16((ushort)GetCharacteristics());
 
 			// Update optional header
 			writer.Position = optionalHeaderOffset;
