@@ -50,8 +50,8 @@ namespace dnlib.DotNet {
 		readonly Dictionary<string, string> tpa;
 		// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
 		readonly List<string> appPaths;
-		readonly List<string> preSearchPaths = [];
-		readonly List<string> postSearchPaths = [];
+		readonly ResolverSearchPaths preSearchPaths = [];
+		readonly ResolverSearchPaths postSearchPaths = [];
 		// Simple name + culture -> assembly. .NET loads one assembly with a simple name.
 		readonly Dictionary<string, AssemblyDef> cachedAssemblies = new(BinderNameComparer.Instance);
 		// Paths that aren't assemblies, they're not loaded again
@@ -61,7 +61,7 @@ namespace dnlib.DotNet {
 		// satellite fallback (it doesn't check them)
 		readonly HashSet<string> mismatchedPaths = new(StringComparer.Ordinal);
 		// Simple name + culture of assemblies that weren't found (like AssemblyResolver, they're not searched again,
-		// eg. many TypeRefs to a missing assembly with PreSearchPaths)
+		// eg. many TypeRefs to a missing assembly with PreSearchPaths, unless the search paths or the cache are changed)
 		readonly HashSet<string> notFound = new(BinderNameComparer.Instance);
 		// Assemblies whose version isn't checked: a framework's that doesn't match the roll forward settings (eg. .NET 9
 		// if the app needs .NET 10) and satellite assemblies found by the runtime's fallback (it doesn't check them)
@@ -157,13 +157,13 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Directories that are searched before the app's assemblies. Add them before assemblies are resolved: an
-		/// assembly that wasn't found isn't searched again (until <see cref="Clear()"/> is called).
+		/// assembly that was already found isn't searched again (until <see cref="Clear()"/> is called).
 		/// </summary>
 		public IList<string> PreSearchPaths => preSearchPaths;
 
 		/// <summary>
 		/// Directories that are searched after the app's assemblies. Add them before assemblies are resolved: an
-		/// assembly that wasn't found isn't searched again (until <see cref="Clear()"/> is called).
+		/// assembly that was already found isn't searched again (until <see cref="Clear()"/> is called).
 		/// </summary>
 		public IList<string> PostSearchPaths => postSearchPaths;
 
@@ -251,6 +251,9 @@ namespace dnlib.DotNet {
 
 			theLock.Enter();
 			try {
+				// Both lists are always checked (no ||)
+				if (preSearchPaths.ResetIsChanged() | postSearchPaths.ResetIsChanged())
+					notFound.Clear();
 				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context);
 			}
 			finally {
@@ -563,7 +566,7 @@ namespace dnlib.DotNet {
 			unlistedResourceRoots = unlisted;
 		}
 
-		static IEnumerable<string> GetSearchPathFiles(List<string> dirs, string simpleName, string culture) {
+		static IEnumerable<string> GetSearchPathFiles(ICollection<string> dirs, string simpleName, string culture) {
 			foreach (var dir in dirs.ToArray()) {
 				var dir2 = culture.Length == 0 ? dir : Combine(dir, culture);
 				if (dir2 is null)
@@ -708,7 +711,13 @@ namespace dnlib.DotNet {
 				if (cachedAssemblies.TryGetValue(key, out var cached))
 					return cached == asm;
 				cachedAssemblies[key] = asm;
+				// Also its satellite assemblies: they can be in its directory. The other missing assemblies aren't searched for
+				// again: a tool can add many files.
 				notFound.Remove(key);
+				if (notFound.Count != 0) {
+					var satelliteKey = UTF8String.ToSystemStringOrEmpty(asm.Name) + ".resources\0";
+					notFound.RemoveWhere(a => a.Length > satelliteKey.Length && BinderNameComparer.Instance.Equals(a.Substring(0, satelliteKey.Length), satelliteKey));
+				}
 				return true;
 			}
 			finally {

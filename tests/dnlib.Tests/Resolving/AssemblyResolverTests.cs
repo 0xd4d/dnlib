@@ -159,6 +159,86 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		// An assembly next to the module that references it is found without a search path
+		// An assembly that isn't found isn't searched for each time (eg. many TypeRefs to it), but it must be searched for
+		// again if it could be found now.
+		// Fixed in this commit: it was never found
+		[Theory]
+		[InlineData("AddToCache")]
+		[InlineData("PreSearchPaths")]
+		[InlineData("PostSearchPaths")]
+		[InlineData("replaced search path")]
+		[InlineData("FindExactMatch")]
+		[InlineData("ApplicationBase")]
+		public void AssemblyThatWasNotFoundIsFoundLater(string change) {
+			var libraryDirectory = Path.GetDirectoryName(WriteLibraryWithPublicKey("libs", LibraryName, "1.0.0.0"))!;
+			Directory.CreateDirectory(directory.GetPath("empty"));
+			var resolver = CreateResolver(change == "FindExactMatch" ? libraryDirectory : directory.GetPath("empty"));
+			resolver.FindExactMatch = change == "FindExactMatch";
+			var reference = CreateReferenceWithToken(LibraryName, "2.0.0.0");
+			try {
+				Assert.Null(resolver.Resolve(reference, sourceModule: null));
+				Assert.Null(resolver.Resolve(reference, sourceModule: null));
+
+				switch (change) {
+				case "AddToCache":
+					Assert.True(resolver.AddToCache(ModuleDefMD.Load(Path.Combine(libraryDirectory, LibraryName + ".dll"))));
+					break;
+				case "PreSearchPaths":
+					resolver.PreSearchPaths.Add(libraryDirectory);
+					break;
+				case "PostSearchPaths":
+					resolver.PostSearchPaths.Insert(0, libraryDirectory);
+					break;
+				case "replaced search path":
+					resolver.PreSearchPaths[0] = libraryDirectory;
+					break;
+				case "FindExactMatch":
+					resolver.FindExactMatch = false;
+					break;
+				case "ApplicationBase":
+					resolver.ApplicationBase = libraryDirectory;
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+
+				Assert.Equal(new Version(1, 0, 0, 0), resolver.Resolve(reference, sourceModule: null)?.Version);
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
+		// A tool can add many files: the missing assemblies with other names aren't searched for again
+		[Fact]
+		public void AddedAssemblyIsOnlyUsedForReferencesWithItsName() {
+			var libraryDirectory = directory.GetPath("libs");
+			Directory.CreateDirectory(libraryDirectory);
+			var resolver = CreateResolver(libraryDirectory);
+			var otherReference = CreateReferenceWithToken("Other", "1.0.0.0");
+			try {
+				Assert.Null(resolver.Resolve(CreateReferenceWithToken(LibraryName.ToUpperInvariant(), "2.0.0.0"), sourceModule: null));
+				Assert.Null(resolver.Resolve(otherReference, sourceModule: null));
+				WriteLibraryWithPublicKey("libs", "Other", "1.0.0.0");
+
+				var module = new ModuleDefUser(LibraryName + ".dll");
+				new AssemblyDefUser(LibraryName, new Version(1, 0, 0, 0), TestKey).Modules.Add(module);
+				Assert.True(resolver.AddToCache(module));
+
+				Assert.Same(module.Assembly, resolver.Resolve(CreateReferenceWithToken(LibraryName.ToUpperInvariant(), "2.0.0.0"), sourceModule: null));
+				Assert.Null(resolver.Resolve(otherReference, sourceModule: null));
+				// The same value isn't a change
+				resolver.UseGAC = resolver.UseGAC;
+				resolver.FindExactMatch = resolver.FindExactMatch;
+				Assert.Null(resolver.Resolve(otherReference, sourceModule: null));
+				resolver.PostSearchPaths.Add(directory.GetPath("empty"));
+				Assert.NotNull(resolver.Resolve(otherReference, sourceModule: null));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
 		[Fact]
 		public void AssemblyIsFoundNextToTheModuleThatReferencesIt() {
 			var libraryFile = WriteLibrary("app", LibraryName, "1.0.0.0");

@@ -1690,6 +1690,25 @@ namespace dnlib.Tests.Resolving {
 			asm.Modules.Add(new ModuleDefUser("Cached.dll"));
 			Assert.True(r.AddToCache(asm));
 			Assert.Same(asm, r.Resolve(new AssemblyRefUser("Cached"), null));
+
+			// Fixed in this commit: it wasn't searched again if a search path was added
+			var post = Path.Combine(temp.Path, "post");
+			WriteAssembly(Path.Combine(post, "InPostPath.dll"), "InPostPath", "1.0.0.0");
+			Assert.Null(r.Resolve(new AssemblyRefUser("InPostPath"), null));
+			r.PostSearchPaths.Add(post);
+			Assert.NotNull(r.Resolve(new AssemblyRefUser("InPostPath"), null));
+
+			// An added assembly: only its satellite assemblies are searched again (they can be in its directory)
+			var plugins = Path.Combine(temp.Path, "plugins");
+			WriteAssembly(Path.Combine(plugins, "Plugin.dll"), "Plugin", "1.0.0.0");
+			WriteAssembly(Path.Combine(plugins, "fr", "Plugin.resources.dll"), "Plugin.resources", "1.0.0.0", "fr");
+			var satellite = new AssemblyRefUser("Plugin.resources", new Version(1, 0, 0, 0), null, "fr");
+			Assert.Null(r.Resolve(satellite, null));
+			Assert.Null(r.Resolve(new AssemblyRefUser("Later2"), null));
+			WriteAssembly(Path.Combine(post, "Later2.dll"), "Later2", "1.0.0.0");
+			Assert.True(r.AddToCache(ModuleDefMD.Load(Path.Combine(plugins, "Plugin.dll"), r.DefaultModuleContext)));
+			Assert.NotNull(r.Resolve(satellite, null));
+			Assert.Null(r.Resolve(new AssemblyRefUser("Later2"), null));
 		}
 
 		[Theory]

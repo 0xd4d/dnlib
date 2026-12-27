@@ -30,9 +30,14 @@ namespace dnlib.DotNet {
 			"1.1", "1.0",
 		];
 		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = [];
+		// An assembly that wasn't found is a null value: it's not searched for again (see RemoveFailedResolves())
 		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new(StringComparer.OrdinalIgnoreCase);
-		readonly List<string> preSearchPaths = [];
-		readonly List<string> postSearchPaths = [];
+		// Simple name -> keys of the null values in cachedAssemblies
+		readonly Dictionary<string, List<string>> failedResolves = new(StringComparer.OrdinalIgnoreCase);
+		// true if a property that decides where an assembly is found was changed
+		volatile bool isSearchChanged;
+		readonly ResolverSearchPaths preSearchPaths = [];
+		readonly ResolverSearchPaths postSearchPaths = [];
 
 		// Replaced (never changed) when the application is changed: it's read without the lock
 		volatile Application? application;
@@ -273,7 +278,16 @@ namespace dnlib.DotNet {
 		/// A reference without a public key (token) is a reference to an assembly without a strong name. Like in the
 		/// CLR, its version isn't checked: every version of that assembly matches exactly, and the first one that's
 		/// found is used.</remarks>
-		public bool FindExactMatch { get; set; }
+		public bool FindExactMatch {
+			get => findExactMatch;
+			set {
+				if (findExactMatch == value)
+					return;
+				findExactMatch = value;
+				isSearchChanged = true;
+			}
+		}
+		volatile bool findExactMatch;
 
 		/// <summary>
 		/// <c>true</c> if resolved .NET framework assemblies can be redirected to the source
@@ -318,7 +332,16 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// true to search the Global Assembly Cache. Default value is true.
 		/// </summary>
-		public bool UseGAC { get; set; } = true;
+		public bool UseGAC {
+			get => useGAC;
+			set {
+				if (useGAC == value)
+					return;
+				useGAC = value;
+				isSearchChanged = true;
+			}
+		}
+		volatile bool useGAC = true;
 
 		/// <summary>
 		/// The directory of the .NET Framework application whose assemblies are resolved (its <c>.exe</c> file's
@@ -500,6 +523,7 @@ namespace dnlib.DotNet {
 				application = baseDirectory is null && configurationFile is null ? null : new Application(baseDirectory, configurationFile, runtimeVersion);
 				// They can have the paths of the old application
 				moduleSearchPaths.Clear();
+				RemoveFailedResolves();
 			}
 			finally {
 				theLock.Exit();
@@ -572,6 +596,11 @@ namespace dnlib.DotNet {
 
 			theLock.Enter();
 			try {
+				// Both lists are always checked (no ||)
+				if (isSearchChanged | preSearchPaths.ResetIsChanged() | postSearchPaths.ResetIsChanged()) {
+					isSearchChanged = false;
+					RemoveFailedResolves();
+				}
 				var resolvedAssembly = Resolve2(assembly, sourceModule, architecture);
 				if (resolvedAssembly is null) {
 					string asmName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
@@ -591,7 +620,7 @@ namespace dnlib.DotNet {
 				if (resolvedAssembly is null) {
 					// Make sure we don't search for this assembly again. This speeds up callers who
 					// keep asking for this assembly when trying to resolve many different TypeRefs
-					cachedAssemblies[GetAssemblyNameKey(assembly)] = null;
+					AddFailedResolve(assembly);
 					return null;
 				}
 
@@ -658,12 +687,45 @@ namespace dnlib.DotNet {
 			try {
 				if (cachedAssemblies.TryGetValue(asmKey, out var cachedAsm) && cachedAsm is not null)
 					return asm == cachedAsm;
+				// It can be the closest assembly of a reference with another version. Only a reference with its name can find it,
+				// the other missing assemblies aren't searched for again: a tool can add many files.
+				RemoveFailedResolves(UTF8String.ToSystemStringOrEmpty(asm.Name));
 				cachedAssemblies[asmKey] = asm;
 				return true;
 			}
 			finally {
 				theLock.Exit();
 			}
+		}
+
+		// The lock is held. The assemblies that weren't found could be found now: search for them again.
+		void RemoveFailedResolves() {
+			if (failedResolves.Count == 0)
+				return;
+			string[] names = [.. failedResolves.Keys];
+			foreach (string name in names)
+				RemoveFailedResolves(name);
+		}
+
+		void RemoveFailedResolves(string name) {
+			if (!failedResolves.TryGetValue(name, out var keys))
+				return;
+			failedResolves.Remove(name);
+			foreach (string key in keys) {
+				if (cachedAssemblies.TryGetValue(key, out var asm) && asm is null)
+					cachedAssemblies.Remove(key);
+			}
+		}
+
+		void AddFailedResolve(IAssembly assembly) {
+			var key = GetAssemblyNameKey(assembly);
+			if (cachedAssemblies.ContainsKey(key))
+				return;
+			cachedAssemblies.Add(key, null);
+			var name = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+			if (!failedResolves.TryGetValue(name, out var keys))
+				failedResolves.Add(name, keys = []);
+			keys.Add(key);
 		}
 
 		/// <summary>
@@ -713,6 +775,7 @@ namespace dnlib.DotNet {
 			try {
 				asms = [.. cachedAssemblies.Values];
 				cachedAssemblies.Clear();
+				failedResolves.Clear();
 				moduleSearchPaths.Clear();
 			}
 			finally {
