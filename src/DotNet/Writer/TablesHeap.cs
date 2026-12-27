@@ -173,6 +173,8 @@ namespace dnlib.DotNet.Writer {
 						!ParamPtrTable.IsEmpty ||
 						!EventPtrTable.IsEmpty ||
 						!PropertyPtrTable.IsEmpty ||
+						// Only used by EnC, and System.Reflection.Metadata doesn't accept it in a #~ heap
+						!ENCMapTable.IsEmpty ||
 						!(InterfaceImplTable.IsEmpty || InterfaceImplTable.IsSorted) ||
 						!(ConstantTable.IsEmpty || ConstantTable.IsSorted) ||
 						!(CustomAttributeTable.IsEmpty || CustomAttributeTable.IsSorted) ||

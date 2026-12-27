@@ -267,5 +267,24 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(GetStreamNames(original), GetStreamNames(written));
 			Assert.Equal(6, GetStreamNames(written).Length);
 		}
+
+		// A listener can add the rows. System.Reflection.Metadata doesn't read the table if it's in a #~ heap.
+		[Fact]
+		public void ENCMapTableNeedsUncompressedMetadata() {
+			using var module = ModuleDefMD.Load(CompiledImage);
+			var written = Write(module, options => options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.MDEndCreateTables)
+					e.Writer.Metadata.TablesHeap.ENCMapTable.Add(new RawENCMapRow(0x06000001));
+			});
+
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				Assert.False(writtenModule.Metadata.IsCompressed);
+				Assert.Equal(1U, writtenModule.TablesStream.ENCMapTable.Rows);
+				ModuleComparer.AssertEqual(module, writtenModule);
+			}
+			using var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(written));
+			var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+			Assert.Single(System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetEditAndContinueMapEntries(reader));
+		}
 	}
 }
