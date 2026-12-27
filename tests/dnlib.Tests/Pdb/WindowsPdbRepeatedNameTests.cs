@@ -49,12 +49,16 @@ namespace dnlib.Tests.Pdb {
 
 			Assert.Equal(new byte[] { 8 }, SourceLinkData(pdb));
 
-			// Now the entry at the other position is the last one
+			// Now the entry at the other position is the last one. The names are case sensitive.
 			entries[1] = new CraftedWindowsPdb.NamedStream(upper, first);
 			entries[2] = new CraftedWindowsPdb.NamedStream(lower, second);
 			entries[3] = new CraftedWindowsPdb.NamedStream(upper, third);
 			pdb = Create(nameData, entries, new Strings().ToTable(), null, null, [6], [7], [8]);
+			Assert.Equal(new byte[] { 7 }, SourceLinkData(pdb));
 
+			// The names are equal
+			nameData = Concat(NamesName, Encoding.ASCII.GetBytes("sourcelink\0sourcelink\0"));
+			pdb = Create(nameData, entries, new Strings().ToTable(), null, null, [6], [7], [8]);
 			Assert.Equal(new byte[] { 8 }, SourceLinkData(pdb));
 		}
 

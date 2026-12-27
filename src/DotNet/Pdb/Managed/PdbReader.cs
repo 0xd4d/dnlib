@@ -18,7 +18,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 	/// </summary>
 	sealed class PdbReader : SymbolReader {
 		MsfStream?[] streams = null!;
+		// All named streams except the document streams, see TryGetNamedStream()
 		Dictionary<string, uint> names = null!;
+		Dictionary<string, uint> namesIgnoreCase = null!;
 		// The names of the document streams ("/src/files/...") by their lower case names, see TryGetDocumentStream()
 		Dictionary<string, List<KeyValuePair<string, uint>>> documentStreamNames = null!;
 		// The string table's strings that have been read (key = name id, the position of the string)
@@ -72,6 +74,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			finally {
 				streams = null!;
 				names = null!;
+				namesIgnoreCase = null!;
 				documentStreamNames = null!;
 				strings = null!;
 				stringData = default;
@@ -190,7 +193,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var usedStreams = new HashSet<uint>();
 				for (int i = 1; ; i++) {
 					var name = "sourcelink$" + i.ToString(CultureInfo.InvariantCulture);
-					if (!names.TryGetValue(name, out uint streamId) || !usedStreams.Add(streamId) || TryGetRawFileData(name) is not { Length: > 0 } linkerData)
+					if (!TryGetNamedStream(name, out uint streamId) || !usedStreams.Add(streamId) || TryGetRawFileData(name) is not { Length: > 0 } linkerData)
 						break;
 					sourcelinkData.Add(linkerData);
 				}
@@ -214,7 +217,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		byte[]? TryGetRawFileData(string name) {
-			if (!names.TryGetValue(name, out uint streamId))
+			if (!TryGetNamedStream(name, out uint streamId))
 				return null;
 			if (streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId))
 				return null;
@@ -316,12 +319,15 @@ namespace dnlib.DotNet.Pdb.Managed {
 				}
 			}
 			nameEntries.Sort((a, b) => a.LastIndex.CompareTo(b.LastIndex));
-			names = new Dictionary<string, uint>(nameEntries.Count, StringComparer.OrdinalIgnoreCase);
+			names = new(StringComparer.Ordinal);
+			namesIgnoreCase = new(StringComparer.OrdinalIgnoreCase);
 			documentStreamNames = new(StringComparer.Ordinal);
 			foreach (var entry in nameEntries) {
-				names[entry.Name] = entry.StreamId;
-				if (!entry.Name.StartsWith(DocumentStreamNamePrefix, StringComparison.Ordinal))
+				if (!entry.Name.StartsWith(DocumentStreamNamePrefix, StringComparison.Ordinal)) {
+					names[entry.Name] = entry.StreamId;
+					namesIgnoreCase[entry.Name] = entry.StreamId;
 					continue;
+				}
 				var lowerCaseName = entry.Name.ToLowerInvariant();
 				if (!documentStreamNames.TryGetValue(lowerCaseName, out var list))
 					documentStreamNames.Add(lowerCaseName, list = new(1));
@@ -337,6 +343,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 				list.Add(new(entry.Name, entry.StreamId));
 			}
 		}
+
+		// The names are case sensitive in the native reader. If there's no such name, a name that only differs in case is used.
+		bool TryGetNamedStream(string name, out uint streamId) =>
+			names.TryGetValue(name, out streamId) || namesIgnoreCase.TryGetValue(name, out streamId);
 
 		const string DocumentStreamNamePrefix = "/src/files/";
 		const int MaxDocumentStreamNamesWithSameLowerCaseName = 16;
@@ -399,7 +409,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			totalStringSize = 0;
 			stringsAreTooBig = false;
 			// Without the strings, there are no file names and no sequence points, but the scopes can still be read
-			if (!names.TryGetValue("/names", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId)) {
+			if (!TryGetNamedStream("/names", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId)) {
 				stringData = default;
 				return;
 			}
@@ -546,7 +556,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// See microsoft-pdb: langapi/include/pdb.h / SrcHeaderBlock, SrcHeaderOut
 		List<uint> ReadSourceHeaderFileNameIds() {
 			var list = new List<uint>();
-			if (!names.TryGetValue("/src/headerblock", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId))
+			if (!TryGetNamedStream("/src/headerblock", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId))
 				return list;
 			var reader = GetStreamContent(streamId);
 			const uint SrcHeaderBlockSize = 64;

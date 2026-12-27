@@ -179,6 +179,21 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(new[] { data, data2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Select(a => a.FileBlob));
 		}
 
+		// The names of the streams are case sensitive in the native reader.
+		// Fixed in this commit: the last stream was used if the names only differ in case
+		[Theory]
+		[InlineData("srcsrv", "SRCSRV", 1)]
+		[InlineData("SRCSRV", "srcsrv", 2)]
+		[InlineData("other", "SRCSRV", 2)]
+		public void StreamWithTheExactNameIsUsed(string name1, string name2, byte expected) {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var names = new[] { new NamedStream(0, StringTableStream), new NamedStream(7, 6), new NamedStream((uint)(7 + name1.Length + 1), 7) };
+			var pdb = Create(Encoding.ASCII.GetBytes("/names\0" + name1 + "\0" + name2 + "\0"), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, [1], [2]);
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal(new[] { expected }, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceServerCustomDebugInfo>()).FileBlob);
+		}
+
 		// Fixed in this commit: each module created all functions in the stream, so a small file could use many GBs
 		[Fact]
 		public void StreamOfAModuleIsOnlyReadOnce() {
