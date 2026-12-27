@@ -218,7 +218,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 			var td = tdr.ResolveTypeDef();
 			bool isEnum = td is not null && td.IsEnum;
 			var underlyingEt = isEnum ? td!.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType() : ElementType.End;
-			value = FixWindowsPdbEnumValue(underlyingEt, value);
+			// A Windows PDB stores a small enum value as an Int16 or UInt16. PdbState converts the value when it reads the PDB, but
+			// it doesn't resolve types, so it can't convert the value of an enum that's defined in another assembly.
+			value = PdbState.FixWindowsPdbEnumValue(underlyingEt, value);
 			// The value says what the type code is, also if the type can be resolved and has another underlying type or
 			// isn't an enum: the reader doesn't resolve the type, so it can read such a constant
 			var et = GetPrimitiveElementType(value);
@@ -273,31 +275,6 @@ namespace dnlib.DotNet.Pdb.Portable {
 				writer.WriteBytes(data);
 			else if (value is not null)
 				helper.Error("Expected a null constant");
-		}
-
-		// A Windows PDB stores a Boolean, Char, SByte or Byte constant as an Int16 or UInt16. PdbState converts the
-		// value when it reads the PDB, but it doesn't resolve types, so it can't convert the value of an enum that's
-		// defined in another assembly. Here the enum's underlying type is known.
-		static object? FixWindowsPdbEnumValue(ElementType underlyingEt, object? value) {
-			switch (underlyingEt) {
-			case ElementType.Boolean:
-				if (value is short b)
-					return b != 0;
-				break;
-			case ElementType.Char:
-				if (value is ushort c)
-					return (char)c;
-				break;
-			case ElementType.I1:
-				if (value is short i1)
-					return (sbyte)i1;
-				break;
-			case ElementType.U1:
-				if (value is short u1)
-					return (byte)u1;
-				break;
-			}
-			return value;
 		}
 
 		static bool IsPrimitive(ElementType et) => et switch {

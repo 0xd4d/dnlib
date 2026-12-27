@@ -357,6 +357,29 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// A Windows PDB stores an SByte or Byte enum constant as an Int16, and the reader doesn't convert it if the enum is in
+		// another assembly: the writer does. A value that's too big (an invalid PDB) is truncated, it was an
+		// OverflowException in a checked build.
+		[Theory]
+		[InlineData(5)]
+		[InlineData(200)]
+		[InlineData(0x1234)]
+		[InlineData(-1)]
+		public void Int16ValueOfASmallEnumIsConverted(int value) {
+			var constants = WriteAndRead(module => {
+				var types = module.CorLibTypes;
+				return new[] {
+					new Constant("SByteEnum", CreateEnum(module, "SByteEnum", types.SByte), (short)value),
+					new Constant("ByteEnum", CreateEnum(module, "ByteEnum", types.Byte), (short)value),
+				};
+			}, out var writtenModule);
+
+			using (writtenModule) {
+				Assert.Equal(unchecked((sbyte)value), constants["SByteEnum"].Value);
+				Assert.Equal(unchecked((byte)value), constants["ByteEnum"].Value);
+			}
+		}
+
 		// A pointer or a by-ref constant (only possible in IL) has the type it points to, and no value (null)
 		[Fact]
 		public void PointerAndByRefConstants() {

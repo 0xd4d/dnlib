@@ -801,8 +801,12 @@ do_return:
 		internal bool IsReader(SymbolReader symbolReader) => ReferenceEquals(reader, symbolReader);
 
 		// A Windows PDB stores a Boolean, Char, SByte or Byte constant as an Int16 or UInt16
-		static object? FixWindowsPdbEnumValue(TypeDef enumType, object? value) {
-			switch (enumType.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType()) {
+		static object? FixWindowsPdbEnumValue(TypeDef enumType, object? value) =>
+			FixWindowsPdbEnumValue(enumType.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType(), value);
+
+		// A value that is too big for the type (an invalid PDB) is truncated
+		internal static object? FixWindowsPdbEnumValue(ElementType underlyingType, object? value) {
+			switch (underlyingType) {
 			case ElementType.Boolean:
 				if (value is short b)
 					return b != 0;
@@ -813,11 +817,11 @@ do_return:
 				break;
 			case ElementType.I1:
 				if (value is short i1)
-					return (sbyte)i1;
+					return unchecked((sbyte)i1);
 				break;
 			case ElementType.U1:
 				if (value is short u1)
-					return (byte)u1;
+					return unchecked((byte)u1);
 				break;
 			}
 			return value;
