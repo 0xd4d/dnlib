@@ -243,6 +243,86 @@ namespace dnlib.Tests.StrongNames {
 			Assert.Equal(ComImageFlags.StrongNameSigned, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 		}
 
+		static uint GetSignatureSize(byte[] image) {
+			using var module = ModuleDefMD.Load(image);
+			return module.Metadata.ImageCor20Header.StrongNameSignature.Size;
+		}
+
+		static byte[] Write(ModuleDefMD module, bool nativeWriter, Action<ModuleWriterOptionsBase> changeOptions) {
+			var stream = new MemoryStream();
+			if (nativeWriter) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				changeOptions(options);
+				module.NativeWrite(stream, options);
+			}
+			else {
+				var options = new ModuleWriterOptions(module);
+				changeOptions(options);
+				module.Write(stream, options);
+			}
+			return stream.ToArray();
+		}
+
+		// An assembly with a 1024-bit key that was migrated to a 2048-bit key. It isn't signed yet.
+		static byte[] CreateUnsignedMigratedAssembly(StrongNamePublicKey identityPublicKey, StrongNameKey identityKey, string? keyInAttribute = null) {
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			module.Assembly!.PublicKey = new PublicKey(identityPublicKey.CreatePublicKey());
+			module.Assembly.CreateAssemblySignatureKeyAttribute(identityPublicKey, identityKey, CreatePublicKey());
+			if (keyInAttribute is not null)
+				Assert.Single(module.Assembly.CustomAttributes, a => a.TypeFullName == "System.Reflection.AssemblySignatureKeyAttribute")
+					.ConstructorArguments[0] = new CAArgument(module.CorLibTypes.String, new UTF8String(keyInAttribute));
+			return Write(module, nativeWriter: false, options => { });
+		}
+
+		// The file is signed with the key in the attribute, so the room for the signature must have the size of that key
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void MigratedAssemblyThatIsNotSignedHasRoomForTheSignatureOfTheNewKey(bool nativeWriter, bool delaySign) {
+			var identityKey = new StrongNameKey(CreateKeyPair(1024));
+			var identityPublicKey = new StrongNamePublicKey(identityKey.PublicKey);
+			using var module = ModuleDefMD.Load(CreateUnsignedMigratedAssembly(identityPublicKey, identityKey));
+
+			var written = Write(module, nativeWriter, options => {
+				if (delaySign) {
+					options.DelaySign = true;
+					options.StrongNamePublicKey = identityPublicKey;
+				}
+			});
+
+			Assert.Equal(256U, GetSignatureSize(written));
+		}
+
+		[Theory, InlineData(""), InlineData("0"), InlineData("xyz!"), InlineData("00240000")]
+		public void InvalidKeyInTheSignatureKeyAttributeIsIgnored(string keyInAttribute) {
+			var identityKey = new StrongNameKey(CreateKeyPair(1024));
+
+			var written = CreateUnsignedMigratedAssembly(new StrongNamePublicKey(identityKey.PublicKey), identityKey, keyInAttribute);
+
+			Assert.Equal(128U, GetSignatureSize(written));
+		}
+
+		// The new public key is also written if DelaySign is false
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void NewPublicKeyWithoutDelaySignHasRoomForItsSignature(bool nativeWriter, bool hasOldKey) {
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			if (hasOldKey)
+				module.Assembly!.PublicKey = new PublicKey(new StrongNameKey(CreateKeyPair(1024)).PublicKey);
+
+			var written = Write(module, nativeWriter, options => options.StrongNamePublicKey = CreatePublicKey());
+
+			Assert.Equal(256U, GetSignatureSize(written));
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(new StrongNameKey(keyPair).PublicKey, writtenModule.Assembly!.PublicKey.Data);
+			Assert.Equal(ComImageFlags.None, writtenModule.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
+		}
+
 		static byte[] HexToBytes(string hex) {
 			var bytes = new byte[hex.Length / 2];
 			for (int i = 0; i < bytes.Length; i++)

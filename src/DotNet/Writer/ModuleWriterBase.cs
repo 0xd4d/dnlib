@@ -919,16 +919,42 @@ namespace dnlib.DotNet.Writer {
 			// The key is checked first since the assembly is signed if there's a key, even if DelaySign is true
 			if (TheOptions.StrongNameKey is not null)
 				strongNameSignature = new StrongNameSignature(TheOptions.StrongNameKey.SignatureSize);
-			else if (TheOptions.DelaySign && TheOptions.StrongNamePublicKey is not null) {
-				int len = TheOptions.StrongNamePublicKey.CreatePublicKey().Length - 0x20;
-				strongNameSignature = new StrongNameSignature(len > 0 ? len : 0x80);
-			}
-			else if (Module.Assembly is not null && !Module.Assembly.PublicKey.IsNullOrEmpty) {
-				int len = Module.Assembly.PublicKey.Data.Length - 0x20;
-				strongNameSignature = new StrongNameSignature(len > 0 ? len : 0x80);
-			}
+			// StrongNamePublicKey is the new public key of the assembly even if it isn't delay signed
+			else if (TheOptions.StrongNamePublicKey is not null && (TheOptions.DelaySign || Module.Assembly is not null))
+				strongNameSignature = new StrongNameSignature(GetEmptySignatureSize(TheOptions.StrongNamePublicKey.CreatePublicKey()));
+			else if (Module.Assembly is not null && !Module.Assembly.PublicKey.IsNullOrEmpty)
+				strongNameSignature = new StrongNameSignature(GetEmptySignatureSize(Module.Assembly.PublicKey.Data));
 			else if (((TheOptions.Cor20HeaderOptions.Flags ?? Module.Cor20HeaderFlags) & ComImageFlags.StrongNameSigned) != 0)
 				strongNameSignature = new StrongNameSignature(0x80);
+		}
+
+		// Gets the size of a signature that is created later, eg. by sn.exe
+		int GetEmptySignatureSize(byte[] publicKey) {
+			int len = GetSignatureKeySize();
+			if (len <= 0)
+				len = publicKey.Length - 0x20;
+			return len > 0 ? len : 0x80;
+		}
+
+		// If the assembly's key was migrated, the file is signed with the key in this attribute, not with the assembly's key.
+		// The new key is usually bigger. Returns 0 if there's no attribute or if its key is invalid.
+		int GetSignatureKeySize() {
+			var attribute = Module.Assembly?.CustomAttributes.Find("System.Reflection.AssemblySignatureKeyAttribute");
+			if (attribute is null || attribute.ConstructorArguments.Count == 0)
+				return 0;
+			var hexKey = attribute.ConstructorArguments[0].Value switch {
+				UTF8String utf8 => UTF8String.ToSystemString(utf8),
+				string str => str,
+				_ => null,
+			};
+			if (hexKey is null || Utils.ParseBytes(hexKey) is not byte[] key)
+				return 0;
+			try {
+				return new StrongNamePublicKey(key).Modulus.Length;
+			}
+			catch (InvalidKeyException) {
+				return 0;
+			}
 		}
 
 		/// <summary>
