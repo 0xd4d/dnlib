@@ -134,5 +134,22 @@ public static class Program {
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(shared));
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(notShared));
 		}
+
+		// NativeModuleWriter writes the bodies where they were, and two methods could share a body in the original file
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void NativeModuleWriterOnlySharesBodiesIfTheOptionIsSet(bool shareMethodBodies, bool optimizeImageSize) {
+			using var original = ModuleDefMD.Load(Write(CreateModule().Module, shareMethodBodies: true));
+			Assert.Equal(GetRva(original, "First"), GetRva(original, "Same"));
+			var stream = new MemoryStream();
+			original.NativeWrite(stream, new NativeModuleWriterOptions(original, optimizeImageSize) { ShareMethodBodies = shareMethodBodies });
+
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(shareMethodBodies, GetRva(module, "First") == GetRva(module, "Same"));
+			dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(original, module);
+		}
 	}
 }

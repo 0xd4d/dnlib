@@ -99,7 +99,7 @@ namespace dnlib.DotNet.Writer {
 			bool isAligned = methodBody.IsTiny || ((uint)origRva & (FAT_BODY_ALIGNMENT - 1)) == 0;
 			if (CanReuseOldBodyLocation && origRva != 0 && origSize != 0 && isAligned && methodBody.CanReuse(origRva, origSize) && IsReusableLocation!(origRva, origSize)) {
 				if (rvaToReusedMethod.TryGetValue((uint)origRva, out var reusedMethod)) {
-					if (methodBody.Equals(reusedMethod))
+					if (shareBodies && methodBody.Equals(reusedMethod))
 						return reusedMethod;
 				}
 				else {
