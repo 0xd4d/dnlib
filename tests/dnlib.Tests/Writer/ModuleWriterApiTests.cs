@@ -442,6 +442,83 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(0x11223344, peReader.PEHeaders.CoffHeader.TimeDateStamp);
 		}
 
+		static byte[] Write(Stream stream, Func<byte[]> getWrittenData, bool native, string kind) {
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+			options.PdbOptions &= ~PdbWriterOptions.Deterministic;
+			switch (kind) {
+			case "checksum":
+				options.AddCheckSum = true;
+				break;
+			case "signed":
+				options.InitializeStrongNameSigning(module, signingKey.Value);
+				break;
+			case "deterministic":
+				options.PdbOptions |= PdbWriterOptions.Deterministic;
+				break;
+			}
+			if (native)
+				module.NativeWrite(stream, (NativeModuleWriterOptions)options);
+			else
+				module.Write(stream, (ModuleWriterOptions)options);
+			return getWrittenData();
+		}
+		static readonly Lazy<byte[]> compiledImage = new(() => CSharpCompiler.Compile("public class C { public static int M() => 123; }").Image);
+		static readonly Lazy<StrongNameKey> signingKey = new(() => new StrongNameKey(StrongNames.StrongNameTests.CreateKeyPair()));
+
+		// The checksum, the signature and the timestamp are calculated from the written file
+		[Theory]
+		[InlineData(false, "plain")]
+		[InlineData(false, "checksum")]
+		[InlineData(false, "signed")]
+		[InlineData(false, "deterministic")]
+		[InlineData(true, "plain")]
+		[InlineData(true, "checksum")]
+		[InlineData(true, "signed")]
+		[InlineData(true, "deterministic")]
+		public void TheFileCanBeWrittenToAStreamThatCanNotBeRead(bool native, string kind) {
+			var memoryStream = new MemoryStream();
+			var expected = Write(memoryStream, memoryStream.ToArray, native, kind);
+
+			var writeOnlyStream = new WriteOnlyStream();
+			Assert.Equal(expected, Write(writeOnlyStream, writeOnlyStream.GetWrittenData, native, kind));
+
+			// This stream can seek but not read
+			using var directory = new TempDirectory();
+			var fileName = directory.GetPath("written.dll");
+			var fileStream = File.OpenWrite(fileName);
+			Assert.Equal(expected, Write(fileStream, () => {
+				Assert.Equal(expected.Length, fileStream.Position);
+				fileStream.Dispose();
+				return File.ReadAllBytes(fileName);
+			}, native, kind));
+		}
+
+		// The file can be too big for a MemoryStream
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void TheFileIsOnlyWrittenToMemoryFirstIfItMustBeRead(bool native, bool addCheckSum) {
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+			options.PdbOptions &= ~PdbWriterOptions.Deterministic;
+			options.AddCheckSum = addCheckSum;
+			using var directory = new TempDirectory();
+			using var stream = File.OpenWrite(directory.GetPath("written.dll"));
+			// The last event is raised after the file was copied to the user's stream
+			Stream? firstStream = null;
+			options.ProgressUpdated += (sender, e) => firstStream ??= e.Writer.DestinationStream;
+			ModuleWriterBase writer = native ? new NativeModuleWriter(module, (NativeModuleWriterOptions)options) : new ModuleWriter(module, (ModuleWriterOptions)options);
+			writer.Write(stream);
+
+			Assert.NotNull(firstStream);
+			Assert.Equal(!addCheckSum, ReferenceEquals(stream, firstStream));
+			Assert.Same(stream, writer.DestinationStream);
+			Assert.NotEqual(0, stream.Length);
+		}
+
 		[Fact]
 		public void TheProgressIsBetweenZeroAndOne() {
 			var created = CreateModule();

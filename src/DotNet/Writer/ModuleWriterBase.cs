@@ -586,9 +586,9 @@ namespace dnlib.DotNet.Writer {
 		public abstract ModuleWriterOptionsBase TheOptions { get; }
 
 		/// <summary>
-		/// Gets the destination stream. If a deterministic file is written to a stream that can't be read and
-		/// seeked, this is a temporary <see cref="MemoryStream"/> until the file has been written, and the
-		/// user's stream after it has been written (<see cref="ModuleWriterEvent.End"/>).
+		/// Gets the destination stream. If the user's stream can't seek, or if it can't be read and the file is deterministic,
+		/// gets a checksum or is signed, this is a temporary <see cref="MemoryStream"/> until the file has been written, and
+		/// the user's stream after it has been written (<see cref="ModuleWriterEvent.End"/>).
 		/// </summary>
 		/// <exception cref="InvalidOperationException"><see cref="ModuleWriterBase.Write(System.IO.Stream)"/> hasn't been called successfully yet. In a <see cref="ModuleWriterOptionsBase.WriterEvent"/> handler, it throws until the writer has created it.</exception>
 		public Stream DestinationStream => ModuleWriterBase.ThrowIfNotCreated(destStream, nameof(DestinationStream));
@@ -845,10 +845,13 @@ namespace dnlib.DotNet.Writer {
 					Error("Options.StrongNameKey must be null when delay signing the assembly");
 			}
 
-			// A deterministic file's timestamp is a hash of the file so the file is read back. If the user's
-			// stream can't do that, write the file to memory first.
+			// The writer seeks, and it reads the written file if it's deterministic, gets a checksum or is signed. If the
+			// user's stream can't do that, write the file to memory first. Don't do it if it's not needed: the file can be
+			// too big for a MemoryStream.
 			userDestStream = dest;
-			bool isBuffered = (TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0 && !(dest.CanRead && dest.CanSeek);
+			bool isRead = TheOptions.AddCheckSum || TheOptions.StrongNameKey is not null ||
+				(TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0;
+			bool isBuffered = !dest.CanSeek || (isRead && !dest.CanRead);
 			destStream = isBuffered ? new MemoryStream() : dest;
 			destStreamBaseOffset = destStream.Position;
 			try {
