@@ -2,12 +2,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.TestUtils;
 using Xunit;
 using FieldAttributes = dnlib.DotNet.FieldAttributes;
+using MethodImplAttributes = dnlib.DotNet.MethodImplAttributes;
 using TypeAttributes = dnlib.DotNet.TypeAttributes;
 
 namespace dnlib.Tests.Importing {
@@ -475,6 +478,44 @@ namespace dnlib.Tests.Importing {
 				var array = Assert.IsType<SZArraySig>(importer.ImportOrNull(new SZArraySig(type[0])));
 				Assert.Same(type[1], array.Next);
 			}
+		}
+
+		// The class of a reference to a global method of the target module itself is its global type: .NET and Mono can't load
+		// a ModuleRef to the module itself, only .NET Framework can
+		[Fact]
+		public void ReferenceToAGlobalMethodOfTheTargetModuleIsInItsGlobalType() {
+			var module = CreateModule("Global");
+			var types = module.CorLibTypes;
+			var globalMethod = new MethodDefUser("GlobalMethod", MethodSig.CreateStatic(types.Int32), MethodImplAttributes.IL, dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static) { Body = new CilBody() };
+			globalMethod.Body.Instructions.Add(OpCodes.Ldc_I4_7.ToInstruction());
+			globalMethod.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			module.GlobalType!.Methods.Add(globalMethod);
+			var type = new TypeDefUser("Ns", "Caller", types.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			module.Types.Add(type);
+			var importer = new Importer(module);
+			var references = new[] {
+				importer.Import((IMethod)globalMethod),
+				importer.Import(new MemberRefUser(module, "GlobalMethod", globalMethod.MethodSig, module.GlobalType)),
+				importer.Import(new MemberRefUser(module, "GlobalMethod", globalMethod.MethodSig, new ModuleRefUser(module, "Global.dll"))),
+			};
+			for (int i = 0; i < references.Length; i++) {
+				Assert.Same(module.GlobalType, Assert.IsType<MemberRef>(references[i], exactMatch: false).Class);
+				var caller = new MethodDefUser("Call" + i, MethodSig.CreateStatic(types.Int32), MethodImplAttributes.IL, dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static) { Body = new CilBody() };
+				caller.Body.Instructions.Add(OpCodes.Call.ToInstruction(references[i]));
+				caller.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				type.Methods.Add(caller);
+			}
+
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var loaded = new LoadedAssembly(stream.ToArray());
+			for (int i = 0; i < references.Length; i++)
+				Assert.Equal(7, loaded.Assembly.GetType("Ns.Caller")!.GetMethod("Call" + i)!.Invoke(null, null));
+
+			// A module of another assembly can have the same name
+			var other = new ModuleDefUser("Global.dll");
+			new AssemblyDefUser("Other").Modules.Add(other);
+			Assert.IsType<ModuleRef>(Assert.IsType<MemberRef>(new Importer(other).Import((IMethod)globalMethod), exactMatch: false).Class, exactMatch: false);
 		}
 
 		// A MemberRef is in a type, but it can also be in a ModuleRef (a global method or field of another module

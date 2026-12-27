@@ -470,9 +470,11 @@ namespace dnlib.DotNet {
 		// Module names are compared case insensitively, like the runtime and SigComparer do. A module ref has a file
 		// name, or if it refers to the manifest module, the name in its metadata.
 		readonly bool IsThisModule(ModuleRef? modRef) =>
-			modRef is not null &&
-			StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), UTF8String.ToSystemStringOrEmpty(modRef.Name)) &&
-			IsThisAssembly(modRef.DefinitionAssembly);
+			modRef is not null && IsThisModule(modRef.Name, modRef.DefinitionAssembly);
+
+		readonly bool IsThisModule(UTF8String? moduleRefName, IAssembly? asm) =>
+			StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), UTF8String.ToSystemStringOrEmpty(moduleRefName)) &&
+			IsThisAssembly(asm);
 
 		// Like CreateScopeReference(): an assembly with the name of this module's assembly (compared case
 		// insensitively, like the runtime and SigComparer do) is this module's assembly, whatever its version,
@@ -760,11 +762,11 @@ namespace dnlib.DotNet {
 			return gim;
 		}
 
-		readonly ModuleRefUser? GetModuleParent(Module module2) {
+		readonly IMemberRefParent? GetModuleParent(Module module2) {
 			if (!IsThisAssembly(module2))
 				return null;
 			// A module ref has a file name, or if it refers to the manifest module, the name in its metadata
-			return module.UpdateRowId(new ModuleRefUser(module, ModuleDefMD.GetModuleRefName(module2)));
+			return CreateGlobalTypeReference(ModuleDefMD.GetModuleRefName(module2), module.Assembly);
 		}
 
 		readonly bool IsThisAssembly(Module module2) {
@@ -1362,9 +1364,15 @@ namespace dnlib.DotNet {
 			if (type is null)
 				return null;
 			if (type.IsGlobalModuleType)
-				return module.UpdateRowId(new ModuleRefUser(module, type.Module?.GetModuleRefName()));
+				return CreateGlobalTypeReference(type.Module?.GetModuleRefName(), type.Module?.Assembly);
 			return ImportOrNull(type);
 		}
+
+		// The global type of another module is referenced by a ModuleRef. If it's this module, it must be the TypeDef: only
+		// .NET Framework can load a ModuleRef to the module itself.
+		readonly IMemberRefParent CreateGlobalTypeReference(UTF8String? moduleRefName, IAssembly? asm) =>
+			IsThisModule(moduleRefName, asm) && module.GlobalType is TypeDef globalType ? globalType :
+			module.UpdateRowId(new ModuleRefUser(module, moduleRefName));
 
 		/// <summary>
 		/// Imports a <see cref="MethodDef"/> as an <see cref="IMethod"/>
@@ -1448,13 +1456,11 @@ namespace dnlib.DotNet {
 
 		IMemberRefParent? ImportOrNull(IMemberRefParent? parent) {
 			if (parent is ITypeDefOrRef tdr) {
-				if (tdr is TypeDef td && td.IsGlobalModuleType)
-					return module.UpdateRowId(new ModuleRefUser(module, td.Module?.GetModuleRefName()));
-				return ImportOrNull(tdr);
+				return tdr is TypeDef td ? ImportParent(td) : ImportOrNull(tdr);
 			}
 
 			if (parent is ModuleRef modRef)
-				return module.UpdateRowId(new ModuleRefUser(module, modRef.Name));
+				return CreateGlobalTypeReference(modRef.Name, modRef.DefinitionAssembly);
 
 			if (parent is MethodDef method) {
 				// The parent can only be a method of this module. Else the parent is the method's class, like any other reference
