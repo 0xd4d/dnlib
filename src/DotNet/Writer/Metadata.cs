@@ -2307,6 +2307,7 @@ namespace dnlib.DotNet.Writer {
 			public MethodDef Method;
 			public uint MethodRid;
 			public PdbScope Scope;
+			public PdbImportScope? ImportScope;
 			public uint ScopeStart;
 			public uint ScopeLength;
 			public int Index;
@@ -2333,12 +2334,14 @@ namespace dnlib.DotNet.Writer {
 			List<MethodScopeDebugInfo>? methodScopeDebugInfos;
 			List<PdbScope>? scopeStack;
 			List<uint>? scopeParentRanges;
+			List<PdbImportScope?>? scopeParentImports;
 			HashSet<PdbScope>? visitedScopes;
 			SerializerMethodContext? serializerMethodContext;
 			if (debugMetadata is null) {
 				methodScopeDebugInfos = null;
 				scopeStack = null;
 				scopeParentRanges = null;
+				scopeParentImports = null;
 				visitedScopes = null;
 				serializerMethodContext = null;
 			}
@@ -2346,6 +2349,7 @@ namespace dnlib.DotNet.Writer {
 				methodScopeDebugInfos = [];
 				scopeStack = [];
 				scopeParentRanges = [];
+				scopeParentImports = [];
 				visitedScopes = [];
 				serializerMethodContext = AllocSerializerMethodContext();
 			}
@@ -2420,12 +2424,19 @@ namespace dnlib.DotNet.Writer {
 									scopeParentRanges!.Clear();
 									scopeParentRanges.Add(0);
 									scopeParentRanges.Add(uint.MaxValue);
+									// The import scope of the parent of every scope in scopeStack
+									scopeParentImports!.Clear();
+									scopeParentImports.Add(null);
 									while (scopeStack.Count > 0) {
 										var scope = scopeStack[scopeStack.Count - 1];
 										scopeStack.RemoveAt(scopeStack.Count - 1);
 										uint parentEnd = scopeParentRanges[scopeParentRanges.Count - 1];
 										uint parentStart = scopeParentRanges[scopeParentRanges.Count - 2];
 										scopeParentRanges.RemoveRange(scopeParentRanges.Count - 2, 2);
+										// A debugger only uses the import scope of the innermost scope. If it has none, there
+										// are no imports at all, eg. in a new scope that the user added.
+										var importScope = scope?.ImportScope ?? scopeParentImports[scopeParentImports.Count - 1];
+										scopeParentImports.RemoveAt(scopeParentImports.Count - 1);
 										if (scope is null) {
 											Error("PDB scope is null");
 											continue;
@@ -2460,6 +2471,7 @@ namespace dnlib.DotNet.Writer {
 											scopeStack.Add(childScopes[j]);
 											scopeParentRanges.Add(scopeStart);
 											scopeParentRanges.Add(scopeEnd);
+											scopeParentImports.Add(importScope);
 										}
 										// The length of a scope can't be 0. A scope without instructions isn't written,
 										// its locals couldn't be seen at any instruction.
@@ -2469,6 +2481,7 @@ namespace dnlib.DotNet.Writer {
 											Method = method,
 											MethodRid = rid,
 											Scope = scope,
+											ImportScope = importScope,
 											ScopeStart = scopeStart,
 											ScopeLength = scopeEnd - scopeStart,
 											Index = methodScopeDebugInfos.Count,
@@ -2522,7 +2535,7 @@ namespace dnlib.DotNet.Writer {
 					}
 					scopeEnds.Add(scopeEnd);
 					uint localScopeRid = (uint)debugMetadata.localScopeInfos.infos.Count + 1;
-					var row = new RawLocalScopeRow(info.MethodRid, AddImportScope(info.Scope.ImportScope),
+					var row = new RawLocalScopeRow(info.MethodRid, AddImportScope(info.ImportScope),
 						(uint)debugMetadata.tablesHeap.LocalVariableTable.Rows + 1,
 						(uint)debugMetadata.tablesHeap.LocalConstantTable.Rows + 1,
 						info.ScopeStart, scopeEnd - info.ScopeStart);

@@ -451,6 +451,29 @@ public enum CharEnum : ushort { }
 				Assert.Equal(originalScopeCount + 1, CountScopes(DebugInfoSource.GetRootScope(module, "Sum")));
 		}
 
+		// Fixed in this commit: a debugger uses the import scope of the innermost scope, so a new scope without one hid the
+		// imports of its parent scope
+		[Fact]
+		public void ScopeWithoutAnImportScopeHasTheImportScopeOfItsParent() {
+			var written = ChangeAndWrite(module => {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				var root = body.PdbMethod!.Scope!;
+				root.Scopes.Clear();
+				var scope = new PdbScope { Start = body.Instructions[1], End = body.Instructions[4] };
+				scope.Scopes.Add(new PdbScope { Start = body.Instructions[2], End = body.Instructions[3] });
+				root.Scopes.Add(scope);
+				root.Scopes.Add(new PdbScope { Start = body.Instructions[4], End = body.Instructions[5], ImportScope = new PdbImportScope() });
+			});
+
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var writtenRoot = DebugInfoSource.GetRootScope(writtenModule, "Sum");
+			Assert.NotNull(writtenRoot.ImportScope);
+			Assert.Equal(2, writtenRoot.Scopes.Count);
+			Assert.Same(writtenRoot.ImportScope, writtenRoot.Scopes[0].ImportScope);
+			Assert.Same(writtenRoot.ImportScope, Assert.Single(writtenRoot.Scopes[0].Scopes).ImportScope);
+			Assert.NotSame(writtenRoot.ImportScope, writtenRoot.Scopes[1].ImportScope);
+		}
+
 		// Custom debug info of a kind that dnlib doesn't know
 		sealed class UnknownKindOfInfo : PdbCustomDebugInfo {
 			public override PdbCustomDebugInfoKind Kind => (PdbCustomDebugInfoKind)12345;
