@@ -141,16 +141,22 @@ namespace dnlib.DotNet {
 		public abstract byte[]? GetBlob();
 
 		/// <summary>
-		/// Returns the .NET Framework 1.x XML string or null if it's not a .NET Framework 1.x format
+		/// Returns the .NET Framework 1.x XML string or null if it's not a .NET Framework 1.x format. It's only that format if
+		/// it was read from a blob with that format or if the attribute was created by
+		/// <see cref="SecurityAttribute.CreateFromXml(ModuleDef, string)"/>.
 		/// </summary>
 		/// <returns></returns>
 		public string? GetNet1xXmlString() => GetNet1xXmlStringInternal(SecurityAttributes);
 
-		internal static string? GetNet1xXmlStringInternal(IList<SecurityAttribute>? secAttrs) {
+		internal static string? GetNet1xXmlStringInternal(IList<SecurityAttribute>? secAttrs, bool isNet1xXmlIfUnknown = false) {
 			if (secAttrs is null || secAttrs.Count != 1)
 				return null;
 			var sa = secAttrs[0];
-			if (sa is null || sa.TypeFullName != "System.Security.Permissions.PermissionSetAttribute")
+			// The .NET Framework 2.0 format can have the same attribute: [PermissionSet(SecurityAction.Demand, XML = "...")]
+			if (sa is null || !(sa.IsNet1xXml ?? isNet1xXmlIfUnknown))
+				return null;
+			// The user could've changed it to an attribute that isn't XML text
+			if (sa.TypeFullName != "System.Security.Permissions.PermissionSetAttribute")
 				return null;
 			if (sa.NamedArguments.Count != 1)
 				return null;

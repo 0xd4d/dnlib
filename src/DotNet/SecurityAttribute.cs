@@ -11,6 +11,13 @@ namespace dnlib.DotNet {
 		ITypeDefOrRef attrType;
 
 		/// <summary>
+		/// <c>true</c> if it's the XML text of a .NET Framework 1.x permission set, see <see cref="CreateFromXml"/>. The
+		/// same attribute can also be in a .NET Framework 2.0 permission set (<c>false</c>), and .NET Framework doesn't
+		/// treat both the same way. It's <c>null</c> if it was created with a constructor.
+		/// </summary>
+		internal bool? IsNet1xXml { get; set; }
+
+		/// <summary>
 		/// Gets/sets the attribute type. It's never <c>null</c>, it's the invalid type reference
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if its name couldn't be read or if it was set to
 		/// <c>null</c>.
@@ -73,7 +80,10 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Creates a <see cref="SecurityAttribute"/> from an XML string.
+		/// Creates a <see cref="SecurityAttribute"/> from an XML string. If it's the only attribute of a
+		/// <see cref="DeclSecurity"/>, it's written in the .NET Framework 1.x format (the XML text). Use a constructor to
+		/// create a <c>PermissionSetAttribute</c> that is written in the .NET Framework 2.0 format, like C# compilers do
+		/// (or as XML text if it's a module for CLR 1.x, which can't read the other format).
 		/// </summary>
 		/// <param name="module">Owner module</param>
 		/// <param name="xml">XML</param>
@@ -83,7 +93,7 @@ namespace dnlib.DotNet {
 			var utf8Xml = new UTF8String(xml);
 			var namedArg = new CANamedArgument(false, module.CorLibTypes.String, "XML", new CAArgument(module.CorLibTypes.String, utf8Xml));
 			var list = new List<CANamedArgument> { namedArg };
-			return new SecurityAttribute(attrType, list);
+			return new SecurityAttribute(attrType, list) { IsNet1xXml = true };
 		}
 
 		/// <summary>

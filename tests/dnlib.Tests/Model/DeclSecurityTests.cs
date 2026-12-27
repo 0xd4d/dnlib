@@ -18,7 +18,8 @@ namespace dnlib.Tests.Model {
 	/// in the metadata: all attributes of a type, method or assembly with the same action are one row of
 	/// the DeclSecurity table, with a blob that has the attributes' types and properties. .NET Framework 1.x
 	/// wrote the blob as the XML text of a permission set (UTF-16); dnlib reads that as one
-	/// <c>PermissionSetAttribute</c> with the property <c>XML</c> and writes it as XML again.
+	/// <c>PermissionSetAttribute</c> with the property <c>XML</c> and writes it as XML again. Compilers for later
+	/// versions can write the same attribute in the binary format, and then it stays in that format.
 	/// </summary>
 	public class DeclSecurityTests {
 		const string Source = @"
@@ -198,10 +199,111 @@ public class WithoutSecurity {
 			using (var module = ModuleDefMD.Load(written)) {
 				var declSecurity = Assert.Single(module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities);
 				Assert.Equal((byte)'.', declSecurity.GetBlob()![0]);
-				Assert.Equal(xml, declSecurity.GetNet1xXmlString());
+				Assert.Null(declSecurity.GetNet1xXmlString());
 				var attribute = Assert.Single(declSecurity.SecurityAttributes);
 				Assert.Equal("System.Security.Permissions.PermissionSetAttribute", attribute.TypeFullName);
+				Assert.Equal(xml, (UTF8String)Assert.Single(attribute.NamedArguments).Value!);
 			}
+		}
+
+		// Fixed in this commit: C# compilers write [PermissionSet(SecurityAction.Demand, XML = "...")] in the binary
+		// format, but it was written as XML text because it has the same model. .NET Framework doesn't treat them the same way: it doesn't enforce a demand of a
+		// permission that isn't a code access permission if it's XML text, and reflection doesn't return the attribute.
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(true, false)]
+		[InlineData(false, true)]
+		[InlineData(true, true)]
+		public void PermissionSetAttributeWithXmlStaysInTheFormatItWasReadFrom(bool isNet1x, bool editXml) {
+			const string NewXml = "<PermissionSet class='System.Security.PermissionSet' version='1' Unrestricted='true'/>";
+			byte[] original;
+			using (var module = ModuleDefMD.Load(image)) {
+				var attribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
+				if (!isNet1x)
+					attribute = new SecurityAttribute(attribute.AttributeType, attribute.NamedArguments);
+				module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities.Add(new DeclSecurityUser(SecurityAction.Demand, [attribute]));
+				var stream = new MemoryStream();
+				module.Write(stream);
+				original = stream.ToArray();
+			}
+
+			byte[] originalBlob, written;
+			using (var module = ModuleDefMD.Load(original)) {
+				var declSecurity = Assert.Single(module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities);
+				originalBlob = declSecurity.GetBlob()!;
+				Assert.Equal(isNet1x ? (byte)'<' : (byte)'.', originalBlob[0]);
+				Assert.Equal(isNet1x ? PermissionSetXml : null, declSecurity.GetNet1xXmlString());
+				var attribute = Assert.Single(declSecurity.SecurityAttributes);
+				Assert.Equal("System.Security.Permissions.PermissionSetAttribute", attribute.TypeFullName);
+				if (editXml)
+					Assert.Single(attribute.NamedArguments).Argument = new CAArgument(module.CorLibTypes.String, NewXml);
+				var stream = new MemoryStream();
+				module.Write(stream);
+				written = stream.ToArray();
+			}
+
+			using (var module = ModuleDefMD.Load(written)) {
+				var declSecurity = Assert.Single(module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities);
+				Assert.Equal(originalBlob[0], declSecurity.GetBlob()![0]);
+				if (editXml) {
+					Assert.Equal(isNet1x ? NewXml : null, declSecurity.GetNet1xXmlString());
+					Assert.Equal(NewXml, (UTF8String)Assert.Single(Assert.Single(declSecurity.SecurityAttributes).NamedArguments).Value!);
+				}
+				else
+					Assert.Equal(originalBlob, declSecurity.GetBlob());
+			}
+		}
+
+		// The XML text of a .NET Framework 1.x permission set is only one attribute. If there's another one, or if it has
+		// another property, it's written in the binary format.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void PermissionSetXmlWithMoreAttributesOrPropertiesIsWrittenInTheBinaryFormat(bool addAttribute) {
+			using var module = ModuleDefMD.Load(image);
+			var types = module.CorLibTypes;
+			var xmlAttribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
+			var attributes = new List<SecurityAttribute> { xmlAttribute };
+			if (addAttribute)
+				attributes.Add(new SecurityAttribute(types.GetTypeRef("System.Security.Permissions", "SecurityPermissionAttribute")));
+			else
+				xmlAttribute.NamedArguments.Add(new CANamedArgument(false, types.Boolean, "Unrestricted", new CAArgument(types.Boolean, true)));
+
+			var blob = dnlib.DotNet.Writer.DeclSecurityWriter.Write(module, attributes, new ThrowingWriterError());
+
+			Assert.Equal((byte)'.', blob[0]);
+			var read = DeclSecurityReader.Read(module, blob);
+			Assert.Equal(attributes.Count, read.Count);
+			Assert.Equal(xmlAttribute.NamedArguments.Count, read[0].NamedArguments.Count);
+		}
+
+		// CLR 1.x can't read the binary format, so an attribute that was created with a constructor is XML text if the module is
+		// for CLR 1.x. An attribute that was read from the binary format isn't changed.
+		[Theory]
+		[InlineData(dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_10, '<')]
+		[InlineData(dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_11, '<')]
+		[InlineData(dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20, '.')]
+		[InlineData(dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40, '.')]
+		public void PermissionSetAttributeWithXmlIsXmlTextIfTheModuleIsForClr1x(string runtimeVersion, char firstBlobByte) {
+			var module = new ModuleDefUser("Test.dll") { RuntimeVersion = runtimeVersion };
+			var xmlAttribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
+			var attribute = new SecurityAttribute(xmlAttribute.AttributeType, xmlAttribute.NamedArguments);
+			byte[] Write(IList<SecurityAttribute> attributes) => dnlib.DotNet.Writer.DeclSecurityWriter.Write(module, attributes, new ThrowingWriterError());
+
+			var blob = Write([attribute]);
+			Assert.Equal((byte)firstBlobByte, blob[0]);
+			Assert.Equal(blob, Write(DeclSecurityReader.Read(module, blob)));
+
+			module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40;
+			var binaryBlob = Write([attribute]);
+			Assert.Equal((byte)'.', binaryBlob[0]);
+			var read = DeclSecurityReader.Read(module, binaryBlob);
+			module.RuntimeVersion = runtimeVersion;
+			Assert.Equal(binaryBlob, Write(read));
+		}
+
+		sealed class ThrowingWriterError : dnlib.DotNet.Writer.IWriterError {
+			public void Error(string message) => throw new InvalidOperationException(message);
 		}
 
 		// The security attribute [PrincipalPermission(SecurityAction.Demand, Name = userName)]: the method can only be
@@ -259,9 +361,39 @@ public class WithoutSecurity {
 				module.Write(stream);
 				written = stream.ToArray();
 			}
+			AssertMethodIsDenied(written, asXml ? '<' : '.', isDenied);
+		}
+
+		// The same XML in an attribute of the binary format is enforced with Demand
+		[Theory]
+		[InlineData("NoSuchUser", true)]
+		[InlineData(null, false)]
+		public void NetFrameworkEnforcesAWrittenPermissionSetAttributeWithXml(string? userName, bool isDenied) {
+			Assert.SkipWhen(Reading.ClrReaderComparison.IsDotNet || Reading.ClrReaderComparison.IsMono, "Only .NET Framework enforces security attributes");
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				var method = module.Find("WithoutSecurity", isReflectionName: true)!.FindMethod("Method")!;
+				var xmlAttribute = CreatePrincipalPermission(module, userName, asXml: true);
+				var attribute = new SecurityAttribute(xmlAttribute.AttributeType, xmlAttribute.NamedArguments);
+				method.DeclSecurities.Add(new DeclSecurityUser(SecurityAction.Demand, [attribute]));
+				method.HasSecurity = true;
+				var stream = new MemoryStream();
+				module.Write(stream);
+				written = stream.ToArray();
+			}
+			// Read and write it again
+			using (var module = ModuleDefMD.Load(written)) {
+				var stream = new MemoryStream();
+				module.Write(stream);
+				written = stream.ToArray();
+			}
+			AssertMethodIsDenied(written, '.', isDenied);
+		}
+
+		static void AssertMethodIsDenied(byte[] written, char firstBlobByte, bool isDenied) {
 			using (var module = ModuleDefMD.Load(written)) {
 				var blob = module.Find("WithoutSecurity", isReflectionName: true)!.FindMethod("Method")!.DeclSecurities.Single().GetBlob()!;
-				Assert.Equal(asXml ? (byte)'<' : (byte)'.', blob[0]);
+				Assert.Equal((byte)firstBlobByte, blob[0]);
 			}
 
 			using var loaded = new LoadedAssembly(written);
@@ -299,11 +431,24 @@ public class WithoutSecurity {
 			// The value must be a string
 			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [
 				new(false, types.String, "XML", new CAArgument(types.Int32, 1)) ])));
+			// The same attribute in the binary format, see PermissionSetAttributeWithXmlStaysInTheFormatItWasReadFrom()
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [xmlAttribute.NamedArguments[0]])));
+
+			// An attribute that was XML text and that the user changed
+			SecurityAttribute Edit(Action<SecurityAttribute> edit) {
+				var attribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
+				edit(attribute);
+				return attribute;
+			}
 			// The value can be a string too
-			var withString = new CANamedArgument(false, types.String, "XML", new CAArgument(types.String, PermissionSetXml));
-			Assert.Equal(PermissionSetXml, GetXml(new SecurityAttribute(permissionSetAttribute, [withString])));
-			var withInt32 = new CANamedArgument(false, types.String, "XML", new CAArgument(types.String, 123));
-			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [withInt32])));
+			Assert.Equal(PermissionSetXml, GetXml(Edit(a => a.NamedArguments[0].Argument = new CAArgument(types.String, PermissionSetXml))));
+			Assert.Null(GetXml(Edit(a => a.NamedArguments[0].Argument = new CAArgument(types.String, 123))));
+			Assert.Null(GetXml(Edit(a => a.NamedArguments[0].Argument = new CAArgument(types.Int32, 1))));
+			Assert.Null(GetXml(Edit(a => a.NamedArguments[0] = name)));
+			Assert.Null(GetXml(Edit(a => a.NamedArguments[0] = xmlField)));
+			Assert.Null(GetXml(Edit(a => a.NamedArguments.Add(name))));
+			Assert.Null(GetXml(Edit(a => a.NamedArguments.Clear())));
+			Assert.Null(GetXml(Edit(a => a.AttributeType = otherAttribute)));
 		}
 
 		// A blob that doesn't start with '.' is UTF-16 text. A binary blob that can't be read has no attributes.
