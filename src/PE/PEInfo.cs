@@ -107,8 +107,11 @@ namespace dnlib.PE {
 
 			// In a section
 			var section = ToImageSectionHeader(offset);
-			if (section is not null)
-				return (uint)(offset - section.PointerToRawData) + section.VirtualAddress;
+			if (section is not null) {
+				// A bogus VirtualAddress can put the data past 4 GB: no RVA, it isn't wrapped to a small RVA (other data)
+				ulong rva = (ulong)section.VirtualAddress + (uint)(offset - section.PointerToRawData);
+				return rva <= uint.MaxValue ? (RVA)rva : 0;
+			}
 
 			// In pe additional data, like digital signature, won't be loaded into memory
 			// The last section header isn't necessarily the one with the last file data (eg. it could be .bss)
@@ -167,7 +170,7 @@ namespace dnlib.PE {
 			var optHdr = ImageNTHeaders.OptionalHeader;
 			uint alignment = optHdr.SectionAlignment;
 			if (ImageSectionHeaders.Length == 0)
-				return (uint)AlignUp(optHdr.SizeOfHeaders, alignment);
+				return alignment == 0 ? optHdr.SizeOfHeaders : (uint)Math.Min(AlignUp(optHdr.SizeOfHeaders, alignment), uint.MaxValue);
 
 			// Section headers must be in ascending order and adjacent
 			var section = ImageSectionHeaders[ImageSectionHeaders.Length - 1];

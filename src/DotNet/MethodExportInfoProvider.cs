@@ -126,6 +126,8 @@ namespace dnlib.DotNet {
 			if (exportDirOffset == 0)
 				return [];
 			reader.Position = (uint)exportDirOffset;
+			if (reader.BytesLeft < 16)
+				return [];
 			// Skip Characteristics(4), TimeDateStamp(4), MajorVersion(2), MinorVersion(2), Name(4)
 			reader.Position += 16;
 			uint ordinalBase = reader.ReadUInt32();

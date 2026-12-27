@@ -9,6 +9,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using dnlib.IO;
 using dnlib.PE;
+using dnlib.Tests.IO;
 using dnlib.TestUtils;
 using dnlib.W32Resources;
 using Xunit;
@@ -377,6 +378,58 @@ namespace dnlib.Tests.Loading {
 				var r = ByteArrayDataReaderFactory.CreateReader(data);
 				return new ImageOptionalHeader64(ref r, 0xF0, verify: true);
 			});
+		}
+
+		static int GetPEHeaderOffset(byte[] image) => LittleEndian.ToInt32(image, 0x3C);
+		static int GetSectionHeadersOffset(byte[] image) => GetPEHeaderOffset(image) + 24 + LittleEndian.ToUInt16(image, GetPEHeaderOffset(image) + 20);
+
+		// The data of a section with a bogus address can be past 4 GB. It wrapped around to a small RVA (or it was an
+		// OverflowException in a checked build).
+		[Fact]
+		public void DataPast4GBHasNoRva() {
+			var image = (byte[])Image.Clone();
+			int section = GetSectionHeadersOffset(image);
+			uint fileOffset = LittleEndian.ToUInt32(image, section + 20);
+			LittleEndian.GetBytes(0xFFFFFFF0U).CopyTo(image, section + 12);
+
+			using var peImage = new PEImage(image, verify: false);
+			Assert.Equal((RVA)0xFFFFFFF0, peImage.ToRVA((FileOffset)fileOffset));
+			Assert.Equal((RVA)0xFFFFFFFF, peImage.ToRVA((FileOffset)fileOffset + 15));
+			Assert.Equal((RVA)0, peImage.ToRVA((FileOffset)fileOffset + 16));
+			Assert.Equal((RVA)0, peImage.ToRVA((FileOffset)fileOffset + 0x100));
+		}
+
+		// The size of an image in memory without sections is the size of its headers. It was 0 if it didn't fit in 32 bits or if
+		// SectionAlignment is 0 (or it was an OverflowException in a checked build).
+		[Theory]
+		[InlineData(0x400U, 0x1000U, 0x1000U)]
+		[InlineData(0xFFFFFFFFU, 0x1000U, 0xFFFFFFFFU)]
+		[InlineData(0x400U, 0U, 0x400U)]
+		[InlineData(0U, 0U, 0U)]
+		public void SizeOfAnImageWithoutSections(uint sizeOfHeaders, uint sectionAlignment, uint expected) {
+			var image = (byte[])Image.Clone();
+			int peHeader = GetPEHeaderOffset(image);
+			LittleEndian.GetBytes((ushort)0).CopyTo(image, peHeader + 6);
+			LittleEndian.GetBytes(sectionAlignment).CopyTo(image, peHeader + 24 + 32);
+			LittleEndian.GetBytes(sizeOfHeaders).CopyTo(image, peHeader + 24 + 60);
+
+			var reader = ByteArrayDataReaderFactory.CreateReader(image);
+			Assert.Equal(expected, new PEInfo(ref reader, verify: false, isMemoryLayout: true).GetImageSize());
+		}
+
+		// The section headers would be past 4 GB. They were read from the start of the file (or it was an OverflowException in a
+		// checked build).
+		[Fact]
+		public void OptionalHeaderThatEndsPast4GBIsInvalid() {
+			const uint newHeader = 0xFFFFFFFF - 0x200;
+			int peHeader = GetPEHeaderOffset(Image);
+			var dosHeader = Image.Take(0x40).ToArray();
+			LittleEndian.GetBytes(newHeader).CopyTo(dosHeader, 0x3C);
+			var headers = Image.Skip(peHeader).Take(0x180).ToArray();
+			LittleEndian.GetBytes((ushort)0xFFFF).CopyTo(headers, 20);
+			var factory = new HugeDataReaderFactory(uint.MaxValue, 0, (0, dosHeader), (newHeader, headers));
+
+			Assert.Throws<BadImageFormatException>(() => new PEImage(factory, ImageLayout.File, verify: false));
 		}
 	}
 }

@@ -247,7 +247,10 @@ namespace dnlib.DotNet {
 				return false;
 			int displacement = reader.ReadInt32();
 			// The address is relative to the address of the next instruction
-			long slotRva = (long)(uint)peImage.ToRVA((FileOffset)reader.CurrentOffset) + displacement;
+			uint nextInstrRva = (uint)peImage.ToRVA((FileOffset)reader.CurrentOffset);
+			if (nextInstrRva == 0)
+				return false;
+			long slotRva = (long)nextInstrRva + displacement;
 			if (slotRva is <= 0 or > uint.MaxValue)
 				return false;
 			funcRva = (uint)slotRva;
@@ -463,6 +466,8 @@ namespace dnlib.DotNet {
 			if (!reader.CanRead(12U))
 				return false;
 			uint stubRva = (uint)peImage.ToRVA((FileOffset)reader.CurrentOffset);
+			if (stubRva == 0)
+				return false;
 			uint adrp = reader.ReadUInt32();
 			if ((adrp & 0x9F000000) != 0x90000000)
 				return false;

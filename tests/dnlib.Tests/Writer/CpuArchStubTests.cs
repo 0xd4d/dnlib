@@ -124,6 +124,32 @@ namespace dnlib.Tests.Writer {
 			Assert.True(sameAddress <= 3 * (stub.Length - 6), $"{sameAddress} changes were ignored");
 		}
 
+		// The address of the slot is relative to the stub's address. The stub is in a section with a bogus RVA, so it has no RVA. It was
+		// read as if its RVA was 0.
+		[Theory]
+		// jmp [rip+4030h]
+		[InlineData(Machine.AMD64, "FF 25 30 40 00 00")]
+		// adrp x9,<page of the stub + 1000h>; ldr x9,[x9,#8]; br x9
+		[InlineData(Machine.ARM64, "09 00 00 B0 29 05 40 F9 20 01 1F D6")]
+		public void RelativeStubWithoutAnRvaIsNotRead(Machine machine, string code) {
+			Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
+			var bytes = (byte[])image.Clone();
+			int sectionHeaders = LittleEndian.ToInt32(bytes, 0x3C) + 24 + LittleEndian.ToUInt16(bytes, LittleEndian.ToInt32(bytes, 0x3C) + 20);
+			uint stubOffset = LittleEndian.ToUInt32(bytes, sectionHeaders + 20) + 0x40;
+			code.Split(' ').Select(a => Convert.ToByte(a, 16)).ToArray().CopyTo(bytes, (int)stubOffset);
+
+			foreach (bool hasRva in new[] { true, false }) {
+				if (!hasRva)
+					LittleEndian.GetBytes(0xFFFFFFF0U).CopyTo(bytes, sectionHeaders + 12);
+				using var peImage = new PEImage(bytes, verify: false);
+				Assert.Equal(hasRva, peImage.ToRVA((FileOffset)stubOffset) != 0);
+				var reader = peImage.CreateReader();
+				reader.Position = stubOffset;
+				Assert.Equal(hasRva, cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
+				Assert.Equal(hasRva, slotRva != 0);
+			}
+		}
+
 		// The address in the stub is the address of the slot when the file is loaded: an address below the
 		// address of the file isn't in the file
 		[Theory]

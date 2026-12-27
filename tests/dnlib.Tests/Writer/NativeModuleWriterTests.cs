@@ -799,5 +799,70 @@ namespace dnlib.Tests.Writer {
 			using var writtenModule = ModuleDefMD.Load(written);
 			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
+
+		// The number of sections has 16 bits: 0 sections were written without an error (or it was an OverflowException in a checked
+		// build)
+		[Theory]
+		[InlineData(65533, true)]
+		[InlineData(65535, false)]
+		public void TooManySectionsIsAnError(int sectionCount, bool isValid) {
+			var created = new CreatedModule();
+			var stream = new MemoryStream();
+			var options = new ModuleWriterOptions(created.Module);
+			// The headers have room for 65535 section headers
+			options.PEHeadersOptions.SectionAlignment = 0x400000;
+			options.PEHeadersOptions.FileAlignment = 0x400000;
+			created.Module.Write(stream, options);
+			var image = stream.ToArray();
+			int peHeader = LittleEndian.ToInt32(image, 0x3C);
+			int sectionHeaders = peHeader + 24 + LittleEndian.ToUInt16(image, peHeader + 20);
+			uint endRva = LittleEndian.ToUInt32(image, peHeader + 24 + 56);
+			for (int i = LittleEndian.ToUInt16(image, peHeader + 6); i < sectionCount; i++)
+				LittleEndian.GetBytes(endRva).CopyTo(image, sectionHeaders + i * 40 + 12);
+			LittleEndian.GetBytes((ushort)sectionCount).CopyTo(image, peHeader + 6);
+
+			using var module = ModuleDefMD.Load(image);
+			if (isValid) {
+				using var written = ModuleDefMD.Load(NativeWrite(module, optimizeImageSize: false));
+				Assert.True(written.Metadata.PEImage.ImageSectionHeaders.Count > sectionCount);
+			}
+			else
+				Assert.Contains("too many sections", Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: false)).Message, StringComparison.Ordinal);
+		}
+
+		// A method body in a section that ends past 4 GB. It was an OverflowException in a checked build.
+		[Fact]
+		public void MethodBodyInASectionThatEndsPast4GB() {
+			var created = new CreatedModule();
+			created.AddMethod("M", dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			var image = created.Write();
+			int peHeader = LittleEndian.ToInt32(image, 0x3C);
+			int sectionHeaders = peHeader + 24 + LittleEndian.ToUInt16(image, peHeader + 20);
+			int sectionCount = LittleEndian.ToUInt16(image, peHeader + 6);
+			// One more section with the same data as .text
+			uint textRva = LittleEndian.ToUInt32(image, sectionHeaders + 12);
+			const uint newRva = 0xFFFFF000;
+			int header = sectionHeaders + sectionCount * 40;
+			Array.Copy(image, sectionHeaders, image, header, 40);
+			LittleEndian.GetBytes(0x2000U).CopyTo(image, header + 8);
+			LittleEndian.GetBytes(newRva).CopyTo(image, header + 12);
+			LittleEndian.GetBytes(0x2000U).CopyTo(image, header + 16);
+			LittleEndian.GetBytes((ushort)(sectionCount + 1)).CopyTo(image, peHeader + 6);
+			LittleEndian.GetBytes(uint.MaxValue).CopyTo(image, peHeader + 24 + 56);
+			Array.Resize(ref image, image.Length + 0x2000);
+			uint bodyRva;
+			using (var module = ModuleDefMD.Load(image))
+				bodyRva = (uint)CreatedModule.GetType(module).FindMethod("M")!.RVA;
+			int rowOffset = Enumerable.Range(header + 40, image.Length - header - 44).First(a => LittleEndian.ToUInt32(image, a) == bodyRva);
+			LittleEndian.GetBytes(bodyRva - textRva + newRva).CopyTo(image, rowOffset);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var method = CreatedModule.GetType(module).FindMethod("M")!;
+				Assert.Equal(bodyRva - textRva + newRva, (uint)method.RVA);
+				Assert.Single(method.Body!.Instructions);
+				// The new sections would be past 4 GB
+				Assert.Throws<ModuleWriterException>(() => module.NativeWrite(new MemoryStream(), new(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance }));
+			}
+		}
 	}
 }

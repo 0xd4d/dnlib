@@ -464,7 +464,7 @@ namespace dnlib.DotNet.Writer {
 		/// Creates the PE header "section"
 		/// </summary>
 		PaddedChunk CreateHeaderSection() {
-			uint afterLastSectHeader = GetOffsetAfterLastSectionHeader() + (uint)sections.Count * 0x28;
+			uint afterLastSectHeader = OffsetUtils.Add(GetOffsetAfterLastSectionHeader(), (uint)sections.Count * 0x28);
 			uint firstRawOffset = GetFirstRawDataFileOffset();
 			// No section has data in the file or it's past the end of the file: there's no data that must keep its offset.
 			// SectionAlignment can be 2 GB, so don't add that many zeros to the headers.
@@ -641,7 +641,7 @@ namespace dnlib.DotNet.Writer {
 		OrigSection? GetOrigSectionWithFileData(RVA rva) {
 			foreach (var sect in origSections) {
 				var section = sect.PESection;
-				if (section.VirtualAddress <= rva && rva < section.VirtualAddress + GetFileDataSize(sect))
+				if (section.VirtualAddress <= rva && (uint)rva < (ulong)section.VirtualAddress + GetFileDataSize(sect))
 					return sect;
 			}
 			return null;
@@ -746,6 +746,8 @@ namespace dnlib.DotNet.Writer {
 				rsrcSection = null;
 			}
 
+			if (origSections.Count + sections.Count > ushort.MaxValue)
+				throw new ModuleWriterException($"The file has too many sections: {origSections.Count + sections.Count}. The max is {ushort.MaxValue}.");
 			var headerSection = CreateHeaderSection();
 			var chunks = new List<IChunk> { headerSection };
 			uint headerLen = headerSection.GetVirtualSize();

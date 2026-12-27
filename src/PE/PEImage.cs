@@ -219,7 +219,7 @@ namespace dnlib.PE {
 		/// <param name="imageLayout">Image layout</param>
 		/// <param name="verify">Verify PE file data</param>
 		public unsafe PEImage(IntPtr baseAddr, uint length, ImageLayout imageLayout, bool verify)
-			: this(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, length, filename: null), imageLayout, verify) {
+			: this(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), length, filename: null), imageLayout, verify) {
 		}
 
 		/// <summary>
@@ -250,7 +250,7 @@ namespace dnlib.PE {
 		[Obsolete(ObsoleteMessage)]
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		public unsafe PEImage(IntPtr baseAddr, ImageLayout imageLayout, bool verify)
-			: this(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, HeadersLength, filename: null), imageLayout, verify) =>
+			: this(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), HeadersLength, filename: null), imageLayout, verify) =>
 			SetLengthFromHeaders(imageLayout);
 
 		/// <summary>
@@ -327,7 +327,7 @@ namespace dnlib.PE {
 		/// <param name="verify">Verify PE file data</param>
 		/// <returns>A new <see cref="PEImage"/> instance</returns>
 		public static unsafe PEImage LoadUnsafe(IntPtr baseAddr, ImageLayout imageLayout, bool verify) {
-			var peImage = new PEImage(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, HeadersLength, filename: null), imageLayout, verify);
+			var peImage = new PEImage(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), HeadersLength, filename: null), imageLayout, verify);
 			peImage.SetLengthFromHeaders(imageLayout);
 			return peImage;
 		}

@@ -9,6 +9,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.PE;
+using dnlib.Tests.IO;
 using dnlib.TestUtils;
 using dnlib.W32Resources;
 using Xunit;
@@ -639,6 +640,48 @@ namespace dnlib.Tests.Win32Resources {
 			resources.Dispose();
 			Assert.Null(resources.Root);
 			Assert.Null(resources.Find(versionType));
+		}
+
+		// Every block of data is in another reader factory so all of them are written. The offsets were calculated with 32 bits before
+		// the total size was checked: it was an OverflowException in a checked build.
+		[Theory, InlineData(false), InlineData(true)]
+		public void MoreThan4GBOfResourcesIsAnError(bool dataInTheLastBlock) {
+			const uint blockSize = 0x60000000;
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var root = new ResourceDirectoryUser(new ResourceName("root"));
+			HugeDataReaderFactory? factory = null;
+			for (int i = 0; i < (dataInTheLastBlock ? 3 : 4); i++) {
+				factory = new HugeDataReaderFactory(blockSize, 0);
+				root.Data.Add(new ResourceData(new ResourceName(i + 1), factory, 0, blockSize));
+			}
+			if (dataInTheLastBlock)
+				root.Data.Add(new ResourceData(new ResourceName(100), factory!, 0x50000000, 0x10000000));
+			module.Win32Resources = new Win32ResourcesUser { Root = root };
+
+			Assert.Contains("too big", Assert.Throws<ModuleWriterException>(() => Write(module)).Message, StringComparison.Ordinal);
+			Assert.Empty(GetPaths(Write(module, options => options.Logger = DummyLogger.NoThrowInstance)));
+		}
+
+		// The original resource directory has an invalid RVA: the data of the new resources was written twice
+		[Fact]
+		public void NativeWriterWritesNewResourcesOnceIfTheOriginalDirectoryIsInvalid() {
+			var image = (byte[])compiledExe.Value.Clone();
+			int peHeader = LittleEndian.ToInt32(image, 0x3C);
+			// The resource directory is the third data directory of a PE32 file
+			int directory = peHeader + 24 + 96 + 2 * 8;
+			LittleEndian.GetBytes(0x00700000U).CopyTo(image, directory);
+			LittleEndian.GetBytes(0x100U).CopyTo(image, directory + 4);
+			var data = Enumerable.Repeat((byte)0xAB, 0x1000).ToArray();
+
+			using var module = ModuleDefMD.Load(image);
+			var written = NativeWrite(module, options => {
+				var root = new ResourceDirectoryUser(new ResourceName("root"));
+				Add(root, new ResourceName(10), new ResourceName(1), CreateData(new ResourceName(0), data));
+				options.Win32Resources = new Win32ResourcesUser { Root = root };
+			});
+
+			Assert.Equal(data, Assert.Single(PEWin32Resources.Read(written)).Data);
+			Assert.InRange(written.Count(a => a == 0xAB), 0x1000, 0x1100);
 		}
 	}
 }

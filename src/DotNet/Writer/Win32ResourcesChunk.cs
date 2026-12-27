@@ -290,10 +290,14 @@ namespace dnlib.DotNet.Writer {
 			return maxAlignment;
 		}
 
+		bool setOffsetCalled;
+
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			// NOTE: This method can be called twice by NativeModuleWriter, see Metadata.SetOffset() for more info
-			bool initAll = FileOffset == 0;
+			// The file offset can be 0 the first time (the original resource directory has an invalid RVA)
+			bool initAll = !setOffsetCalled;
+			setOffsetCalled = true;
 			FileOffset = offset;
 			RVA = rva;
 			if (win32Resources is null)
@@ -326,7 +330,7 @@ namespace dnlib.DotNet.Writer {
 
 			foreach (var dir in dirList) {
 				rsrcOffset = AlignUp(rsrcOffset, RESOURCE_DIR_ALIGNMENT);
-				dirDict[dir] = (uint)rsrcOffset;
+				dirDict[dir] = unchecked((uint)rsrcOffset);
 				if (dir != dirList[0])
 					AddString(dir.Name);
 				GetNamedAndIds(dir, out var named, out var ids);
@@ -337,7 +341,7 @@ namespace dnlib.DotNet.Writer {
 
 			foreach (var data in dataHeaderList) {
 				rsrcOffset = AlignUp(rsrcOffset, RESOURCE_DATA_HEADER_ALIGNMENT);
-				dataHeaderDict[data] = (uint)rsrcOffset;
+				dataHeaderDict[data] = unchecked((uint)rsrcOffset);
 				AddString(data.Name);
 				AddData(data);
 				rsrcOffset += 16;
@@ -345,20 +349,20 @@ namespace dnlib.DotNet.Writer {
 
 			foreach (var s in stringsList) {
 				rsrcOffset = AlignUp(rsrcOffset, RESOURCE_STRING_ALIGNMENT);
-				stringsDict[s] = (uint)rsrcOffset;
+				stringsDict[s] = unchecked((uint)rsrcOffset);
 				rsrcOffset += 2 + (ulong)GetNameLength(s) * 2;
 			}
 
 			var dataToBlock = CreateDataBlocks(out var dataStarts);
 			foreach (var block in dataBlocks) {
 				rsrcOffset = GetBlockOffset(rsrcOffset, block);
-				block.Offset = (uint)rsrcOffset;
+				block.Offset = unchecked((uint)rsrcOffset);
 				rsrcOffset += block.End - block.Start;
 			}
 			for (int i = 0; i < dataList.Count; i++) {
 				var block = dataToBlock[i];
 				// Can wrap if the total is too big but then we throw below
-				dataDict[dataList[i]] = block.Offset + (dataStarts[i] - block.Start);
+				dataDict[dataList[i]] = unchecked(block.Offset + (dataStarts[i] - block.Start));
 			}
 
 			// All offsets and the length are 32-bit values. If the total doesn't fit, the offsets

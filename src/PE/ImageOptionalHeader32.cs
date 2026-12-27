@@ -219,7 +219,10 @@ namespace dnlib.PE {
 				else
 					DataDirectories[i] = new ImageDataDirectory();
 			}
-			reader.CurrentOffset = (uint)startOffset + totalSize;
+			ulong endOffset = (ulong)startOffset + totalSize;
+			if (endOffset > uint.MaxValue)
+				throw new BadImageFormatException("Invalid optional header size");
+			reader.CurrentOffset = (uint)endOffset;
 			SetEndoffset(ref reader);
 		}
 	}
