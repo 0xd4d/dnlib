@@ -351,7 +351,10 @@ namespace dnlib.DotNet.Writer {
 
 			// The CLR can't load an assembly if a nested type is before its enclosing type. A type that was moved to a new type or
 			// to a type with a higher rid gets a new rid. (An enclosing type is always before its nested types in GetTypes().)
+			// Rid 1 is always the first type's rid: the original <Module> type gets a new rid if it isn't the first type anymore.
 			bool CanKeepRid(TypeDef type) {
+				if (type.Rid <= 1 && type != types[0])
+					return false;
 				if (type.DeclaringType is not { } declaringType)
 					return true;
 				if (!typeToIndex.TryGetValue(declaringType, out uint declaringTypeIndex) || (declaringTypeIndex & IS_TYPEDEFMD) == 0)

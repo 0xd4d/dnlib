@@ -641,5 +641,23 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal("IL_0000: br.s IL_0006; IL_0002: no. 31; IL_0005: nop; IL_0006: ret", Read(module2, "WithOperand"));
 			}
 		}
+
+		// The end of a block is before its start (eg. the user removed the instruction, its offset is 0): an error. If it's ignored,
+		// the length wraps around. It was an OverflowException in a checked build.
+		[Theory, InlineData(false), InlineData(true)]
+		public void ExceptionHandlerThatEndsBeforeItsStart(bool isTry) {
+			var created = new CreatedModule();
+			AddMethodWithHandler(created, out var handler);
+			if (isTry)
+				handler.TryEnd = OpCodes.Nop.ToInstruction();
+			else
+				handler.HandlerEnd = OpCodes.Nop.ToInstruction();
+
+			Assert.Throws<ModuleWriterException>(() => created.Write());
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(5, CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Count);
+		}
 	}
 }

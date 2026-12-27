@@ -549,5 +549,43 @@ namespace dnlib.Tests.CustomAttributes {
 			var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
 			Assert.Equal(UTF8String.Empty, read);
 		}
+
+		public static TheoryData<Type, object, object?> ValuesThatDoNotFit => new() {
+			{ typeof(long), -1, -1L },
+			{ typeof(long), (sbyte)-1, -1L },
+			{ typeof(long), (short)-1, -1L },
+			{ typeof(ulong), -1L, ulong.MaxValue },
+			{ typeof(int), -1L, -1 },
+			{ typeof(int), uint.MaxValue, -1 },
+			{ typeof(uint), -1, uint.MaxValue },
+			{ typeof(byte), 0x102, (byte)2 },
+			{ typeof(sbyte), 0xFF, (sbyte)-1 },
+			{ typeof(short), 0x18000, short.MinValue },
+			{ typeof(ushort), 0x10002, (ushort)2 },
+			{ typeof(char), 0x10041, 'A' },
+			{ typeof(bool), -1, true },
+			// The result isn't the same on all runtimes
+			{ typeof(int), -1F, null },
+			{ typeof(int), double.NaN, null },
+		};
+
+		// A number of another type that doesn't fit in the argument's type. If the error is ignored, the low bits are written. It
+		// was an OverflowException in a checked build.
+		[Theory]
+		[MemberData(nameof(ValuesThatDoNotFit))]
+		public void ValueOfAnotherTypeThatDoesNotFitIsTruncatedIfTheErrorIsIgnored(Type declared, object value, object? expected) {
+			var declaredSig = created.Module.ImportAsTypeSig(declared);
+			var attribute = new CustomAttribute(CreateConstructor(declaredSig));
+			attribute.ConstructorArguments.Add(new CAArgument(declaredSig, value));
+			created.Type.CustomAttributes.Add(attribute);
+
+			Assert.Throws<ModuleWriterException>(() => created.Write());
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+			if (expected is not null)
+				Assert.Equal(expected, read);
+		}
 	}
 }

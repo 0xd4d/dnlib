@@ -1300,5 +1300,32 @@ public class Members {
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
+
+		// The attributes have 16 bits in the file: an OverflowException in a checked build
+		[Fact]
+		public void AttributesOfALocalWithMoreThan16Bits() {
+			var written = ChangeAndWrite(module => DebugInfoSource.GetLocal(module, "Sum", "sum").Attributes = (PdbLocalAttributes)0x10001);
+
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Equal(PdbLocalAttributes.DebuggerHidden, DebugInfoSource.GetLocal(writtenModule, "Sum", "sum").Attributes);
+		}
+
+		// The index of a local also has 16 bits. More locals than that is an error. If it's ignored, a local that can't be written
+		// isn't written (its index was the index of another local, or it was an OverflowException in a checked build).
+		[Fact]
+		public void LocalWithAnIndexWithMoreThan16BitsIsNotWritten() {
+			var written = ChangeAndWrite(module => {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				while (body.Variables.Count <= 0x10000)
+					body.Variables.Add(new dnlib.DotNet.Emit.Local(module.CorLibTypes.Int32));
+				body.PdbMethod!.Scope!.Variables.Add(new PdbLocal(body.Variables[0x10000], "tooBig", PdbLocalAttributes.None));
+			}, options => options.Logger = DummyLogger.NoThrowInstance);
+
+			using var pdb = OpenWithSrm(written.Pdb!);
+			var reader = pdb.GetMetadataReader();
+			var names = reader.LocalVariables.Select(a => reader.GetString(reader.GetLocalVariable(a).Name)).ToArray();
+			Assert.Contains("sum", names);
+			Assert.DoesNotContain("tooBig", names);
+		}
 	}
 }

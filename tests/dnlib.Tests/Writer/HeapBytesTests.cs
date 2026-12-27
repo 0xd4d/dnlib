@@ -312,5 +312,21 @@ namespace dnlib.Tests.Writer {
 			strings.AddOptimizedStringsAndSetReadOnly();
 			Assert.Equal(Encoding.UTF8.GetBytes("\0a\0XY\0Z\0"), GetBytes(strings));
 		}
+
+		// A token only has room for the low 24 bits of an offset. A string of the original heap with a bigger offset was used
+		// without an error: the token was the token of another string.
+		[Fact]
+		public void AStringOfAPopulatedUSHeapWithATooBigOffsetIsNotUsed() {
+			var data = new byte[0x01000010];
+			UserString("B").CopyTo(data, 0x00FFFFFF - 4);
+			UserString("C").CopyTo(data, 0x00FFFFFF);
+			UserString("D").CopyTo(data, 0x01000004);
+			var us = new USHeap();
+			us.Populate(USStreamOf(data));
+
+			Assert.Equal(0x00FFFFFFU - 4, us.Add("B"));
+			Assert.Equal(0x00FFFFFFU, us.Add("C"));
+			Assert.Throws<ModuleWriterException>(() => us.Add("D"));
+		}
 	}
 }

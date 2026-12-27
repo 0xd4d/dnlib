@@ -253,7 +253,7 @@ namespace dnlib.DotNet.Writer {
 				return true;
 
 			case TypeCode.SByte:
-				result = (ulong)(sbyte)o;
+				result = unchecked((ulong)(sbyte)o);
 				return true;
 
 			case TypeCode.Byte:
@@ -261,7 +261,7 @@ namespace dnlib.DotNet.Writer {
 				return true;
 
 			case TypeCode.Int16:
-				result = (ulong)(short)o;
+				result = unchecked((ulong)(short)o);
 				return true;
 
 			case TypeCode.UInt16:
@@ -269,7 +269,7 @@ namespace dnlib.DotNet.Writer {
 				return true;
 
 			case TypeCode.Int32:
-				result = (ulong)(int)o;
+				result = unchecked((ulong)(int)o);
 				return true;
 
 			case TypeCode.UInt32:
@@ -277,7 +277,7 @@ namespace dnlib.DotNet.Writer {
 				return true;
 
 			case TypeCode.Int64:
-				result = (ulong)(long)o;
+				result = unchecked((ulong)(long)o);
 				return true;
 
 			case TypeCode.UInt64:
@@ -285,11 +285,11 @@ namespace dnlib.DotNet.Writer {
 				return true;
 
 			case TypeCode.Single:
-				result = (ulong)(float)o;
+				result = unchecked((ulong)(float)o);
 				return true;
 
 			case TypeCode.Double:
-				result = (ulong)(double)o;
+				result = unchecked((ulong)(double)o);
 				return true;
 			}
 
@@ -391,56 +391,56 @@ namespace dnlib.DotNet.Writer {
 
 			case ElementType.Char:
 				if (!VerifyTypeAndValue(value, ElementType.Char))
-					writer.WriteUInt16((ushort)ToUInt64(value.Value));
+					writer.WriteUInt16(unchecked((ushort)ToUInt64(value.Value)));
 				else
 					writer.WriteUInt16((ushort)(char)value.Value!);
 				break;
 
 			case ElementType.I1:
 				if (!VerifyTypeAndValue(value, ElementType.I1))
-					writer.WriteSByte((sbyte)ToUInt64(value.Value));
+					writer.WriteSByte(unchecked((sbyte)ToUInt64(value.Value)));
 				else
 					writer.WriteSByte((sbyte)value.Value!);
 				break;
 
 			case ElementType.U1:
 				if (!VerifyTypeAndValue(value, ElementType.U1))
-					writer.WriteByte((byte)ToUInt64(value.Value));
+					writer.WriteByte(unchecked((byte)ToUInt64(value.Value)));
 				else
 					writer.WriteByte((byte)value.Value!);
 				break;
 
 			case ElementType.I2:
 				if (!VerifyTypeAndValue(value, ElementType.I2))
-					writer.WriteInt16((short)ToUInt64(value.Value));
+					writer.WriteInt16(unchecked((short)ToUInt64(value.Value)));
 				else
 					writer.WriteInt16((short)value.Value!);
 				break;
 
 			case ElementType.U2:
 				if (!VerifyTypeAndValue(value, ElementType.U2))
-					writer.WriteUInt16((ushort)ToUInt64(value.Value));
+					writer.WriteUInt16(unchecked((ushort)ToUInt64(value.Value)));
 				else
 					writer.WriteUInt16((ushort)value.Value!);
 				break;
 
 			case ElementType.I4:
 				if (!VerifyTypeAndValue(value, ElementType.I4))
-					writer.WriteInt32((int)ToUInt64(value.Value));
+					writer.WriteInt32(unchecked((int)ToUInt64(value.Value)));
 				else
 					writer.WriteInt32((int)value.Value!);
 				break;
 
 			case ElementType.U4:
 				if (!VerifyTypeAndValue(value, ElementType.U4))
-					writer.WriteUInt32((uint)ToUInt64(value.Value));
+					writer.WriteUInt32(unchecked((uint)ToUInt64(value.Value)));
 				else
 					writer.WriteUInt32((uint)value.Value!);
 				break;
 
 			case ElementType.I8:
 				if (!VerifyTypeAndValue(value, ElementType.I8))
-					writer.WriteInt64((long)ToUInt64(value.Value));
+					writer.WriteInt64(unchecked((long)ToUInt64(value.Value)));
 				else
 					writer.WriteInt64((long)value.Value!);
 				break;

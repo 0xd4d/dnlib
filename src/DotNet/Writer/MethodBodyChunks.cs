@@ -111,7 +111,7 @@ namespace dnlib.DotNet.Writer {
 			if (shareBodies) {
 				var dict = methodBody.IsFat ? fatMethodsDict : tinyMethodsDict;
 				if (dict!.TryGetValue(methodBody, out var cached)) {
-					SavedBytes += (uint)methodBody.GetApproximateSizeOfMethodBody();
+					SavedBytes = (uint)Math.Min((ulong)SavedBytes + (uint)methodBody.GetApproximateSizeOfMethodBody(), uint.MaxValue);
 					return cached;
 				}
 				dict[methodBody] = methodBody;

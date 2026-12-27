@@ -282,5 +282,24 @@ namespace dnlib.Tests.RoundTrips {
 			Assert.NotNull(writtenType.FindEvent("NewEvent2"));
 			Assert.Equal("value2", newMethods[2].ParamDefs.Single().Name);
 		}
+
+		// The first type always gets rid 1. If it's a new type, the original <Module> type can't keep its rid: the rids of all other
+		// types were changed too (or it was an OverflowException in a checked build).
+		[Fact]
+		public void OtherTypesKeepTheirRidsIfTheFirstTypeIsNew() {
+			using var original = ModuleDefMD.Load(Image);
+			var expected = original.GetTypes().Where(a => a.Rid != 1).ToDictionary(a => a.FullName, a => a.Rid);
+			var oldGlobalType = original.Types[0];
+			oldGlobalType.Name = "OldGlobalType";
+			original.Types.Insert(0, new TypeDefUser("", "<Module>", null));
+
+			using var written = ModuleDefMD.Load(Write(original, MetadataFlags.PreserveTypeDefRids));
+			var rids = written.GetTypes().ToDictionary(a => a.FullName, a => a.Rid);
+			Assert.Equal(1U, rids["<Module>"]);
+			Assert.Equal((uint)expected.Count + 2, rids["OldGlobalType"]);
+			foreach (var kv in expected)
+				Assert.Equal(kv.Value, rids[kv.Key]);
+			Assert.Equal(expected.Count + 2, rids.Count);
+		}
 	}
 }

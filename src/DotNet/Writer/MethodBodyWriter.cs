@@ -296,14 +296,14 @@ namespace dnlib.DotNet.Writer {
 				if (offs2 <= offs1)
 					Error("Exception handler: TryEnd <= TryStart");
 				writer.WriteUInt32(offs1);
-				writer.WriteUInt32(offs2 - offs1);
+				writer.WriteUInt32(unchecked(offs2 - offs1));
 
 				offs1 = GetOffset2(eh.HandlerStart);
 				offs2 = GetOffset2(eh.HandlerEnd);
 				if (offs2 <= offs1)
 					Error("Exception handler: HandlerEnd <= HandlerStart");
 				writer.WriteUInt32(offs1);
-				writer.WriteUInt32(offs2 - offs1);
+				writer.WriteUInt32(unchecked(offs2 - offs1));
 
 				if (eh.IsCatch)
 					writer.WriteUInt32(helper.GetToken(eh.CatchType).Raw);

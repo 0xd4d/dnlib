@@ -101,28 +101,20 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="rva">RVA</param>
 		internal uint GetLengthAt(RVA rva) {
-			if (HasExtraSections) {
-				var rva2 = rva + (uint)Code.Length;
-				rva2 = rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT);
-				rva2 += (uint)extraSections.Length;
-				return (uint)rva2 - (uint)rva;
-			}
+			if (HasExtraSections)
+				return (uint)Code.Length + GetExtraSectionsPadding(rva) + (uint)extraSections.Length;
 			return (uint)Code.Length;
 		}
+
+		// The end can be past 4 GB: it's an error that is reported by the class that calculates the next RVA
+		uint GetExtraSectionsPadding(RVA rva) => unchecked(0 - ((uint)rva + (uint)Code.Length)) & (EXTRA_SECTIONS_ALIGNMENT - 1);
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			Debug2.Assert(RVA == 0);
 			FileOffset = offset;
 			RVA = rva;
-			if (HasExtraSections) {
-				var rva2 = rva + (uint)Code.Length;
-				rva2 = rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT);
-				rva2 += (uint)extraSections.Length;
-				length = (uint)rva2 - (uint)rva;
-			}
-			else
-				length = (uint)Code.Length;
+			length = GetLengthAt(rva);
 		}
 
 		/// <inheritdoc/>
@@ -138,8 +130,7 @@ namespace dnlib.DotNet.Writer {
 		public void WriteTo(DataWriter writer) {
 			writer.WriteBytes(Code);
 			if (HasExtraSections) {
-				var rva2 = RVA + (uint)Code.Length;
-				writer.WriteZeros(unchecked((int)rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT) - (int)rva2));
+				writer.WriteZeros((int)GetExtraSectionsPadding(RVA));
 				writer.WriteBytes(extraSections);
 			}
 		}

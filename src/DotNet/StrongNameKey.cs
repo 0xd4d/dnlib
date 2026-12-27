@@ -216,7 +216,7 @@ namespace dnlib.DotNet {
 			writer.Write((ushort)0);        // reserved
 			writer.Write((uint)sigAlg);     // aiKeyAlg
 			writer.Write(RSA1_SIG);         // magic (RSA1)
-			writer.Write(modulus.Length * 8);   // bitlen
+			writer.Write((uint)modulus.Length * 8);   // bitlen
 			writer.WriteReverse(publicExponent);// pubexp
 			writer.WriteReverse(modulus);   // modulus
 			return outStream.ToArray();
@@ -463,7 +463,7 @@ namespace dnlib.DotNet {
 			writer.Write((ushort)0);        // reserved
 			writer.Write((uint)SignatureAlgorithm.CALG_RSA_SIGN);   // aiKeyAlg
 			writer.Write(RSA2_SIG);         // magic (RSA2)
-			writer.Write(Modulus.Length * 8);   // bitlen
+			writer.Write((uint)Modulus.Length * 8);   // bitlen
 			writer.WriteReverse(PublicExponent);
 			writer.WriteReverse(Modulus);
 			writer.WriteReverse(Prime1);

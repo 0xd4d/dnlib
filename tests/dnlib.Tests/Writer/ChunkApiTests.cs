@@ -245,5 +245,39 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal("#Blob", blob.ToString());
 			Assert.Equal(new byte[] { 0, 3, 1, 2, 3, 0, 0, 0 }, WriteChunk(blob));
 		}
+
+		// A body with exception handlers near the end of the address space. The end of the body was calculated with 32 bits: it was
+		// an OverflowException in a checked build instead of the writer's "too big" error.
+		[Theory]
+		[InlineData(0x2000U, 13 + 3 + 4)]
+		[InlineData(0x2003U, 13 + 0 + 4)]
+		[InlineData(0xFFFFFFF0U, 13 + 3 + 4)]
+		[InlineData(0xFFFFFFFCU, 13 + 3 + 4)]
+		public void LengthOfABodyWithExtraSections(uint rva, int expectedLength) {
+			var code = new byte[] { 0x1B, 0x30, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x2A };
+			var body = new MethodBody(code, [1, 4, 0, 0]);
+			Assert.True(body.CanReuse((RVA)rva, (uint)expectedLength));
+			Assert.False(body.CanReuse((RVA)rva, (uint)expectedLength - 1));
+			body.SetOffset((FileOffset)0x200, (RVA)rva);
+			Assert.Equal((uint)expectedLength, body.GetFileLength());
+			Assert.Equal(expectedLength, WriteChunk(body).Length);
+
+			var chunks = new MethodBodyChunks(shareBodies: false);
+			chunks.Add(new MethodBody(code, [1, 4, 0, 0]));
+			if (rva < 0x80000000)
+				chunks.SetOffset((FileOffset)0x200, (RVA)rva);
+			else
+				Assert.Throws<ModuleWriterException>(() => chunks.SetOffset((FileOffset)0x200, (RVA)rva));
+		}
+
+		// It wrapped around (or it was an OverflowException in a checked build)
+		[Fact]
+		public void SavedBytesIsLimitedTo32Bits() {
+			var chunks = new MethodBodyChunks(shareBodies: true);
+			typeof(MethodBodyChunks).GetProperty(nameof(MethodBodyChunks.SavedBytes))!.SetValue(chunks, uint.MaxValue - 1, null);
+			chunks.Add(new MethodBody([0x0A, 0x2A]));
+			chunks.Add(new MethodBody([0x0A, 0x2A]));
+			Assert.Equal(uint.MaxValue, chunks.SavedBytes);
+		}
 	}
 }

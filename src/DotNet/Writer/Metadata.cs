@@ -4130,7 +4130,10 @@ namespace dnlib.DotNet.Writer {
 				Error(errorMessage, local.Name);
 				return;
 			}
-			var row = new RawLocalVariableRow((ushort)local.Attributes, (ushort)local.Index, debugMetadata.stringsHeap.Add(local.Name));
+			// It's not possible to write the index, it would be another local. It has been reported that the method has too many locals.
+			if (local.Index > ushort.MaxValue)
+				return;
+			var row = new RawLocalVariableRow(unchecked((ushort)local.Attributes), (ushort)local.Index, debugMetadata.stringsHeap.Add(local.Name));
 			uint rid = debugMetadata.tablesHeap.LocalVariableTable.Create(row);
 			// It can be written more than once, eg. if two methods have the same body
 			debugMetadata.localVariableInfos.SetRid(local, rid);
@@ -4417,6 +4420,14 @@ namespace dnlib.DotNet.Writer {
 
 				heaps.AddRange(options.CustomHeaps);
 				options.RaiseMetadataHeapsAdded(new MetadataHeapsAddedEventArgs(this, heaps));
+				if (heaps.Count > ushort.MaxValue) {
+					Error("There are too many metadata heaps: {0}. The max is {1}, the last custom heaps aren't written.", heaps.Count, ushort.MaxValue);
+					for (int i = heaps.Count - 1; i >= 0 && heaps.Count > ushort.MaxValue; i--) {
+						var heap = heaps[i];
+						if (heap != tablesHeap && heap != stringsHeap && heap != usHeap && heap != guidHeap && heap != blobHeap)
+							heaps.RemoveAt(i);
+					}
+				}
 				// Our heaps have valid names, but the user's heaps and the custom streams of a file may not
 				foreach (var heap in heaps) {
 					var name = heap.Name;

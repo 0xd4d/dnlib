@@ -39,9 +39,13 @@ namespace dnlib.DotNet.Writer {
 			Populate(ref reader);
 		}
 
+		// The max offset that a token can have
+		const uint MaxOffset = 0x00FFFFFF;
+
 		void Populate(ref DataReader reader) {
 			reader.Position = 1;
-			while (reader.Position < reader.Length) {
+			// A token can't have a bigger offset. If one of these strings is used, it's too big for the heap.
+			while (reader.Position < reader.Length && reader.Position <= MaxOffset) {
 				uint offset = (uint)reader.Position;
 				if (!reader.TryReadCompressedUInt32(out uint len)) {
 					if (offset == reader.Position)
@@ -98,7 +102,7 @@ namespace dnlib.DotNet.Writer {
 
 		uint AddToCache(string s) {
 			uint offset = nextOffset;
-			if (offset > 0x00FFFFFF) {
+			if (offset > MaxOffset) {
 				var error = TooBigError ?? throw new ModuleWriterException("#US heap is too big");
 				if (!reportedTooBig) {
 					reportedTooBig = true;

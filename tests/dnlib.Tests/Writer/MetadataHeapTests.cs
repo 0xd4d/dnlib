@@ -143,5 +143,26 @@ namespace dnlib.Tests.Writer {
 				ModuleComparer.AssertEqual(module, writtenModule);
 			}
 		}
+
+		// The number of heaps has 16 bits: the low 16 bits were written without an error (or it was an OverflowException in a
+		// checked build), and the file couldn't be read
+		[Theory, InlineData(false), InlineData(true)]
+		public void MoreThan65535HeapsIsAnError(bool customHeapsFirst) {
+			using var module = ModuleDefMD.Load(CompiledImage);
+			byte[] WriteHeaps(ILogger? logger) => Write(module, options => {
+				options.Logger = logger;
+				for (int i = 0; i < 0x10000; i++)
+					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#C", []));
+				if (customHeapsFirst)
+					options.MetadataOptions.MetadataHeapsAdded += (sender, e) => e.Heaps.Reverse();
+			});
+
+			Assert.Contains("too many metadata heaps", Assert.Throws<ModuleWriterException>(() => WriteHeaps(null)).Message, System.StringComparison.Ordinal);
+			using var written = ModuleDefMD.Load(WriteHeaps(DummyLogger.NoThrowInstance));
+			var names = GetStreamNames(written);
+			Assert.Equal(0xFFFF, names.Length);
+			Assert.Equal(new[] { "#Blob", "#GUID", "#Strings", "#US", "#~" }, names.Where(a => a != "#C").OrderBy(a => a, System.StringComparer.Ordinal));
+			ModuleComparer.AssertEqual(module, written);
+		}
 	}
 }
