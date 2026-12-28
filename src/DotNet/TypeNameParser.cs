@@ -776,7 +776,7 @@ namespace dnlib.DotNet {
 			var token = PublicKeyBase.ToPublicKeyToken(asm.PublicKey);
 			if (PublicKeyBase.IsNullOrEmpty2(token))
 				return false;
-			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm);
+			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm, null);
 		}
 
 		// true if the assembly name of the type isn't the name this assembly had when the module was loaded
@@ -792,7 +792,7 @@ namespace dnlib.DotNet {
 		// A name without a version (or with a version number that has no value) is this assembly too.
 		// The full name of an assembly whose version has such a number is written without it.
 		bool IsNameOf(AssemblyRef asmRef, AssemblyDef asm) =>
-			(AssemblyResolver.IsExactMatch(asmRef, asm) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable;
+			(AssemblyResolver.IsExactMatch(asmRef, asm, null) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable;
 
 		bool IsThisAssembly(AssemblyRef asmRef) =>
 			ownerModule.Assembly is AssemblyDef asm ? IsNameOf(asmRef, asm) : asmRef == AssemblyRef.CurrentAssembly;

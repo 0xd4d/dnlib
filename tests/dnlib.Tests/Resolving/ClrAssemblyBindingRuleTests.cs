@@ -280,8 +280,12 @@ public class Program {
 		[InlineData("Flags = 1", "app/Lib.dll; exact: null", "throws SecurityException")]
 		[InlineData("PublicKeyOrToken = 0; Flags = 1", "app/Lib.dll; exact: null", "throws FileLoadException")]
 		// Changed in this commit: a reference with the Retargetable flag is a reference to an assembly of another
-		// framework, an assembly without the flag isn't that assembly
+		// framework, an assembly without the flag isn't that assembly. .NET ignores the flag.
+#if NETFRAMEWORK
 		[InlineData("Flags = 256", "app/Lib.dll; exact: null", "throws FileLoadException")]
+#else
+		[InlineData("Flags = 256", "app/Lib.dll; exact: app/Lib.dll", "throws FileLoadException")]
+#endif
 		// The culture
 		[InlineData("Locale = 'de'", "app/de/Lib.dll; exact: app/de/Lib.dll", "app/de/Lib.dll")]
 		[InlineData("Locale = 'fr'", "app/Lib.dll; exact: null", "throws FileNotFoundException")]

@@ -638,9 +638,9 @@ namespace dnlib.DotNet {
 			// references to the assembly that already had it.
 			var ownAssembly = sourceModule?.Assembly;
 			if (ownAssembly is not null) {
-				if (!IsExactMatch(assembly, ownAssembly))
+				if (!IsExactMatch(assembly, ownAssembly, sourceModule))
 					ownAssembly = null;
-				else if (ownAssembly is not AssemblyDefMD ownAssemblyMD || (!ownAssemblyMD.HasMissingModule && IsExactMatch(assembly, ownAssemblyMD.OriginalAssembly)))
+				else if (ownAssembly is not AssemblyDefMD ownAssemblyMD || (!ownAssemblyMD.HasMissingModule && IsExactMatch(assembly, ownAssemblyMD.OriginalAssembly, sourceModule)))
 					return ownAssembly;
 			}
 
@@ -877,7 +877,7 @@ namespace dnlib.DotNet {
 			// A reference without a public key (token) is a reference to any version
 			if (!hasOneVersion || PublicKeyBase.IsNullOrEmpty2(assembly.PublicKeyOrToken)) {
 				foreach (var kv in cachedAssemblies) {
-					if (kv.Value is { } asm && IsExactMatch(assembly, asm))
+					if (kv.Value is { } asm && IsExactMatch(assembly, asm, sourceModule))
 						return asm;
 				}
 			}
@@ -887,9 +887,9 @@ namespace dnlib.DotNet {
 			if (architecture is not null && application is { } app &&
 				app.Config.GetCodeBases(assembly, true, IsGac64Bit(sourceModule), out var codeBaseArchitecture) is not null && codeBaseArchitecture is null)
 				architecture = null;
-			resolvedAssembly = FindExactAssembly(assembly, PreFindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext, architecture) ??
-					FindExactAssembly(assembly, FindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext, architecture) ??
-					FindExactAssembly(assembly, PostFindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext, architecture);
+			resolvedAssembly = FindExactAssembly(assembly, PreFindAssemblies(assembly, sourceModule, hasOneVersion), sourceModule, moduleContext, architecture) ??
+					FindExactAssembly(assembly, FindAssemblies(assembly, sourceModule, hasOneVersion), sourceModule, moduleContext, architecture) ??
+					FindExactAssembly(assembly, PostFindAssemblies(assembly, sourceModule, hasOneVersion), sourceModule, moduleContext, architecture);
 			if (resolvedAssembly is not null)
 				return resolvedAssembly;
 
@@ -908,12 +908,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="assembly">Assembly to find</param>
 		/// <param name="paths">Search paths or <c>null</c> if none</param>
+		/// <param name="sourceModule">The module that needs to resolve the assembly or <c>null</c></param>
 		/// <param name="moduleContext">Module context</param>
 		/// <param name="architecture">The CPU that the assembly must be compiled for (see
 		/// <see cref="HasProcessorArchitecture"/>) or <c>null</c> if it can be any</param>
 		/// <returns>An <see cref="AssemblyDef"/> instance or <c>null</c> if an exact match
 		/// couldn't be found.</returns>
-		static AssemblyDef? FindExactAssembly(IAssembly assembly, IEnumerable<string>? paths, ModuleContext? moduleContext, string? architecture = null) {
+		static AssemblyDef? FindExactAssembly(IAssembly assembly, IEnumerable<string>? paths, ModuleDef? sourceModule, ModuleContext? moduleContext, string? architecture = null) {
 			if (paths is null)
 				return null;
 			foreach (var path in paths) {
@@ -924,7 +925,7 @@ namespace dnlib.DotNet {
 				try {
 					mod = ModuleDefMD.Load(path, moduleContext);
 					var asm = mod.Assembly;
-					if (asm is not null && IsExactMatch(assembly, asm) && (architecture is null || HasProcessorArchitecture(mod, architecture))) {
+					if (asm is not null && IsExactMatch(assembly, asm, sourceModule) && (architecture is null || HasProcessorArchitecture(mod, architecture))) {
 						mod = null;
 						return asm;
 					}
@@ -956,13 +957,15 @@ namespace dnlib.DotNet {
 		// A requested version number that has no value (65535) matches any number, and so do the numbers
 		// after it, like in the CLR. And the CLR doesn't check the version of a reference without a public key
 		// (token): any version of the assembly (it has no strong name) is the assembly.
-		internal static bool IsExactMatch(IAssembly requested, AssemblyDef assembly) {
+		internal static bool IsExactMatch(IAssembly requested, AssemblyDef assembly, ModuleDef? sourceModule) {
 			if (PublicKeyBase.IsNullOrEmpty2(requested.PublicKeyOrToken))
 				return allExceptVersionComparer.Equals(requested, assembly);
-			// A reference with the Retargetable flag is a reference to an assembly of another framework: the CLR
-			// doesn't load an assembly without the flag for it, and the other way around. A reference that the CLR
-			// redirects to an assembly of .NET Framework has no flag any more (see FrameworkRetarget).
-			if (((requested.Attributes ^ assembly.Attributes) & AssemblyAttributes.Retargetable) != 0)
+			// A reference with the Retargetable flag is a reference to an assembly of another framework: the CLR of
+			// .NET Framework doesn't load an assembly without the flag for it, and the other way around. A reference
+			// that it redirects to an assembly of .NET Framework has no flag any more (see FrameworkRetarget). Other
+			// runtimes ignore the flag.
+			if (((requested.Attributes ^ assembly.Attributes) & AssemblyAttributes.Retargetable) != 0 &&
+				(sourceModule is null || FrameworkRetarget.IsModuleOfNetFramework(sourceModule)))
 				return false;
 			if (!Utils.HasVersionNumberWithoutValue(requested.Version))
 				return AssemblyNameComparer.CompareAll.Equals(requested, assembly);

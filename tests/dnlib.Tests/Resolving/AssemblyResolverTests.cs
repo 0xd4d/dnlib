@@ -49,9 +49,9 @@ namespace dnlib.Tests.Resolving {
 		static AssemblyRefUser CreateReferenceWithToken(string name, string version) => new(name, new Version(version), TestKey.Token);
 
 		// Creates the directory 'directoryName' with an assembly 'name' that has the version and the public key
-		string WriteLibraryWithPublicKey(string directoryName, string name, string version) {
+		string WriteLibraryWithPublicKey(string directoryName, string name, string version, bool retargetable = false) {
 			var module = new ModuleDefUser(name + ".dll") { Kind = ModuleKind.Dll };
-			var assembly = new AssemblyDefUser(name, new Version(version), TestKey);
+			var assembly = new AssemblyDefUser(name, new Version(version), TestKey) { IsRetargetable = retargetable };
 			assembly.Modules.Add(module);
 			var libraryDirectory = directory.GetPath(directoryName);
 			Directory.CreateDirectory(libraryDirectory);
@@ -649,6 +649,32 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(assembly, resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.2.65535.65535"), sourceModule: null));
 			Assert.Null(resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.3.65535.65535"), sourceModule: null));
 			Assert.Null(resolver.Resolve(CreateReferenceWithToken("Other", "1.2.65535.65535"), sourceModule: null));
+		}
+
+		// Only .NET Framework checks the Retargetable flag. Without a module, it's a reference of a .NET Framework module.
+		[Theory]
+		[InlineData(null, false)]
+		[InlineData(".NETFramework,Version=v4.8", false)]
+		[InlineData(".NETPortable,Version=v4.5,Profile=Profile259", false)]
+		[InlineData(".NETCoreApp,Version=v8.0", true)]
+		[InlineData("MonoAndroid,Version=v9.0", true)]
+		public void OnlyNetFrameworkChecksTheRetargetableFlag(string? targetFramework, bool expectedFound) {
+			using var module = targetFramework is null ? null : ModuleDefMD.Load(CSharpCompiler.Compile($"[assembly: System.Runtime.Versioning.TargetFramework(\"{targetFramework}\")]").Image);
+			foreach (bool retargetable in new[] { false, true }) {
+				var file = WriteLibraryWithPublicKey("libs" + retargetable, LibraryName, "1.2.3.4", retargetable);
+				var resolver = CreateResolver(Path.GetDirectoryName(file)!);
+				resolver.FindExactMatch = true;
+				var reference = CreateReferenceWithToken(LibraryName, "1.2.3.4");
+				reference.IsRetargetable = !retargetable;
+				try {
+					Assert.Equal(expectedFound, resolver.Resolve(reference, module) is not null);
+					reference.IsRetargetable = retargetable;
+					Assert.NotNull(resolver.Resolve(reference, module));
+				}
+				finally {
+					DisposeAll(resolver);
+				}
+			}
 		}
 
 		// A name without a version was version 0.0.0.0, which no assembly matched exactly. It's a reference to
