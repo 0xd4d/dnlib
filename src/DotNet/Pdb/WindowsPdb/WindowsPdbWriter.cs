@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.Pdb.Portable;
 using dnlib.DotNet.Writer;
 
 namespace dnlib.DotNet.Pdb.WindowsPdb {
@@ -1214,6 +1215,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					else {
 						sig.Type = constant.Type;
 						token = metadata.GetToken(sig).Raw;
+					}
+					// Nothing is reported if it was read from a file and wasn't changed
+					if (!constant.IsOriginal && LocalConstantSigBlobWriter.IsNullPrimitiveConstant(constant.Type, constant.Value)) {
+						Warning("PDB constant '{0}': {1}. Method {2} ({3:X8})", constant.Name, LocalConstantSigBlobWriter.GetNullPrimitiveConstantMessage(constant.Type!),
+							info.Method, info.Method.MDToken.Raw);
 					}
 					var value = constant.Value ?? boxedZeroInt32;
 					if (!IsSupportedConstant(value)) {

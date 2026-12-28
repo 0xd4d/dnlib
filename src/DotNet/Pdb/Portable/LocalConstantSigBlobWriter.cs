@@ -28,6 +28,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 				var et = type.ElementType;
 				if (type is CorLibTypeSig corLibType && IsGeneralConstant(et, value)) {
+					// Roslyn's expression evaluator ignores such a constant and all constants after it
+					if (IsNullPrimitiveConstant(type, value))
+						warning?.Invoke(GetNullPrimitiveConstantMessage(type));
 					writer.WriteByte((byte)ElementType.ValueType);
 					WriteTypeDefOrRef(writer, corLibType.TypeDefOrRef);
 					WriteValueTypeValue(writer, value);
@@ -253,6 +256,15 @@ namespace dnlib.DotNet.Pdb.Portable {
 		// have no meaning if the type isn't Decimal or DateTime, they're only kept so they can be written again.
 		static bool IsGeneralConstant(ElementType et, object? value) =>
 			value is byte[] || (value is null && (IsPrimitive(et) || et is ElementType.R4 or ElementType.R8 or ElementType.Void));
+
+		/// <summary>
+		/// Checks whether it's a constant without a value, but its type is a primitive type. No compiler writes it.
+		/// </summary>
+		public static bool IsNullPrimitiveConstant(TypeSig? type, object? value) =>
+			value is null && type.RemovePinnedAndModifiers().GetElementType() is var et && (IsPrimitive(et) || et is ElementType.R4 or ElementType.R8);
+
+		public static string GetNullPrimitiveConstantMessage(TypeSig type) =>
+			$"The value is null, but the type is {type.RemovePinnedAndModifiers().GetElementType()}. A constant of a primitive type must have a value";
 
 		// The element type byte has already been written
 		void WriteGeneralConstant(DataWriter writer, bool isValueType, ITypeDefOrRef? tdr, object? value) {

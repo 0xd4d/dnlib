@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Runtime.InteropServices;
 using System.Text;
 using dnlib.DotNet;
 using dnlib.DotNet.Pdb;
@@ -434,6 +435,38 @@ public enum CharEnum : ushort { }
 			constant.Value = 6L;
 			RoundTrip.WriteWithPortablePdb(writtenModule, changeOptions: options => options.Logger = new WarningCollector(warnings));
 			Assert.Contains(expected, Assert.Single(warnings), StringComparison.Ordinal);
+		}
+
+		// Added in this commit. Compilers don't write such a constant. A Windows PDB has the value 0, and a portable PDB has no value.
+		[Theory]
+		[InlineData(PdbFileKind.PortablePDB)]
+		[InlineData(PdbFileKind.WindowsPDB)]
+		public void NewPrimitiveConstantWithoutAValueIsAWarning(PdbFileKind pdbKind) {
+			Assert.SkipUnless(pdbKind != PdbFileKind.WindowsPDB || RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "A Windows PDB can only be created on Windows");
+			using var module = DebugInfoSource.Load();
+			module.PdbState!.PdbFileKind = pdbKind;
+			var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+			var corLibTypes = module.CorLibTypes;
+			constants.Add(new PdbConstant("Int", corLibTypes.Int32, null));
+			constants.Add(new PdbConstant("Double", new CModOptSig(corLibTypes.Object.TypeDefOrRef, corLibTypes.Double), null));
+			// These aren't primitive types, or have a value
+			constants.Add(new PdbConstant("Object", corLibTypes.Object, null));
+			constants.Add(new PdbConstant("String", corLibTypes.String, null));
+			constants.Add(new PdbConstant("Array", new SZArraySig(corLibTypes.Int32), null));
+			constants.Add(new PdbConstant("Value", corLibTypes.Int32, 0));
+			constants.Add(new PdbConstant("NoType", null, null));
+
+			var warnings = new List<string>();
+			var written = RoundTrip.WriteWithPortablePdb(module, changeOptions: options => options.Logger = new WarningCollector(warnings));
+			Assert.Equal(2, warnings.Count);
+			Assert.Contains("PDB constant 'Int': The value is null, but the type is I4", warnings[0], StringComparison.Ordinal);
+			Assert.Contains("PDB constant 'Double': The value is null, but the type is R8", warnings[1], StringComparison.Ordinal);
+
+			// Nothing is reported if it was read from a file
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			warnings.Clear();
+			RoundTrip.WriteWithPortablePdb(writtenModule, changeOptions: options => options.Logger = new WarningCollector(warnings));
+			Assert.Empty(warnings);
 		}
 
 		// Fixed in 482ed58b: a constant from a Windows PDB can have no type (Microsoft's PDB converter writes
