@@ -250,6 +250,30 @@ namespace dnlib.Tests.Emit {
 			CilBody ReadBody() => MethodBodyReader.CreateCilBody(module, ByteArrayDataReaderFactory.CreateReader(data), method);
 		}
 
+		// The locals are ignored if they can't be written, like before
+		[Theory]
+		[InlineData(new byte[] { 7, 1, 8 }, 1)]
+		// fnptr, vararg, void (int, ..., int)
+		[InlineData(new byte[] { 7, 1, 0x1B, 5, 2, 1, 8, 0x41, 8 }, 1)]
+		// fnptr, vararg, void (int, ..., invalid type)
+		[InlineData(new byte[] { 7, 1, 0x1B, 5, 2, 1, 8, 0x41, 0x12, 0xDF, 0xFF, 0xFF, 0xFC }, 0)]
+		// fnptr, void (invalid type)
+		[InlineData(new byte[] { 7, 1, 0x1B, 0, 1, 1, 0x12, 0xDF, 0xFF, 0xFF, 0xFC }, 0)]
+		// Unknown element type, cmod_opt with an invalid type, internal type (a pointer)
+		[InlineData(new byte[] { 7, 1, 0x40 }, 0)]
+		[InlineData(new byte[] { 7, 1, 0x20, 0xDF, 0xFF, 0xFF, 0xFC, 8 }, 0)]
+		[InlineData(new byte[] { 7, 1, 0x21, 1, 2, 3, 4, 5, 6, 7, 8 }, 0)]
+		public void LocalsOfATypeSpecTokenAreIgnoredIfTheyCanNotBeWritten(byte[] typeSpec, int expectedLocals) {
+			using var module = CreateModuleWithTypeSpec(typeSpec);
+			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+			var data = Concat(FatHeader(1), [ret]);
+			LittleEndian.GetBytes(0x1B000001U).CopyTo(data, 8);
+			method.Body = MethodBodyReader.CreateCilBody(module, ByteArrayDataReaderFactory.CreateReader(data), method);
+
+			Assert.Equal(expectedLocals, method.Body.Variables.Count);
+			module.Write(new MemoryStream());
+		}
+
 		// A module with one TypeSpec row and the method C.M
 		static ModuleDefMD CreateModuleWithTypeSpec(byte[] signature) {
 			var image = ClrReaderComparison.CreateBaseImage(@"
@@ -678,6 +702,62 @@ public static class C {
 				Assert.Null(module.ReadCalliSig(new MDToken(table, 0x00FFFFFF).Raw, new GenericParamContext()));
 				Assert.Null(module.ReadCalliSig(new MDToken(Table.MemberRef, 1).Raw, new GenericParamContext()));
 			}
+		}
+
+		static CilBody ReadMarkerMethod(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
+			return module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.Body!;
+		}
+
+		// A method with the locals int and string. setSignature gets the row of their signature, and the new token of the
+		// method's locals is written to its header.
+		static byte[] CreateImageWithLocalsToken(uint newToken, Action<MetadataPatcher, uint> setSignature) {
+			var compiled = CSharpCompiler.Compile(@"
+public class G<T> { public static int F; }
+public static class Marker {
+	static int field;
+	public static string Method() {
+		int number;
+		string text;
+		Fill(out number, out text);
+		return text + number;
+	}
+	static void Fill(out int number, out string text) {
+		number = G<int>.F + field;
+		text = null;
+	}
+}").Image;
+			uint token;
+			int bodyOffset;
+			using (var module = ModuleDefMD.Load(compiled)) {
+				var method = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!;
+				Assert.Equal(2, method.Body!.Variables.Count);
+				token = method.Body.LocalVarSigTok;
+				bodyOffset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
+			}
+			var patcher = new MetadataPatcher(compiled);
+			setSignature(patcher, new MDToken(token).Rid);
+			var image = patcher.ToArray();
+			Assert.Equal(token, LittleEndian.ToUInt32(image, bodyOffset + 8));
+			LittleEndian.GetBytes(newToken == 0 ? new MDToken(token).Rid : newToken).CopyTo(image, bodyOffset + 8);
+			return image;
+		}
+
+		static void AssertHasIntAndStringLocals(CilBody body) {
+			Assert.Equal(new[] { "System.Int32", "System.String" }, body.Variables.Select(a => a.Type.FullName));
+			Assert.All(body.Instructions.Where(a => a.OpCode.OperandType is OperandType.ShortInlineVar or OperandType.InlineVar), a => Assert.IsType<Local>(a.Operand));
+		}
+
+		// The CLR doesn't check the table of the locals' token if it inlines the method: it uses the signature of the row.
+		// There were no locals, and the operands of the instructions that use them were null.
+		[Theory]
+		[InlineData(Table.TypeSpec)]
+		[InlineData(Table.Field)]
+		public void TokenOfTheLocalsCanBeATokenOfAnotherTableWithASignature(Table table) {
+			var image = CreateImageWithLocalsToken(new MDToken(table, 1).Raw, (patcher, signatureRid) =>
+				patcher.SetCell(table, 1, "Signature", patcher.GetCell(Table.StandAloneSig, signatureRid, "Signature")));
+
+			AssertHasIntAndStringLocals(ReadMarkerMethod(image));
 		}
 
 		// ldnull; calli method 0x06000001; ret

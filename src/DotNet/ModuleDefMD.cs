@@ -2074,6 +2074,18 @@ namespace dnlib.DotNet {
 			};
 		}
 
+		// Reads the signature of a method's locals if the token isn't the token of a StandAloneSig row with a LocalSig
+		internal LocalSig? ReadLocalSig(uint token, GenericParamContext gpContext) {
+			uint rid = MDToken.ToRID(token);
+			// The CLR doesn't check the token's table if the method is inlined: it reads the signature of any row that has
+			// one, except MemberRef. It rejects the method if it's called without inlining it.
+			return MDToken.ToTable(token) switch {
+				Table.TypeSpec => TablesStream.TryReadTypeSpecRow(rid, out var typeSpecRow) ? ReadSignature(typeSpecRow.Signature, gpContext) as LocalSig : null,
+				Table.Field => TablesStream.TryReadFieldRow(rid, out var fieldRow) ? ReadSignature(fieldRow.Signature, gpContext) as LocalSig : null,
+				_ => null,
+			};
+		}
+
 		// Rows in tables whose MD instances aren't cached when they contain generic parameters (TypeSpec,
 		// MemberRef, MethodSpec, StandAloneSig) can be represented by more than one instance. Their custom
 		// attributes and custom debug infos belong to the metadata row, so all instances share them.

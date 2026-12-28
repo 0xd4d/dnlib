@@ -498,11 +498,12 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <returns>All locals or <c>null</c> if there are none</returns>
 		IList<TypeSig>? ReadLocals() {
-			if (opResolver.ResolveToken(localVarSigTok, gpContext) is not StandAloneSig standAloneSig)
-				return null;
-			var localSig = standAloneSig.LocalSig;
-			if (localSig is null)
-				return null;
+			var localSig = (opResolver.ResolveToken(localVarSigTok, gpContext) as StandAloneSig)?.LocalSig;
+			if (localSig is null) {
+				localSig = module?.ReadLocalSig(localVarSigTok, gpContext);
+				if (localSig is null || !SignatureChecker.IsValid(localSig))
+					return null;
+			}
 			return localSig.Locals;
 		}
 
@@ -686,10 +687,11 @@ namespace dnlib.DotNet.Emit {
 		// Checks if the writer can write a type or a signature without an error. It's only used for data that most runtimes
 		// reject: it's ignored if it's not valid, or the module couldn't be written.
 		sealed class SignatureChecker : ISignatureWriterHelper {
-			const int MaxTypes = 1000;
+			const int MaxTypeSpecs = 1000;
+			const int MaxScopes = 1000;
 			const int MaxDepth = 100;
 			bool isInvalid;
-			int types;
+			int typeSpecs;
 			int depth;
 
 			public static bool IsValid(ITypeDefOrRef? type) {
@@ -698,16 +700,22 @@ namespace dnlib.DotNet.Emit {
 				return !checker.isInvalid;
 			}
 
+			public static bool IsValid(CallingConventionSig sig) {
+				var checker = new SignatureChecker();
+				SignatureWriter.Write(checker, sig);
+				return !checker.isInvalid;
+			}
+
 			void Check(ITypeDefOrRef? type) {
 				if (isInvalid)
 					return;
-				if (type is null || type.IsInvalid() || ++types > MaxTypes) {
+				if (type is null || type.IsInvalid()) {
 					isInvalid = true;
 					return;
 				}
 				if (type is TypeSpec typeSpec) {
 					// It can contain itself
-					if (++depth > MaxDepth)
+					if (++typeSpecs > MaxTypeSpecs || ++depth > MaxDepth)
 						isInvalid = true;
 					else
 						SignatureWriter.Write(this, typeSpec.TypeSig);
@@ -716,7 +724,7 @@ namespace dnlib.DotNet.Emit {
 				// The scopes can be an infinite loop
 				int scopes = 0;
 				for (var scope = type as TypeRef; scope is not null; scope = scope.ResolutionScope as TypeRef) {
-					if (++scopes > MaxTypes) {
+					if (++scopes > MaxScopes) {
 						isInvalid = true;
 						return;
 					}
