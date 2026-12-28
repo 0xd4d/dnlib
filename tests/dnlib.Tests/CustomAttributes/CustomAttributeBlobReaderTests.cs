@@ -397,6 +397,100 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal("abc", ((UTF8String)((IList<CAArgument>)ca.ConstructorArguments[0].Value!)[0].Value!).String);
 		}
 
+		// A type whose base type is <baseName> of another assembly, and the two ways to use it as a parameter: the type itself
+		// (isTypeRef is false) or a reference to it from another module
+		ClassOrValueTypeSig TypeWithBaseType(string baseName, IResolutionScope baseScope, bool isClass, bool isTypeRef) {
+			var owner = module;
+			if (isTypeRef) {
+				owner = new ModuleDefUser("Other.dll") { Context = module.Context };
+				new AssemblyDefUser("Other", new Version(1, 0, 0, 0)).Modules.Add(owner);
+				((MemoryAssemblyResolver)module.Context.AssemblyResolver!).Assemblies.Add(owner.Assembly!);
+			}
+			var type = new TypeDefUser("Ns", "Kind", new TypeRefUser(owner, "System", baseName, baseScope)) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+			type.Fields.Add(new FieldDefUser("value__", new FieldSig(owner.CorLibTypes.Int16), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			owner.Types.Add(type);
+			ITypeDefOrRef parameter = isTypeRef ? new TypeRefUser(module, "Ns", "Kind", new AssemblyRefUser(owner.Assembly!)) : type;
+			Assert.Same(type, parameter.ResolveTypeDef());
+			return isClass ? new ClassSig(parameter) : new ValueTypeSig(parameter);
+		}
+
+		sealed class MemoryAssemblyResolver : IAssemblyResolver {
+			public List<AssemblyDef> Assemblies { get; } = [];
+			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) => Assemblies.FirstOrDefault(a => a.Name == assembly?.Name);
+		}
+
+		void AddMemoryResolver() {
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			module.Context = new ModuleContext(new MemoryAssemblyResolver());
+		}
+
+		// Fixed in this commit: IsEnum is false if the assembly of the base type System.Enum can't be found. The value 5 of the
+		// Int16 enum (05 00) was read like a System.Object argument: a boxed byte (05) with the value 0.
+		[Theory]
+		[InlineData("Enum", false, false)]
+		[InlineData("Enum", false, true)]
+		[InlineData("Enum", true, false)]
+		[InlineData("Enum", true, true)]
+		[InlineData("ValueType", false, false)]
+		[InlineData("ValueType", true, true)]
+		public void ValueOfATypeThatCouldBeAnEnumIsNotReadLikeABoxedValue(string baseName, bool isClass, bool isTypeRef) {
+			AddMemoryResolver();
+			var type = TypeWithBaseType(baseName, new AssemblyRefUser("Unknown"), isClass, isTypeRef);
+			Assert.False(type.TypeDefOrRef.ResolveTypeDef()!.IsEnum);
+
+			foreach (var (parameter, blob) in new (TypeSig, byte[])[] {
+				(type, Blob(5, 0, 0, 0)),
+				(new SZArraySig(type), Blob(1, 0, 0, 0, 5, 0, 0, 0)),
+				// An enum nested in a generic type
+				(new GenericInstSig(type, Types.Int32), Blob(5, 0, 0, 0)),
+			}) {
+				var ca = Read(blob, Ctor(parameter));
+				Assert.True(ca.IsRawBlob);
+				Assert.Equal(blob, ca.RawData);
+			}
+
+			// A named argument: the property (0x54) P of the enum type (0x55) Ns.Kind
+			var name = isTypeRef ? "Ns.Kind, Other" : "Ns.Kind";
+			byte[] namedBlob = [1, 0, 1, 0, 0x54, 0x55, .. SerString(name), .. SerString("P"), 5, 0];
+			Assert.True(Read(namedBlob, Ctor()).IsRawBlob);
+		}
+
+		// The type is known to be a class: its base type is a class called System.Enum of an assembly that isn't the core
+		// library, or an unknown type with another name
+		[Theory]
+		[InlineData("Enum", false, false)]
+		[InlineData("Enum", true, false)]
+		[InlineData("Enum", false, true)]
+		[InlineData("Other", false, false)]
+		[InlineData("Other", true, true)]
+		public void ClassWhoseBaseTypeIsNotTheCoreLibrarysEnumIsReadLikeAnObject(string baseName, bool isClass, bool isTypeRef) {
+			AddMemoryResolver();
+			var library = new ModuleDefUser("Library.dll");
+			new AssemblyDefUser("Library", new Version(1, 0, 0, 0)).Modules.Add(library);
+			library.Types.Add(new TypeDefUser("System", "Enum", library.CorLibTypes.Object.TypeDefOrRef));
+			((MemoryAssemblyResolver)module.Context.AssemblyResolver!).Assemblies.Add(library.Assembly!);
+			var type = TypeWithBaseType(baseName, new AssemblyRefUser("Library"), isClass, isTypeRef);
+
+			// A boxed int (0x08) 5
+			var ca = ReadAndWrite(Blob([8, 5, 0, 0, 0, 0, 0]), Ctor(type));
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+			Assert.Equal(ElementType.I4, ca.ConstructorArguments[0].Type.ElementType);
+		}
+
+		// The writer also doesn't write a boxed value if the type could be an enum
+		[Fact]
+		public void NumberIsNotBoxedIfTheParameterCouldBeAnEnum() {
+			AddMemoryResolver();
+			var type = TypeWithBaseType("Enum", new AssemblyRefUser("Unknown"), isClass: false, isTypeRef: true);
+
+			foreach (var argumentType in new TypeSig[] { type, Types.Int16 }) {
+				var helper = new WriterHelper();
+				var ca = new CustomAttribute(Ctor(type), [new CAArgument(argumentType, (short)5)]);
+				Assert.Equal(Blob(5, 0, 0, 0), dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, ca));
+				Assert.Empty(helper.Errors);
+			}
+		}
+
 		// The type of the parameter and the value don't match, but it's not an error: the number is written like the value of
 		// an enum that couldn't be resolved
 		[Fact]

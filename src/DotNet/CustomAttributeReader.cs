@@ -588,7 +588,7 @@ namespace dnlib.DotNet {
 				if (argType is null)
 					throw new CABlobParserException("Invalid element type");
 				var valueTypeDef = GetTypeDef(argType);
-				if (valueTypeDef is null ? IsSystemClass(argType) : !valueTypeDef.IsValueType && !IsOriginalEnum(valueTypeDef)) {
+				if (valueTypeDef is null ? IsSystemClass(argType) : IsClass(valueTypeDef) && !IsOriginalEnum(valueTypeDef)) {
 					// The CLR doesn't check that it's a value type if the metadata version is 1.x. Make sure that all bytes are
 					// read: it could also be an enum, but the resolver found another version of the assembly.
 					verifyReadAllBytes = true;
@@ -637,7 +637,7 @@ namespace dnlib.DotNet {
 
 				// The CLR reads an argument whose type is any other class or interface like a System.Object argument
 				var classTypeDef = GetTypeDef(argType);
-				if (classTypeDef is not null && !classTypeDef.IsValueType) {
+				if (classTypeDef is not null && IsClass(classTypeDef)) {
 					result = ReadValue(SerializationType.TaggedObject, argType, out realArgType);
 					break;
 				}
@@ -660,7 +660,7 @@ namespace dnlib.DotNet {
 					}
 					// The CLR also reads an argument whose type is a generic instance of a class or interface like a
 					// System.Object argument
-					if (!genericTypeDef.IsValueType) {
+					if (IsClass(genericTypeDef)) {
 						result = ReadValue(SerializationType.TaggedObject, argType, out realArgType);
 						break;
 					}
@@ -706,6 +706,13 @@ namespace dnlib.DotNet {
 		// true if it's a class that ReadValue() knows by its name
 		static bool IsSystemClass(TypeSig type) =>
 			type is TypeDefOrRefSig tdr && tdr.Namespace == "System" && tdr.TypeName is "Type" or "String" or "Object" && IsCorLibClass(tdr.TypeDefOrRef);
+
+		// true if it's a class or an interface, false if it's a value type or could be one: if the base type is called
+		// System.Enum but can't be resolved, TypeDef.IsEnum and IsValueType are false. The value of an enum must not be read
+		// like a System.Object argument, its first byte would be the type of a boxed value.
+		internal static bool IsClass(TypeDef type) =>
+			!type.IsValueType &&
+			(type.BaseType?.ScopeType is not { Namespace: "System", Name.String: "Enum" or "ValueType" } baseType || baseType.ResolveTypeDef() is not null);
 
 		// typeDef: the type or null if it can't be resolved
 		object? ReadEnumValueOf(TypeSig? type, TypeDef? typeDef) {

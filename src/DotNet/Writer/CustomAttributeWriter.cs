@@ -664,7 +664,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		static bool IsClass(TypeSig type) =>
-			CheckCorLibType(type, "Type") || CheckCorLibType(type, "String") || CheckCorLibType(type, "Object") || GetTypeDef(type) is TypeDef { IsValueType: false };
+			CheckCorLibType(type, "Type") || CheckCorLibType(type, "String") || CheckCorLibType(type, "Object") ||
+			GetTypeDef(type) is TypeDef td && CustomAttributeReader.IsClass(td);
 
 		// true if it's a number that can't be written like an argument whose type is the class: the class is System.String
 		// or System.Type, or the type of the value isn't the type of the number. It's then written like the value of an
