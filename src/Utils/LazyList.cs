@@ -8,6 +8,33 @@ using System.Threading;
 using dnlib.Threading;
 
 namespace dnlib.Utils {
+	static class LazyListUtils {
+		/// <summary>
+		/// Finds the last element before <paramref name="index"/> that matches. A list can have thousands of elements (eg. the
+		/// types of a module), so all elements that are checked by one call are read with one lock.
+		/// </summary>
+		/// <param name="list">Any list. It can have <c>null</c> elements if it's not a <see cref="LazyList{TValue}"/></param>
+		/// <param name="index">Updated with the index of the returned element. <see cref="int.MaxValue"/> starts at the end.</param>
+		/// <param name="match">It's called with the list's lock, so it must not do more than compare names</param>
+		/// <returns>The element or <c>null</c> if there are no more</returns>
+		public static T? FindPrevious<T>(IList<T> list, ref int index, Func<T, bool> match) where T : class {
+			var lazyList = list as LazyList<T>;
+			lazyList?.EnterLock();
+			try {
+				// Elements could have been removed since the last call
+				for (index = Math.Min(index, list.Count) - 1; index >= 0; index--) {
+					var element = lazyList is null ? list[index] : lazyList.Get_NoLock(index);
+					if (element is not null && match(element))
+						return element;
+				}
+			}
+			finally {
+				lazyList?.ExitLock();
+			}
+			return null;
+		}
+	}
+
 	/// <summary>
 	/// Gets notified of list events
 	/// </summary>

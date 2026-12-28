@@ -1215,7 +1215,7 @@ namespace dnlib.DotNet {
 			if (assembly?.ManifestModule is ModuleDef manifestModule && HasExportedTypeWithName(manifestModule, typeRef))
 				return null;
 
-			if (GetTypeRefAndEnclosingTypes(typeRef) is not TypeRef[] typeRefs)
+			if (TypeDefFinder.GetTypeRefAndEnclosingTypes(typeRef) is not TypeRef[] typeRefs)
 				return null;
 			var index = GetNonNestedTypeDefNameIndex();
 
@@ -1236,7 +1236,7 @@ namespace dnlib.DotNet {
 					continue;
 				if (!comparer.Equals(td, nonNestedTypeRef))
 					continue;
-				var result = typeRefs.Length == 1 ? td : FindNestedTypeDef(ref comparer, td, typeRefs, 1);
+				var result = typeRefs.Length == 1 ? td : TypeDefFinder.FindLastType(ref comparer, td.NestedTypes, typeRefs, 1);
 				if (result is not null)
 					last = result;
 			}
@@ -1257,7 +1257,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeRef">The type to find. Its assembly is ignored.</param>
 		/// <returns>The type or <c>null</c> if it wasn't found</returns>
 		internal TypeDef? FindOriginalTypeDef(TypeRef typeRef) {
-			if (GetTypeRefAndEnclosingTypes(typeRef) is not TypeRef[] typeRefs)
+			if (TypeDefFinder.GetTypeRefAndEnclosingTypes(typeRef) is not TypeRef[] typeRefs)
 				return null;
 			var manifestModule = ResolveAssembly(1) is not null ? this : Assembly?.ManifestModule as ModuleDefMD;
 			uint exportedTypeRid = manifestModule?.FindOriginalExportedType(typeRefs) ?? 0;
@@ -1311,38 +1311,6 @@ namespace dnlib.DotNet {
 		// normal search, which knows which rows are used)
 		static bool HasExportedTypeWithName(ModuleDef manifestModule, TypeRef typeRef) =>
 			manifestModule.HasExportedTypes && Resolver.FindExportedTypeRow([manifestModule], typeRef, out _) is not null;
-
-		// Finds the same nested type as a search of all types: the last one (searching from the end)
-		static TypeDef? FindNestedTypeDef(ref SigComparer comparer, TypeDef enclosingType, TypeRef[] typeRefs, int level) {
-			var nestedTypes = enclosingType.NestedTypes;
-			int count = nestedTypes.Count;
-			for (int i = count - 1; i >= 0; i--) {
-				var nestedType = nestedTypes[i];
-				if (nestedType is null || !comparer.Equals(nestedType, typeRefs[level]))
-					continue;
-				if (level == typeRefs.Length - 1)
-					return nestedType;
-				var result = FindNestedTypeDef(ref comparer, nestedType, typeRefs, level + 1);
-				if (result is not null)
-					return result;
-			}
-			return null;
-		}
-
-		// Gets the type and all its enclosing types, starting with the non-nested type, or null if there are too many
-		static TypeRef[]? GetTypeRefAndEnclosingTypes(TypeRef typeRef) {
-			const int MaxNestedLevels = 50;
-			int levels = 1;
-			for (var tr = typeRef; tr.ResolutionScope is TypeRef enclosingType; tr = enclosingType) {
-				if (++levels > MaxNestedLevels)
-					return null;
-			}
-			var typeRefs = new TypeRef[levels];
-			typeRefs[levels - 1] = typeRef;
-			for (int i = levels - 2; i >= 0; i--)
-				typeRefs[i] = (TypeRef)typeRefs[i + 1].ResolutionScope!;
-			return typeRefs;
-		}
 
 		NonNestedTypeDefNameIndex GetNonNestedTypeDefNameIndex() {
 			if (nonNestedTypeDefNameIndex is null)

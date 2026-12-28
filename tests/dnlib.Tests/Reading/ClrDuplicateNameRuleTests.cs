@@ -98,6 +98,24 @@ namespace dnlib.Tests.Reading {
 			});
 		}
 
+		// The CLR finds the types of its core library by name too (CoreLibBinder), so it's also the last one
+		[Fact]
+		public void CorLibTypesUsesTheLastTypeOfACoreLibrary() {
+			var created = new ModuleDefUser("mscorlib.dll");
+			new AssemblyDefUser("mscorlib", new Version(4, 0, 0, 0)).Modules.Add(created);
+			foreach (string name in new[] { "Object", "Int32", "String", "Int32", "Other" })
+				created.Types.Add(new TypeDefUser("System", name));
+			created.Types.Add(new TypeDefUser("Other", "Int32"));
+			var stream = new MemoryStream();
+			created.Write(stream);
+
+			using var module = ModuleDefMD.Load(stream.ToArray());
+
+			Assert.Same(module.Types[4], module.CorLibTypes.Int32.TypeDefOrRef);
+			Assert.Same(module.Types[1], module.CorLibTypes.Object.TypeDefOrRef);
+			Assert.IsType<TypeRefUser>(module.CorLibTypes.Boolean.TypeDefOrRef);
+		}
+
 		// Nested classes Outer.N1 .. Outer.N5 with a constant that is their number. N'renamed' gets the name of
 		// N'name'. The CLR finds the last nested type with the name too.
 		[Theory]

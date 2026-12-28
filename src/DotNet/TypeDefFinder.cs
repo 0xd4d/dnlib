@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using dnlib.Threading;
+using dnlib.Utils;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -194,13 +195,54 @@ namespace dnlib.DotNet {
 		}
 
 		TypeDef? FindSlow(TypeRef typeRef) {
-			InitializeTypeEnumerator();
 			var comparer = new SigComparer(TypeComparerOptions);
+			if (GetTypeRefAndEnclosingTypes(typeRef) is TypeRef[] typeRefs)
+				return FindLastType(ref comparer, rootTypes, typeRefs, 0);
+
+			// Too many enclosing types
+			InitializeTypeEnumerator();
 			while (true) {
 				var type = GetNextTypeDef();
 				if (type is null || comparer.Equals(type, typeRef))
 					return type;
 			}
+		}
+
+		/// <summary>
+		/// Finds the same type as a search of all types and their nested types from the end, but only the names of most types
+		/// are compared, and only the nested types of the enclosing types are checked
+		/// </summary>
+		/// <param name="comparer">Created with <see cref="TypeComparerOptions"/></param>
+		/// <param name="types">The types to search</param>
+		/// <param name="typeRefs">See <see cref="GetTypeRefAndEnclosingTypes"/></param>
+		/// <param name="level">Index in <paramref name="typeRefs"/> of the type that <paramref name="types"/> could have</param>
+		internal static TypeDef? FindLastType(ref SigComparer comparer, IList<TypeDef> types, TypeRef[] typeRefs, int level) {
+			var typeRef = typeRefs[level];
+			var name = typeRef.Name;
+			int index = int.MaxValue;
+			while (LazyListUtils.FindPrevious(types, ref index, a => UTF8String.Equals(a.Name, name)) is TypeDef type) {
+				if (!comparer.Equals(type, typeRef))
+					continue;
+				var result = level == typeRefs.Length - 1 ? type : FindLastType(ref comparer, type.NestedTypes, typeRefs, level + 1);
+				if (result is not null)
+					return result;
+			}
+			return null;
+		}
+
+		// Gets the type and all its enclosing types, starting with the non-nested type, or null if there are too many
+		internal static TypeRef[]? GetTypeRefAndEnclosingTypes(TypeRef typeRef) {
+			const int MaxNestedLevels = 50;
+			int levels = 1;
+			for (var tr = typeRef; tr.ResolutionScope is TypeRef enclosingType; tr = enclosingType) {
+				if (++levels > MaxNestedLevels)
+					return null;
+			}
+			var typeRefs = new TypeRef[levels];
+			typeRefs[levels - 1] = typeRef;
+			for (int i = levels - 2; i >= 0; i--)
+				typeRefs[i] = (TypeRef)typeRefs[i + 1].ResolutionScope!;
+			return typeRefs;
 		}
 
 		TypeDef? FindSlowReflection(string fullName) {
