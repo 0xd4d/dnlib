@@ -126,5 +126,45 @@ namespace dnlib.Tests.Pdb {
 			Assert.Empty(document.CheckSum);
 			Assert.Equal(default, document.CheckSumAlgorithmId);
 		}
+
+		// "url checksum size language" of all documents, sorted by URL
+		static string[] ReadDocuments(byte[] pdb) {
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)!.StartLine);
+			return [.. module.PdbState!.Documents.Select(a => $"{a.Url} {a.CheckSum!.Length} {GetLanguage(a.Language)}").OrderBy(a => a, StringComparer.Ordinal)];
+		}
+
+		static string GetLanguage(Guid language) =>
+			language == PdbDocumentConstants.LanguageCPlusPlus ? "C++" : language == PdbDocumentConstants.LanguageCSharp ? "C#" : language.ToString();
+
+		// Fixed in this commit: only the documents of modules with managed methods were read
+		[Fact]
+		public void DocumentsOfNativeModulesAreRead() {
+			var strings = new Strings();
+			uint managed = strings.Add("managed.cpp"), shared = strings.Add("shared.h"), native = strings.Add("native.cpp"), c = strings.Add("c.c"), noSymbols = strings.Add("nosymbols.cpp");
+			var cppCompiler = Compiler(0x113C, 1);
+			var pdb = CreateWithModuleStreams(strings,
+				// The managed module isn't the first one but its checksum of shared.h is used
+				(cppCompiler, FileInfo((native, 2, CheckSum(20)), (shared, 2, CheckSum(20)))),
+				(Concat(cppCompiler, Function(MethodToken, 0, 2, 4 + cppCompiler.Length)),
+					Concat(FileInfo((managed, 1, CheckSum(16)), (shared, 1, CheckSum(16))), Lines(0, 2, [(0U, 0U, (uint)OneMethodLine)]))),
+				(Compiler(0x113C, 0), FileInfo((c, 3, CheckSum(32)), (native, 1, CheckSum(16)))),
+				(null, FileInfo((noSymbols, 0, []))));
+			Assert.Equal(["c.c 32 63a08714-fc37-11d2-904c-00c04fa302a1", "managed.cpp 16 C++", "native.cpp 20 C++", "nosymbols.cpp 0 C++", "shared.h 16 C++"], ReadDocuments(pdb));
+		}
+
+		[Fact]
+		public void InvalidNativeModuleIsIgnored() {
+			var strings = new Strings();
+			uint managed = strings.Add("managed.cpp"), native = strings.Add("native.cpp"), last = strings.Add("last.cpp");
+			var invalid = FileInfo((native, 1, CheckSum(16)));
+			// The size of the subsection
+			invalid[7] = 0x7F;
+			var pdb = CreateWithModuleStreams(strings,
+				([], invalid),
+				(Function(MethodToken, 0, 2, 4), Concat(FileInfo([managed]), Lines(0, 2, [(0U, 0U, (uint)OneMethodLine)]))),
+				([], FileInfo([last, 0x01000000])));
+			Assert.Equal(["last.cpp 0 C++", "managed.cpp 0 C++"], ReadDocuments(pdb));
+		}
 	}
 }

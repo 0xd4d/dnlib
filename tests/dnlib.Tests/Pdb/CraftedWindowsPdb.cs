@@ -67,7 +67,7 @@ namespace dnlib.Tests.Pdb {
 				var lines = moduleLines ?? Array.Empty<byte>();
 				var symbols = Concat(LittleEndian.GetBytes(4), moduleSymbols);
 				module = Concat(symbols, lines);
-				dbi = CreateDbi(moduleCount, ModuleStream, symbols.Length, lines.Length);
+				dbi = CreateDbi([.. Enumerable.Repeat((ModuleStream, symbols.Length, lines.Length), moduleCount)]);
 			}
 			var streams = new List<byte[]> {
 				Array.Empty<byte>(),
@@ -79,6 +79,25 @@ namespace dnlib.Tests.Pdb {
 			};
 			streams.AddRange(extraStreams);
 			return CreateMsf(streams);
+		}
+
+		/// <summary>
+		/// Creates a PDB with several modules that have a stream each. The string table is the only named stream.
+		/// </summary>
+		/// <param name="strings">String table</param>
+		/// <param name="modules">The symbol records (<c>null</c> if the module has no symbols, not even the signature) and the
+		/// line subsections of every module</param>
+		public static byte[] CreateWithModuleStreams(Strings strings, params (byte[]? symbols, byte[] lines)[] modules) {
+			var table = strings.ToTable();
+			var infos = modules.Select((a, i) => (ModuleStream + i, a.symbols is null ? 0 : 4 + a.symbols.Length, a.lines.Length)).ToArray();
+			return CreateMsf([
+				[],
+				CreatePdbInfo(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)]),
+				[],
+				CreateDbi(infos),
+				CreateStringTable(table.data, table.positions),
+				.. modules.Select(a => a.symbols is null ? a.lines : Concat(LittleEndian.GetBytes(4), a.symbols, a.lines)),
+			]);
 		}
 
 		/// <summary>
@@ -333,17 +352,17 @@ namespace dnlib.Tests.Pdb {
 				Array.Empty<byte>(),
 				CreatePdbInfo(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)]),
 				Array.Empty<byte>(),
-				CreateDbi(0, 0, 0, 0, symbolRecordStream: 5),
+				CreateDbi([], symbolRecordStream: 5),
 				CreateStringTable(strings.data, strings.positions),
 				records,
 			};
 			return CreateMsf(streams);
 		}
 
-		static byte[] CreateDbi(int moduleCount, int moduleStream, int symbolsSize, int linesSize, ushort symbolRecordStream = 0xFFFF) {
+		static byte[] CreateDbi((int stream, int symbolsSize, int linesSize)[] moduleInfos, ushort symbolRecordStream = 0xFFFF) {
 			var modules = new MemoryStream();
 			var mw = new BinaryWriter(modules);
-			for (int i = 0; i < moduleCount; i++) {
+			foreach (var (moduleStream, symbolsSize, linesSize) in moduleInfos) {
 				mw.Write(new byte[34]);
 				mw.Write((ushort)moduleStream);
 				mw.Write(symbolsSize);

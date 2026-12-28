@@ -66,6 +66,14 @@ namespace dnlib.DotNet.Pdb.Managed {
 			}
 		}
 
+		/// <summary>
+		/// Reads the files of a module without managed functions. Must be called after <see cref="LoadFunctions"/>.
+		/// </summary>
+		public void LoadDocuments(PdbReader pdbReader, ref DataReader reader) {
+			reader.Position = cbSyms + cbOldLines;
+			ReadFiles(pdbReader, null, reader.Slice(reader.Position, cbLines));
+		}
+
 		void ReadFunctions(DataReader reader) {
 			// Only C13 symbols (CV_SIGNATURE_C13) are read. A module with older symbols (written by old tools)
 			// or with an unknown signature has no methods, the other modules are still read.
@@ -122,22 +130,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		void ReadLines(PdbReader pdbReader, DataReader reader) {
 			var docs = new Dictionary<uint, DbiDocument>();
-
-			reader.Position = 0;
-			while (reader.Position < reader.Length) {
-				var sig = (ModuleStreamType)reader.ReadUInt32();
-				var size = reader.ReadUInt32();
-				var begin = reader.Position;
-				var end = GetEnd(ref reader, begin, size);
-
-				// A module has one file info subsection. If there are more, only the first one is read.
-				if (sig == ModuleStreamType.FileInfo) {
-					ReadFiles(pdbReader, docs, ref reader, end);
-					break;
-				}
-
-				reader.Position = GetNextSubsection(ref reader, end);
-			}
+			ReadFiles(pdbReader, docs, reader);
 
 			// A stable sort (Array.Sort() isn't): functions with the same address and size keep the order of the symbols
 			var sortedFuncs = Functions.OrderBy(a => a.Address).ThenBy(a => a.Size).ToArray();
@@ -169,7 +162,26 @@ namespace dnlib.DotNet.Pdb.Managed {
 		static uint GetNextSubsection(ref DataReader reader, uint end) =>
 			(uint)Math.Min(((ulong)end + 3) & ~3UL, reader.Length);
 
-		void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+		void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument>? documents, DataReader reader) {
+			reader.Position = 0;
+			while (reader.Position < reader.Length) {
+				var sig = (ModuleStreamType)reader.ReadUInt32();
+				var size = reader.ReadUInt32();
+				var begin = reader.Position;
+				var end = GetEnd(ref reader, begin, size);
+
+				// A module has one file info subsection. If there are more, only the first one is read.
+				if (sig == ModuleStreamType.FileInfo) {
+					ReadFiles(pdbReader, documents, ref reader, end);
+					break;
+				}
+
+				reader.Position = GetNextSubsection(ref reader, end);
+			}
+		}
+
+		// documents: updated with the offset and document of every file, or null if the module has no sequence points to read
+		void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument>? documents, ref DataReader reader, uint end) {
 			var begin = reader.Position;
 			while (reader.Position < end) {
 				var id = reader.Position - begin;
@@ -180,7 +192,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// The sequence points that use an invalid file are ignored
 				var doc = pdbReader.TryGetDocument(nameId);
 				if (doc is not null)
-					documents.Add(id, doc);
+					documents?.Add(id, doc);
 
 				var checkSumPos = reader.Position;
 				if (doc is not null && checkSumPos <= end && len <= end - checkSumPos)

@@ -148,11 +148,24 @@ namespace dnlib.DotNet.Pdb.Managed {
 			// Writers don't make modules share a stream. A small file could otherwise use many GBs since each module creates all
 			// functions in its stream.
 			var moduleStreams = new HashSet<ushort>();
+			var nativeModules = new List<DbiModule>();
 			foreach (var module in modules) {
 				// Invalid data in one module doesn't make the PDB invalid, the native reader still reads the other modules
 				try {
-					if (IsValidStreamIndex(module.StreamId) && moduleStreams.Add(module.StreamId))
+					if (IsValidStreamIndex(module.StreamId) && moduleStreams.Add(module.StreamId)) {
 						module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
+						if (module.Functions.Count == 0)
+							nativeModules.Add(module);
+					}
+				}
+				catch (Exception ex) when (IsInvalidDataException(ex)) {
+				}
+			}
+			// The native reader also returns the documents of the native modules of a C++/CLI file. They're read last: if a managed
+			// module uses the same file, its language and checksum are used.
+			foreach (var module in nativeModules) {
+				try {
+					module.LoadDocuments(this, ref GetStreamContent(module.StreamId));
 				}
 				catch (Exception ex) when (IsInvalidDataException(ex)) {
 				}
