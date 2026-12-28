@@ -118,6 +118,26 @@ public class Third { }
 			Assert.Equal(names.Length, names.Distinct().Count());
 		}
 
+		// The rid is hashed, 4 bytes: a rid of more than 255 was an OverflowException in a checked build (found by the
+		// fuzzer)
+		[Fact]
+		public void DummyTypeWithABigRid() {
+			var image = Write(original.Value, preserve: false, module => {
+				for (int i = 0; i < 0x400; i++)
+					module.Types.Add(new TypeDefUser("Many", "Type" + i, module.CorLibTypes.Object.TypeDefOrRef));
+			});
+			uint[] rids = [0x100, 0x1FF, 0x3FF];
+
+			image = Write(image, preserve: true, module => {
+				foreach (var type in rids.Select(module.ResolveTypeDef).ToArray())
+					module.Types.Remove(type!);
+			});
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.All(rids, rid => Assert.Equal("dummy", module.ResolveTypeDef(rid)!.Namespace));
+			Assert.Equal(rids.Length, GetDummyTypeNames(image).Distinct().Count());
+		}
+
 		static uint GetRid(string typeName) {
 			using var module = ModuleDefMD.Load(original.Value);
 			return module.Find(typeName, isReflectionName: true)!.Rid;

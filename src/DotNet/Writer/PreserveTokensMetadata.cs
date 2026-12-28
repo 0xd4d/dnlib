@@ -906,10 +906,10 @@ namespace dnlib.DotNet.Writer {
 			return new Guid(g).ToString("B");
 
 			static void WriteUInt32(byte[] data, int index, uint value) {
-				data[index] = (byte)value;
-				data[index + 1] = (byte)(value >> 8);
-				data[index + 2] = (byte)(value >> 16);
-				data[index + 3] = (byte)(value >> 24);
+				data[index] = unchecked((byte)value);
+				data[index + 1] = unchecked((byte)(value >> 8));
+				data[index + 2] = unchecked((byte)(value >> 16));
+				data[index + 3] = unchecked((byte)(value >> 24));
 			}
 		}
 
