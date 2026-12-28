@@ -171,5 +171,37 @@ public class Generic<TFirst, TSecond> {
 			Assert.Null(new GenericVar(1, type).GenericParam);
 			Assert.True(new GenericVar(1, type).HasOwnerType);
 		}
+
+		class GenericType<T1, T2, T3> where T2 : struct where T3 : Enum {
+			public void Method<M1, M2, M3>() where M2 : struct where M3 : Enum { }
+		}
+
+		// System.Type.IsValueType is true if a generic parameter has the struct (or unmanaged) constraint or if its constraint is
+		// System.Enum. TypeSig.IsValueType is false, and it's documented (IType.IsValueType).
+		// Don't change it in a minor version, external code depends on it. Tested with dnSpyEx in December 2026: its C# and VB
+		// decompilers remove casts that are needed, (int)((object)value) becomes (int)value. de4dot's MethodsRewriter expects an
+		// object of the value type and would throw. It could be changed in the next major version (eg. 6.0.0).
+		[Fact]
+		public void GenericParameterIsNeverAValueType() {
+			using var testModule = ModuleDefMD.Load(typeof(TypeSigKindTests).Assembly.Location);
+			var type = testModule.Find(typeof(GenericType<,,>).FullName!, isReflectionName: true)!;
+			var method = type.FindMethod("Method")!;
+			var reflectionType = typeof(GenericType<,,>);
+			bool[] expectedReflection = [false, true, true];
+
+			Assert.Equal(expectedReflection, reflectionType.GetGenericArguments().Select(a => a.IsValueType));
+			Assert.Equal(expectedReflection, reflectionType.GetMethod("Method")!.GetGenericArguments().Select(a => a.IsValueType));
+			for (int i = 0; i < expectedReflection.Length; i++) {
+				var typeParameter = new GenericVar(i, type);
+				var methodParameter = new GenericMVar(i, method);
+				// The owner is known, so the constraints are known too
+				Assert.Equal(i == 1, typeParameter.GenericParam!.HasNotNullableValueTypeConstraint);
+				Assert.Equal(i == 1, methodParameter.GenericParam!.HasNotNullableValueTypeConstraint);
+				Assert.False(typeParameter.IsValueType);
+				Assert.False(methodParameter.IsValueType);
+				Assert.False(new TypeSpecUser(typeParameter).IsValueType);
+				Assert.False(new TypeSpecUser(methodParameter).IsValueType);
+			}
+		}
 	}
 }
