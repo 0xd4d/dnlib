@@ -514,10 +514,14 @@ namespace dnlib.DotNet.Writer {
 				// The CLR reads an argument whose type is any other class or interface like a System.Object argument.
 				// System.Object (CLASS System.Object instead of OBJECT) doesn't have to be resolved.
 				if (CheckCorLibType(argType, "Object") || GetTypeDef(argType) is TypeDef { IsValueType: false }) {
-					if (!IsBoxedType(value.Type))
+					if (IsBoxedType(value.Type)) {
+						WriteBoxedValue(value);
+						break;
+					}
+					// If it has the parameter's type, it's the value of an enum that was changed to another type after the
+					// value was read. It wasn't boxed.
+					if (!new SigComparer().Equals(value.Type, argType))
 						goto default;
-					WriteBoxedValue(value);
-					break;
 				}
 				if ((tdr is TypeRef || tdr is TypeDef primitiveType && CustomAttributeReader.GetPrimitiveType(primitiveType) is not null) &&
 					TryWriteEnumUnderlyingTypeValue(value.Value)) {

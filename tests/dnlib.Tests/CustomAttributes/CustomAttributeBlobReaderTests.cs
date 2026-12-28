@@ -491,6 +491,44 @@ namespace dnlib.Tests.CustomAttributes {
 			}
 		}
 
+		// Fixed in this commit: writing the value was an error if the base type of the enum in another module was changed after
+		// the value was read and the signature has CLASS
+		[Theory]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		public void ValueIsWrittenIfTheEnumOfAnotherModuleIsChangedAfterItWasRead(bool isClass, bool isUnknownBaseType) {
+			AddMemoryResolver();
+			var type = TypeWithBaseType("Enum", Types.AssemblyRef, isClass, isTypeRef: true);
+			var enumType = type.TypeDefOrRef.ResolveTypeDef()!;
+			var blob = Blob(5, 0, 1, 0, 0, 0, 6, 0, 0, 0);
+			var ca = Read(blob, Ctor(type, new SZArraySig(type)));
+			Assert.Equal((short)5, ca.ConstructorArguments[0].Value);
+
+			enumType.BaseType = isUnknownBaseType ? new TypeRefUser(enumType.Module, "System", "Enum", new AssemblyRefUser("Unknown")) : enumType.Module!.CorLibTypes.Object.TypeDefOrRef;
+
+			var helper = new WriterHelper();
+			Assert.Equal(blob, dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, ca));
+			Assert.Empty(helper.Errors);
+		}
+
+		// A boxed value of that enum can't be written without its type: it's still an error, and not an unboxed value
+		[Fact]
+		public void BoxedValueIsAnErrorIfItsEnumIsChangedToAClass() {
+			AddMemoryResolver();
+			var type = TypeWithBaseType("Enum", Types.AssemblyRef, isClass: true, isTypeRef: true);
+			var otherClass = new TypeDefUser("Ns", "Class", Types.Object.TypeDefOrRef);
+			module.Types.Add(otherClass);
+			type.TypeDefOrRef.ResolveTypeDef()!.BaseType = Types.Object.TypeDefOrRef;
+
+			foreach (var parameter in new[] { Types.GetTypeRef("System", "Object"), new TypeRefUser(module, "Ns", "Class", module) }) {
+				var helper = new WriterHelper();
+				dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, new CustomAttribute(Ctor(new ClassSig(parameter)), [new CAArgument(type, (short)5)]));
+				Assert.NotEmpty(helper.Errors);
+			}
+		}
+
 		// The type of the parameter and the value don't match, but it's not an error: the number is written like the value of
 		// an enum that couldn't be resolved
 		[Fact]
