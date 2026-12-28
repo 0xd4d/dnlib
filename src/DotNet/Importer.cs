@@ -945,23 +945,26 @@ namespace dnlib.DotNet {
 				return null;
 			// Most types aren't nested: no list is needed
 			if (type.DeclaringType is null)
-				return module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type.DefinitionAssembly, type.Module?.GetModuleRefName())));
+				return module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type.DefinitionAssembly, type.Module)));
 			var types = GetDeclaringTypes(type, static a => a.DeclaringType);
 			if (types is null)
 				return null;
 			var outerType = types[types.Count - 1];
-			var result = module.UpdateRowId(new TypeRefUser(module, outerType.Namespace, outerType.Name, CreateScopeReference(outerType.DefinitionAssembly, outerType.Module?.GetModuleRefName())));
+			var result = module.UpdateRowId(new TypeRefUser(module, outerType.Namespace, outerType.Name, CreateScopeReference(outerType.DefinitionAssembly, outerType.Module)));
 			for (int i = types.Count - 2; i >= 0; i--)
 				result = module.UpdateRowId(new TypeRefUser(module, types[i].Namespace, types[i].Name, result));
 			return result;
 		}
 
+		// The name that a module ref uses for the module. It's slow (the module's file name), so it's only created if it's needed.
+		static UTF8String? GetModuleRefName(IModule? module) => module is ModuleDef moduleDef ? moduleDef.GetModuleRefName() : module?.Name;
+
 		/// <param name="defAsm">The assembly that has the type</param>
-		/// <param name="defModName">The name that a module ref uses for the module that has the type (see
-		/// <see cref="ModuleDef.GetModuleRefName"/>) or <c>null</c> if it's the manifest module (the type is referenced
-		/// by an <see cref="AssemblyRef"/>)</param>
-		readonly IResolutionScope? CreateScopeReference(IAssembly? defAsm, UTF8String? defModName) {
+		/// <param name="defMod">The module that has the type or <c>null</c> if it's the manifest module (the type is
+		/// referenced by an <see cref="AssemblyRef"/>)</param>
+		readonly IResolutionScope? CreateScopeReference(IAssembly? defAsm, IModule? defMod) {
 			if (defAsm is null) {
+				var defModName = GetModuleRefName(defMod);
 				if (UTF8String.IsNullOrEmpty(defModName))
 					return null;
 				// It's a type of a netmodule. Assume it's in the same assembly as this module, like its global members. Without a
@@ -973,7 +976,7 @@ namespace dnlib.DotNet {
 			var modAsm = module.Assembly;
 			if (modAsm is not null && UTF8String.CaseInsensitiveEquals(modAsm.Name, defAsm.Name)) {
 				// A module ref uses the name in the manifest module's metadata
-				defModName ??= modAsm.ManifestModule?.Name;
+				var defModName = GetModuleRefName(defMod) ?? modAsm.ManifestModule?.Name;
 				if (defModName is not null) {
 					if (StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), UTF8String.ToSystemStringOrEmpty(defModName)))
 						return module;
@@ -1033,18 +1036,18 @@ namespace dnlib.DotNet {
 				// Only a type name in a custom attribute of a module without an assembly has this scope: it's not a real assembly.
 				// If the type isn't in that module, it's the same as no scope.
 				AssemblyRef asmRef when asmRef == AssemblyRef.CurrentAssembly => type.Module is not ModuleDef typeModule ? null :
-					typeModule.Find(type) is not null ? CreateScopeReference(typeModule.Assembly, typeModule.GetModuleRefName()) :
+					typeModule.Find(type) is not null ? CreateScopeReference(typeModule.Assembly, typeModule) :
 					IsInThisAssembly(typeModule) ? null : CreateScopeReference(typeModule.Assembly, null),
 				// The type is in another module of the TypeRef's assembly
-				ModuleRef modRef => CreateScopeReference(type.DefinitionAssembly, modRef.Name),
+				ModuleRef modRef => CreateScopeReference(type.DefinitionAssembly, modRef),
 				// The type is in the manifest module of the referenced assembly
 				AssemblyRef asmRef => CreateScopeReference(asmRef, null),
-				ModuleDef mod => CreateScopeReference(mod.Assembly, mod.GetModuleRefName()),
+				ModuleDef mod => CreateScopeReference(mod.Assembly, mod),
 				// No scope: like the CLR, the type is in the TypeRef's own assembly, in any of its modules. If it's this
 				// module's assembly, no scope means the same thing here. Else it's in the manifest module or an
 				// ExportedType of the referenced assembly.
 				null => IsInThisAssembly(type.Module) ? null : CreateScopeReference(type.DefinitionAssembly, null),
-				_ => CreateScopeReference(type.DefinitionAssembly, type.Module?.GetModuleRefName()),
+				_ => CreateScopeReference(type.DefinitionAssembly, type.Module),
 			};
 
 		/// <summary>
