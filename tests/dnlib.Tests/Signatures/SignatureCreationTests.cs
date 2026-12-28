@@ -273,6 +273,16 @@ namespace dnlib.Tests.Signatures {
 		public void CloneOfAMethodSignatureHasNoOriginalToken() =>
 			Assert.Equal(0U, new MethodSig(CallingConvention.Default) { OriginalToken = 0x11000001 }.Clone().OriginalToken);
 
+		// It's another signature, it can't be written to the row of the original signature
+		[Fact]
+		public void MethodSignatureWithReplacedGenericArgumentsHasNoOriginalToken() {
+			var module = new ModuleDefUser("M");
+			var sig = new MethodSig(CallingConvention.Default, 0, module.CorLibTypes.Void, new GenericVar(0)) { OriginalToken = 0x11000001 };
+			var newSig = GenericTypeArgsSubstitutor.Substitute(sig, [module.CorLibTypes.Int32]);
+			Assert.Equal("System.Void (System.Int32)", newSig.ToString());
+			Assert.Equal(0U, newSig.OriginalToken);
+		}
+
 		[Fact]
 		public void TypeRefBecomesAClassOrValueTypeSignature() {
 			var classRef = new TypeRefUser(module, "Ns", "SomeClass", Types.AssemblyRef);

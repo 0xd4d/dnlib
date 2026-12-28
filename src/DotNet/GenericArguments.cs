@@ -208,7 +208,6 @@ namespace dnlib.DotNet {
 			var paramsAfterSentinel = sig.ParamsAfterSentinel;
 			var newSig = new MethodSig(sig.CallingConvention, sig.GenParamCount, Create(sig.RetType), Create(sig.Params),
 				paramsAfterSentinel is null ? null : Create(paramsAfterSentinel));
-			newSig.OriginalToken = sig.OriginalToken;
 			newSig.ExtraData = sig.ExtraData;
 			return CallingConventionSig.CopyInvalid(newSig, sig);
 		}
