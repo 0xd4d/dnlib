@@ -565,10 +565,10 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// <c>true</c> if the property was moved to another type (or removed) before its methods were read. They could've been
-		/// removed too, and code that doesn't use them doesn't know that they exist.
+		/// <c>true</c> if the property or one of its methods was moved to another type (or removed) before its methods were read.
+		/// They could've been removed too, and code that doesn't use them doesn't know that they exist.
 		/// </summary>
-		internal bool WasMovedBeforeRead { get; private set; }
+		internal bool WasMovedBeforeRead { get; set; }
 
 		/// <inheritdoc/>
 		protected override void InitializePropertyMethods_NoLock() {

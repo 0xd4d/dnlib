@@ -406,12 +406,15 @@ namespace N {
 			Assert.Same(type.Methods.Single(a => a.IsAddOn), type.Events[0].AddMethod);
 		}
 
-		static ModuleDefMD WriteWithWarningsAndRead(ModuleDef module, int warnings) {
+		static ModuleDefMD WriteWithWarningsAndRead(ModuleDefMD module, int warnings, bool native = false) {
 			int count = 0;
-			var options = new ModuleWriterOptions(module);
+			ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
 			options.MetadataLogger = new CountingLogger(() => count++);
 			var stream = new MemoryStream();
-			module.Write(stream, options);
+			if (native)
+				module.NativeWrite(stream, (NativeModuleWriterOptions)options);
+			else
+				module.Write(stream, (ModuleWriterOptions)options);
 			Assert.Equal(warnings, count);
 			return ModuleDefMD.Load(stream.ToArray());
 		}
@@ -459,6 +462,68 @@ namespace N {
 			Assert.NotNull(writtenType.Properties[0].SetMethod);
 			Assert.Null(writtenType.Events[0].AddMethod);
 			Assert.NotNull(writtenType.Events[0].RemoveMethod);
+		}
+
+		// Code that removes an accessor and never reads the property or event doesn't know that it's an accessor
+		[Theory]
+		[InlineData("remove", 2, false)]
+		[InlineData("remove, then read the accessors", 2, false)]
+		[InlineData("move to another module", 2, false)]
+		[InlineData("move to a type that's removed", 2, false)]
+		// The method is still in the module, or the user has replaced it
+		[InlineData("remove and add", 0, true)]
+		[InlineData("remove, read the accessors, add", 0, true)]
+		[InlineData("remove, read the accessors, add to another type", 0, true)]
+		[InlineData("remove and set to null", 0, false)]
+		[InlineData("remove and replace", 0, true)]
+		public void AnAccessorCanBeRemovedBeforeThePropertyOrEventIsRead(string what, int warnings, bool hasAccessors) {
+			foreach (bool native in new[] { false, true }) {
+				using var module = ModuleDefMD.Load(image);
+				var type = Find(module, "N.Impl");
+				var getter = type.Methods.First(a => a.Name.EndsWith("get_P"));
+				var adder = type.Methods.First(a => a.Name.EndsWith("add_Ev"));
+				type.Methods.Remove(getter);
+				type.Methods.Remove(adder);
+				if (what.Contains("read"))
+					Assert.Equal([getter, adder], new[] { type.Properties[0].GetMethod, type.Events[0].AddMethod });
+				var newType = what switch {
+					"remove and add" or "remove, read the accessors, add" => type,
+					"remove, read the accessors, add to another type" or "move to a type that's removed" => Find(module, "N.Other"),
+					"move to another module" => new ModuleDefUser("Other").GlobalType,
+					_ => null,
+				};
+				newType?.Methods.Add(getter);
+				newType?.Methods.Add(adder);
+				if (what == "move to a type that's removed")
+					module.Types.Remove(newType!);
+				if (what == "remove and set to null") {
+					type.Properties[0].GetMethod = null;
+					type.Events[0].AddMethod = null;
+				}
+				if (what == "remove and replace") {
+					type.Properties[0].GetMethod = new MethodDefUser("get_New", getter.MethodSig) { DeclaringType = type };
+					type.Events[0].AddMethod = new MethodDefUser("add_New", adder.MethodSig) { DeclaringType = type };
+				}
+
+				using var written = WriteWithWarningsAndRead(module, warnings, native);
+				var writtenType = Find(written, "N.Impl");
+				Assert.Equal(hasAccessors, writtenType.Properties[0].GetMethod is not null);
+				Assert.NotNull(writtenType.Properties[0].SetMethod);
+				Assert.Equal(hasAccessors, writtenType.Events[0].AddMethod is not null);
+				Assert.NotNull(writtenType.Events[0].RemoveMethod);
+			}
+		}
+
+		[Theory]
+		[InlineData("get_P")]
+		[InlineData("add_Ev")]
+		public void AnAccessorThatWasReadCanNotBeRemoved(string name) {
+			using var module = ModuleDefMD.Load(image);
+			var type = Find(module, "N.Impl");
+			Assert.NotNull(type.Properties[0].GetMethod);
+			Assert.NotNull(type.Events[0].AddMethod);
+			type.Methods.Remove(type.Methods.First(a => a.Name.EndsWith(name)));
+			Assert.Throws<ModuleWriterException>(() => Write(module));
 		}
 
 		[Fact]

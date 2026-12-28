@@ -3016,6 +3016,8 @@ namespace dnlib.DotNet {
 				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 				if (method is null)
 					continue;
+				if (method.DeclaringType != this)
+					prop.WasMovedBeforeRead = true;
 
 				// It's documented to be flags, but the CLR compares the whole value
 				switch ((MethodSemanticsAttributes)row.Semantic) {
@@ -3082,6 +3084,8 @@ namespace dnlib.DotNet {
 				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 				if (method is null)
 					continue;
+				if (method.DeclaringType != this)
+					evt.WasMovedBeforeRead = true;
 
 				// It's documented to be flags, but the CLR compares the whole value. If there's more than
 				// one method of a kind, System.Reflection uses the last one.

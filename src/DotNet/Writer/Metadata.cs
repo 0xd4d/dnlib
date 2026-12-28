@@ -3696,7 +3696,7 @@ namespace dnlib.DotNet.Writer {
 			if (method is null)
 				return;
 			if (skipRemoved && !IsDefinedInModule(method)) {
-				Warning("Method '{0}' was removed from the module but it's an accessor of a property or an event that was moved. The property or event is written without it.", method);
+				Warning("Method '{0}' was removed from the module but it's an accessor of a property or an event. The property or event is written without it.", method);
 				return;
 			}
 			uint methodRid = GetRid(method);
