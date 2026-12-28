@@ -154,6 +154,11 @@ namespace dnlib.DotNet {
 
 		static readonly Dictionary<ClassName, ProjectedClass> winMDToCLR = [];
 
+		// true if ToCLR() can return a type with another name
+		internal static bool IsWinMDName(UTF8String? @namespace, UTF8String name) =>
+			// All of them are in Windows.* namespaces. This check is fast, it's called for every row of a table.
+			@namespace?.Data is { Length: > 0 } data && data[0] == (byte)'W' && winMDToCLR.ContainsKey(new ClassName(@namespace, name));
+
 		static WinMDHelpers() {
 			foreach (var projClass in ProjectedClasses)
 				winMDToCLR.Add(projClass.WinMDClass, projClass);

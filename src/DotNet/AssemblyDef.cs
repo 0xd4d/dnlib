@@ -647,7 +647,7 @@ namespace dnlib.DotNet {
 					continue;
 				// The CLR finds a row of the manifest's ExportedType table before a type of the manifest module (see
 				// TryFindExportedTypeInFile())
-				if (i == 0 && typeRef is not null && TryFindExportedTypeInFile(module, typeRef, canReferenceGlobalType, out var exportedType, out forwarder))
+				if (i == 0 && typeRef is not null && module.HasExportedTypes && TryFindExportedTypeInFile(module, typeRef, canReferenceGlobalType, out var exportedType, out forwarder))
 					return exportedType;
 				var type = module.Find(typeRef, canReferenceGlobalType);
 				if (type is not null)
@@ -666,7 +666,7 @@ namespace dnlib.DotNet {
 		// type, also if the manifest module has a type with that name.
 		// Returns true if a row with the name was found, type is then the type or null.
 		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, string fullName, bool isReflectionName, out TypeDef? type) =>
-			TryFindExportedTypeInFile(manifestModule, true, a => MayHaveFullName(a, fullName, isReflectionName) && (isReflectionName ? a.ReflectionFullName : a.FullName) == fullName,
+			TryFindExportedTypeInFile(manifestModule, null, true, a => MayHaveFullName(a, fullName, isReflectionName) && (isReflectionName ? a.ReflectionFullName : a.FullName) == fullName,
 				module => module.Find(fullName, isReflectionName), out type, out _);
 
 		// A full name ends with the type's name. Checked first so that the full name of every row isn't created (it's
@@ -683,11 +683,12 @@ namespace dnlib.DotNet {
 
 		// Compares names, without creating the full names (it's called for every type that is resolved)
 		bool TryFindExportedTypeInFile(ModuleDef manifestModule, TypeRef typeRef, bool canReferenceGlobalType, out TypeDef? type, out ExportedType? forwarder) =>
-			TryFindExportedTypeInFile(manifestModule, canReferenceGlobalType, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
+			TryFindExportedTypeInFile(manifestModule, ExportedType.GetRowName(typeRef), canReferenceGlobalType, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
 				module => module.Find(typeRef, canReferenceGlobalType), out type, out forwarder);
 
+		// name: the name of the row (see ExportedType.GetRowName()), or null to check all rows
 		// canReferenceGlobalType: the global type or a type nested in it can be found (a search by name finds them)
-		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, bool canReferenceGlobalType, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
+		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, UTF8String? name, bool canReferenceGlobalType, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
 			type = null;
 			forwarder = null;
 			if (manifestModule is null)
@@ -696,10 +697,8 @@ namespace dnlib.DotNet {
 			// has only forwarders. .NET Framework uses the first one of a type in another file of the assembly.
 			ExportedType? firstInFile = null;
 			var exportedTypes = manifestModule.ExportedTypes;
-			for (int i = exportedTypes.Count - 1; i >= 0; i--) {
-				var exportedType = exportedTypes[i];
-				if (exportedType is null)
-					continue;
+			int index = exportedTypes.Count;
+			while (ExportedType.FindPreviousRow(exportedTypes, ref index, name) is ExportedType exportedType) {
 				var implementation = GetImplementation(exportedType);
 				// A row without a file or an assembly is ignored
 				if (implementation is not FileDef and not AssemblyRef)

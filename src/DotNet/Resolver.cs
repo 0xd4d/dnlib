@@ -179,8 +179,9 @@ namespace dnlib.DotNet {
 			return exportedType?.Implementation is AssemblyRef ? exportedType : null;
 		}
 
-		static ExportedType? FindExportedTypeRow(IList<ModuleDef> modules, TypeRef typeRef, out ModuleDef? module) {
+		internal static ExportedType? FindExportedTypeRow(IList<ModuleDef> modules, TypeRef typeRef, out ModuleDef? module) {
 			module = null;
+			var name = ExportedType.GetRowName(typeRef);
 			int count = modules.Count;
 			for (int i = 0; i < count; i++) {
 				var mod = modules[i];
@@ -188,8 +189,8 @@ namespace dnlib.DotNet {
 					continue;
 				// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
 				var exportedTypes = mod.ExportedTypes;
-				for (int j = exportedTypes.Count - 1; j >= 0; j--) {
-					var exportedType = exportedTypes[j];
+				int index = exportedTypes.Count;
+				while (ExportedType.FindPreviousRow(exportedTypes, ref index, name) is ExportedType exportedType) {
 					if (new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(exportedType, typeRef)) {
 						module = mod;
 						return exportedType;

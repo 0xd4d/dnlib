@@ -585,6 +585,33 @@ namespace dnlib.DotNet {
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		public TypeDef ResolveThrow() => ResolveOrThrow();
 
+		// Returns the last row before 'index' that could be the type and updates 'index', or returns null. Only the names are
+		// compared, the caller must compare the types. An assembly can have thousands of rows (eg. .NET's mscorlib.dll), so all
+		// rows that have another name are read with one lock.
+		internal static ExportedType? FindPreviousRow(IList<ExportedType> rows, ref int index, UTF8String? name) {
+			var list = rows as LazyList<ExportedType>;
+			list?.EnterLock();
+			try {
+				// Rows could have been removed since the last call
+				for (index = Math.Min(index, rows.Count) - 1; index >= 0; index--) {
+					var row = list is null ? rows[index] : list.Get_NoLock(index);
+					if (row is null)
+						continue;
+					// SigComparer compares the CLR name of a WinMD type
+					if (name is null || UTF8String.Equals(row.typeName, name) || WinMDHelpers.IsWinMDName(row.typeNamespace, row.typeName))
+						return row;
+				}
+			}
+			finally {
+				list?.ExitLock();
+			}
+			return null;
+		}
+
+		// The name of the type's row, for FindPreviousRow()
+		internal static UTF8String GetRowName(TypeRef typeRef) =>
+			UTF8String.EmptyIfNull((WinMDHelpers.ToCLR(typeRef.Module, typeRef) ?? typeRef).Name);
+
 		/// <summary>
 		/// Converts this instance to a <see cref="TypeRef"/>
 		/// </summary>

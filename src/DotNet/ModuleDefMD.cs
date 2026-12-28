@@ -1309,18 +1309,8 @@ namespace dnlib.DotNet {
 
 		// true if a row of the module's ExportedType table has the type's name (any row: the caller then does the
 		// normal search, which knows which rows are used)
-		static bool HasExportedTypeWithName(ModuleDef manifestModule, TypeRef typeRef) {
-			var exportedTypes = manifestModule.ExportedTypes;
-			int count = exportedTypes.Count;
-			if (count == 0)
-				return false;
-			var comparer = new SigComparer(SigComparerOptions.DontCompareTypeScope);
-			for (int i = 0; i < count; i++) {
-				if (exportedTypes[i] is ExportedType exportedType && comparer.Equals(exportedType, typeRef))
-					return true;
-			}
-			return false;
-		}
+		static bool HasExportedTypeWithName(ModuleDef manifestModule, TypeRef typeRef) =>
+			manifestModule.HasExportedTypes && Resolver.FindExportedTypeRow([manifestModule], typeRef, out _) is not null;
 
 		// Finds the same nested type as a search of all types: the last one (searching from the end)
 		static TypeDef? FindNestedTypeDef(ref SigComparer comparer, TypeDef enclosingType, TypeRef[] typeRefs, int level) {
