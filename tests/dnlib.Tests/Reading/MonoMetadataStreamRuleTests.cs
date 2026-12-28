@@ -3,6 +3,7 @@
 using System.Globalization;
 using System;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using dnlib.TestUtils;
 using Xunit;
@@ -83,6 +84,7 @@ static class Program {
 			public void Dispose() => Directory.Dispose();
 		}
 
+		const string StopsTheProcess = "stops the process";
 		readonly Fixture fixture;
 
 		public MonoMetadataStreamRuleTests(Fixture fixture) => this.fixture = fixture;
@@ -98,16 +100,21 @@ static class Program {
 			}
 		}
 
-		string ReadWithMono(byte[] image, uint? typeRid = null) {
-			var output = MonoRuntime.Run(fixture.Program, $"\"{fixture.WriteFile(image)}\" {typeRid ?? ClrMetadataStreamRuleTests.markerRid}");
+		string ReadWithMono(byte[] image, string[] expected, uint? typeRid = null) {
+			var output = MonoRuntime.Run(fixture.Program, $"\"{fixture.WriteFile(image)}\" {typeRid ?? ClrMetadataStreamRuleTests.markerRid}", mustSucceed: !expected.Contains(StopsTheProcess));
 			if (output is null)
-				return "stops the process";
+				return StopsTheProcess;
 			// Mono writes warnings about the metadata to the output too
 			output = output.Substring(output.LastIndexOf("<result>", StringComparison.Ordinal) + "<result>".Length);
 			if (output == "rejected")
 				return output;
 			var values = output.Split('\n');
 			return ClrMetadataStreamRuleTests.Describe(values[0], values[1], int.TryParse(values[2], out int number) ? number : null, new Guid(values[3]));
+		}
+
+		void AssertMono(string expectedMono, byte[] image, uint? typeRid = null) {
+			var expected = expectedMono.Split('|');
+			Assert.Contains(ReadWithMono(image, expected, typeRid), expected);
 		}
 
 		// "kind: what the test changes in the metadata". The kinds are the test methods of ClrMetadataStreamRuleTests.
@@ -217,7 +224,7 @@ static class Program {
 
 			Assert.Equal(expectedDnlib, dnlib);
 			if (IsMonoAsked)
-				Assert.Contains(ReadWithMono(image), expectedMono.Split('|'));
+				AssertMono(expectedMono, image);
 		}
 
 		// The same type as in the other files, and a second constant: the Constant table has two rows
@@ -323,7 +330,7 @@ public static class Second {
 			Assert.Equal(expectedDnlib, dnlib);
 			Assert.Equal(expectedDnlibLikeTheClr, dnlibLikeTheClr);
 			if (IsMonoAsked)
-				Assert.Contains(ReadWithMono(image, markerRid), expectedMono.Split('|'));
+				AssertMono(expectedMono, image, markerRid);
 		}
 	}
 }

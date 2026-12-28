@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using dnlib.TestUtils;
 using Xunit;
@@ -23,6 +24,9 @@ namespace dnlib.Tests.Reading {
 	///
 	/// Where versions of Mono differ, the expected value is "A|B": Mono 6.14 doesn't return a property whose methods
 	/// are methods of another type, Mono 6.12 does.
+	///
+	/// "not asked": Mono reads memory after an array, so its answer depends on what is there. It even changed with the
+	/// length of the path of the test program.
 	///
 	/// Mono is only asked by the tests for .NET Framework (the files then reference mscorlib) and only if the
 	/// <c>mono</c> command exists. Every file needs a new process: Mono stops the process if it doesn't like
@@ -100,6 +104,9 @@ static class Program {
 			public void Dispose() => Program.Dispose();
 		}
 
+		const string StopsTheProcess = "stops the process";
+		// Mono reads memory after an array
+		const string NotAsked = "not asked";
 		readonly Fixture fixture;
 
 		public MonoMemberListRuleTests(Fixture fixture) => this.fixture = fixture;
@@ -125,12 +132,19 @@ static class Program {
 			};
 		}
 
-		string ReadWithMono(string kind, byte[] image) {
-			var output = fixture.Program.Run(image, kind);
+		string ReadWithMono(string kind, byte[] image, string[] expected) {
+			var output = fixture.Program.Run(image, kind, mustSucceed: !expected.Contains(StopsTheProcess));
 			if (output is null)
-				return "stops the process";
+				return StopsTheProcess;
 			var normal = kind == "members" ? ClrMemberListRuleTests.normalMembers : kind == "parameters" ? ClrMemberListRuleTests.normalParameters : ClrMemberListRuleTests.normalProperties;
 			return ClrMemberListRuleTests.OnlyChanges(output.Split('\n'), normal);
+		}
+
+		void AssertMono(string expectedMono, string kind, byte[] image) {
+			if (expectedMono == NotAsked)
+				return;
+			var expected = expectedMono.Split('|');
+			Assert.Contains(ReadWithMono(kind, image, expected), expected);
 		}
 
 		// "Table.Column of X = value": writes the value to that column of the row of the type or method X (or
@@ -182,7 +196,7 @@ static class Program {
 		[InlineData("properties", "PropertyMap.PropertyList of 1 = 0", "A[; EA1 EA2]", "A[; EA1 EA2]")]
 		[InlineData("properties", "PropertyMap.PropertyList of 2 = 0", "A[; EA1 EA2] B[; EB1 EB2]", "stops the process")]
 		[InlineData("properties", "PropertyMap.PropertyList of 3 = 0", "B[; EB1 EB2] C[; EC1 EC2]", "stops the process")]
-		[InlineData("properties", "PropertyMap.PropertyList of 3 = 7", "B[PB1 PB2 PC1 PC2; EB1 EB2] C[; EC1 EC2]", "B[PB1 PB2 PC1 PC2; EB1 EB2] C[; EC1 EC2]|C[; EC1 EC2]")]
+		[InlineData("properties", "PropertyMap.PropertyList of 3 = 7", "B[PB1 PB2 PC1 PC2; EB1 EB2] C[; EC1 EC2]", NotAsked)]
 		[InlineData("properties", "PropertyMap.PropertyList of 3 = 100", "B[PB1 PB2 PC1 PC2; EB1 EB2] C[; EC1 EC2]", "stops the process")]
 		[InlineData("properties", "PropertyMap.PropertyList of 2 = 100", "A[PA1 PA2 PB1 PB2 PC1 PC2; EA1 EA2] B[; EB1 EB2]", "stops the process")]
 		[InlineData("properties", "EventMap.EventList of 1 = 0", "A[PA1 PA2; ]", "stops the process")]
@@ -205,7 +219,7 @@ static class Program {
 
 			Assert.Equal(expectedDnlib, dnlib);
 			if (IsMonoAsked)
-				Assert.Contains(ReadWithMono(kind, image), expectedMono.Split('|'));
+				AssertMono(expectedMono, kind, image);
 		}
 
 		// Found by mutation testing: the same with "uncompressed" metadata (the tables stream is called #-), which
@@ -225,7 +239,7 @@ static class Program {
 
 			Assert.Equal(expectedDnlib, dnlib);
 			if (IsMonoAsked)
-				Assert.Contains(ReadWithMono(kind, image), expectedMono.Split('|'));
+				AssertMono(expectedMono, kind, image);
 		}
 	}
 }

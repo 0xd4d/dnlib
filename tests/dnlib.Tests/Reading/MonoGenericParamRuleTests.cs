@@ -69,8 +69,8 @@ static class Program {
 			Assert.Equal(expected, ReadWithDnlib(stream.ToArray(), CLRRuntimeReaderKind.Mono));
 #if NETFRAMEWORK
 			if (MonoRuntime.IsAvailable) {
-				Assert.Equal(expected, fixture.Program.Run(image, ""));
-				Assert.Equal(expected, fixture.Program.Run(stream.ToArray(), ""));
+				Assert.Equal(expected, fixture.Program.Run(image, "", mustSucceed: true));
+				Assert.Equal(expected, fixture.Program.Run(stream.ToArray(), "", mustSucceed: true));
 			}
 #else
 			_ = fixture;

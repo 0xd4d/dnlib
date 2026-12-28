@@ -167,7 +167,7 @@ static class Program {
 				Assert.Equal(expected, ReadWithDnlib(image, table, types));
 #if NETFRAMEWORK
 				if (MonoRuntime.IsAvailable)
-					Assert.Equal(expected, fixture.Program.Run(image, $"{table} {string.Join(",", types)}"));
+					Assert.Equal(expected, fixture.Program.Run(image, $"{table} {string.Join(",", types)}", mustSucceed: true));
 #else
 				_ = fixture;
 #endif

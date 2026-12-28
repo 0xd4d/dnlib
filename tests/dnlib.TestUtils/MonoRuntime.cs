@@ -29,7 +29,12 @@ namespace dnlib.TestUtils {
 		/// </summary>
 		/// <param name="program">File name of the program (an EXE for .NET Framework)</param>
 		/// <param name="arguments">Its arguments. They are passed as they are: no quotes are added.</param>
-		public static string? Run(string program, string arguments) {
+		/// <param name="mustSucceed"><c>true</c> if it's an error if there's no output: the program is then run again. Mono
+		/// sometimes hangs or crashes on a busy machine, also if it likes the file. <c>false</c> if Mono could stop the process.</param>
+		public static string? Run(string program, string arguments, bool mustSucceed) =>
+			Run(program, arguments) ?? (mustSucceed ? Run(program, arguments) : null);
+
+		static string? Run(string program, string arguments) {
 			if (monoFile.Value is null)
 				throw new InvalidOperationException("The mono command wasn't found");
 			var startInfo = new ProcessStartInfo(monoFile.Value, $"\"{program}\" {arguments}") {
@@ -80,7 +85,8 @@ namespace dnlib.TestUtils {
 		/// </summary>
 		/// <param name="image">The file that the program reads</param>
 		/// <param name="arguments">The arguments after the file name</param>
-		public string? Run(byte[] image, string arguments) {
+		/// <param name="mustSucceed">See <see cref="MonoRuntime.Run(string, string, bool)"/></param>
+		public string? Run(byte[] image, string arguments, bool mustSucceed) {
 			if (program is null) {
 				var programImage = CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = "ReadWithMono", OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image;
 				File.WriteAllBytes(directory.GetPath("ReadWithMono.exe"), programImage);
@@ -88,7 +94,7 @@ namespace dnlib.TestUtils {
 			}
 			var file = directory.GetPath($"file{++files}.dll");
 			File.WriteAllBytes(file, image);
-			var output = MonoRuntime.Run(program, $"\"{file}\" {arguments}");
+			var output = MonoRuntime.Run(program, $"\"{file}\" {arguments}", mustSucceed);
 			int index = output is null ? -1 : output.LastIndexOf(ResultMarker, StringComparison.Ordinal);
 			return index < 0 ? null : output!.Substring(index + ResultMarker.Length);
 		}
