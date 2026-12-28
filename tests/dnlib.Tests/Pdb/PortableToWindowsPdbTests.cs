@@ -155,7 +155,7 @@ End Namespace
 			return CSharpCompiler.Compile(string.Join("\n", CSharpSource.Split('\n').Where(a => !a.Contains("First") && !a.Contains("Second"))), options);
 		}
 
-		static CompiledAssembly CompileVisualBasic(PdbKind kind, bool optimize, string rootNamespace) {
+		internal static CompiledAssembly CompileVisualBasic(PdbKind kind, bool optimize, string rootNamespace) {
 			var options = new VisualBasicCompilerOptions { AssemblyName = "Converted", PdbKind = kind, Optimize = optimize, RootNamespace = rootNamespace };
 			options.GlobalImports.Add("System.Linq");
 			options.GlobalImports.Add("IO=System.IO");
@@ -163,7 +163,7 @@ End Namespace
 			return VisualBasicCompiler.Compile(rootNamespace.Length != 0 ? VisualBasicSource : VisualBasicSource.Replace("Root.", string.Empty), options);
 		}
 
-		static CompiledAssembly Write(ModuleDefMD module, ILogger? logger = null, MetadataFlags flags = MetadataFlags.None) {
+		internal static CompiledAssembly Write(ModuleDefMD module, ILogger? logger = null, MetadataFlags flags = MetadataFlags.None) {
 			module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
 			var pdb = new MemoryStream();
 			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = pdb, PdbFileName = "written.pdb" };
@@ -185,7 +185,7 @@ End Namespace
 
 		// The scopes, locals, constants, imports and custom debug info that are in the file. The symbol reader is used because
 		// the PDB has VB locals that aren't locals of the method body.
-		static string Dump(CompiledAssembly assembly) => Dump(assembly, out _);
+		internal static string Dump(CompiledAssembly assembly) => Dump(assembly, out _);
 
 		static string Dump(CompiledAssembly assembly, out int visualBasicForwards) {
 			int forwards = 0;
@@ -618,10 +618,10 @@ public class C {
 			var root = method.Body!.PdbMethod!.Scope!;
 			long steps = 0;
 			var warnings = new List<string>();
-			Assert.NotNull(VisualBasicHoistedLocals.Create(method, method.Body, ref root, ref steps, (format, args) => throw new InvalidOperationException(format),
+			Assert.NotNull(VisualBasicHoistedLocals.Create(method, hoisted, method.Body, ref root, ref steps, (format, args) => throw new InvalidOperationException(format),
 				(format, args) => warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args))));
-			Assert.Equal(count, warnings.Count);
-			Assert.All(warnings, a => Assert.StartsWith("The scope of hoisted local $VB$ResumableLocal_", a, StringComparison.Ordinal));
+			Assert.True(count > 1);
+			Assert.StartsWith(FormattableString.Invariant($"The scopes of {count} hoisted locals (eg. $VB$ResumableLocal_"), Assert.Single(warnings), StringComparison.Ordinal);
 		}
 
 		// All locals can be fields of the state machine type.
@@ -845,9 +845,9 @@ public class C {
 			var newRoot = root;
 			long steps = 0;
 			Action<string, object?[]> throwError = (format, args) => throw new InvalidOperationException(format);
-			var hoistedLocals = VisualBasicHoistedLocals.Create(method, method.Body, ref newRoot, ref steps, throwError, throwError)!;
+			var hoistedLocals = VisualBasicHoistedLocals.Create(method, info, method.Body, ref newRoot, ref steps, throwError, throwError)!;
 			string Dump(PdbScope scope) {
-				string locals = hoistedLocals.TryGetLocals(scope, out var list) ? "=" + string.Join(",", list.Select(a => a.Value)) : "";
+				string locals = hoistedLocals.TryGetLocals(scope, out var list) ? "=" + string.Join(",", list.Select(a => a.Name)) : "";
 				string children = scope.Scopes.Count == 0 ? "" : "(" + string.Join(" ", scope.Scopes.Select(Dump)) + ")";
 				return FormattableString.Invariant($"{(scope.Start is null ? 0 : instructions.IndexOf(scope.Start))}-{(scope.End is null ? 10 : instructions.IndexOf(scope.End))}{locals}{children}");
 			}

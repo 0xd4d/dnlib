@@ -26,15 +26,16 @@ namespace dnlib.DotNet.Pdb.Dss {
 			}
 		}
 
-		public override string Name {
-			get {
-				variable.GetName(0, out uint count, null);
-				var chars = new char[count];
-				variable.GetName((uint)chars.Length, out _, chars);
-				if (chars.Length == 0)
-					return string.Empty;
-				return new string(chars, 0, chars.Length - 1);
-			}
+		public override string Name => name ??= ReadName();
+		string? name;
+
+		string ReadName() {
+			variable.GetName(0, out uint count, null);
+			var chars = new char[count];
+			variable.GetName((uint)chars.Length, out _, chars);
+			if (chars.Length == 0)
+				return string.Empty;
+			return new string(chars, 0, chars.Length - 1);
 		}
 
 		public override PdbCustomDebugInfo[] CustomDebugInfos => Array2.Empty<PdbCustomDebugInfo>();

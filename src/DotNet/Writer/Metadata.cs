@@ -4511,6 +4511,13 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 
+			// It was created from the locals of a VB Windows PDB, which can always be written, so it isn't an error if the user changed
+			// the body and didn't update it
+			if (cdi is PdbStateMachineHoistedLocalScopesCustomDebugInfo { VisualBasicLocals: not null } hoistedScopes && !serializerMethodContext.IsValid(hoistedScopes)) {
+				Warning("The hoisted local scopes aren't written, maybe an instruction was removed from the body");
+				return;
+			}
+
 			var bwctx = AllocBinaryWriterContext();
 			var cdiBlob = PortablePdbCustomDebugInfoWriter.Write(this, serializerMethodContext, this, cdi, bwctx);
 			Debug2.AssertInput(cdiGuid != Guid.Empty);

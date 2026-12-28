@@ -8,6 +8,7 @@ using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Pdb.Portable;
 using dnlib.DotNet.Pdb.Symbols;
+using dnlib.DotNet.Pdb.WindowsPdb;
 using dnlib.Threading;
 
 namespace dnlib.DotNet.Pdb {
@@ -491,6 +492,7 @@ namespace dnlib.DotNet.Pdb {
 				// Reading the body of another method could deadlock: another thread could read it, and it could need this body
 				if (!method.TryGetCustomDebugInfos(ownerMethod, body, false, customDebugInfos))
 					return null;
+				AddVisualBasicHoistedLocals(method, body, customDebugInfos);
 			}
 			catch (Exception ex) when (reader.IsReadError(ex)) {
 				return Array2.Empty<PdbCustomDebugInfo>();
@@ -509,11 +511,28 @@ namespace dnlib.DotNet.Pdb {
 			int count = customDebugInfos.Count;
 			try {
 				var method = reader.GetMethod(ownerMethod, 1);
-				method?.TryGetCustomDebugInfos(ownerMethod, body, true, customDebugInfos);
+				if (method is not null) {
+					method.TryGetCustomDebugInfos(ownerMethod, body, true, customDebugInfos);
+					AddVisualBasicHoistedLocals(method, body, customDebugInfos);
+				}
 			}
 			catch (Exception ex) when (reader.IsReadError(ex)) {
 				RemoveAddedCustomDebugInfos(customDebugInfos, count);
 			}
+		}
+
+		// A portable PDB and a C# Windows PDB have a record with the scopes of the hoisted locals, it has already been read
+		void AddVisualBasicHoistedLocals(SymbolMethod method, CilBody? body, IList<PdbCustomDebugInfo> customDebugInfos) {
+			if (OriginalPdbFileKind != PdbFileKind.WindowsPDB || Compiler != Compiler.VisualBasic || body is null || method.RootScope is not SymbolScope rootScope)
+				return;
+			int count = customDebugInfos.Count;
+			for (int i = 0; i < count; i++) {
+				if (customDebugInfos[i] is PdbStateMachineHoistedLocalScopesCustomDebugInfo)
+					return;
+			}
+			var info = VisualBasicHoistedLocals.Read(rootScope, body, PdbUtils.IsEndInclusive(OriginalPdbFileKind, Compiler));
+			if (info is not null)
+				customDebugInfos.Add(info);
 		}
 
 		// The custom debug infos can't be read (eg. the COM reader failed): the ones that were added are removed

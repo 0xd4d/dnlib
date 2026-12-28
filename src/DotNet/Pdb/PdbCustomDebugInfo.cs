@@ -311,6 +311,11 @@ namespace dnlib.DotNet.Pdb {
 	/// <summary>
 	/// Contains local scopes for state machine hoisted local variables.
 	/// </summary>
+	/// <remarks>VB compilers don't write it to a Windows PDB. They write locals with the names of the state machine's fields
+	/// (<c>$VB$ResumableLocal_name$index</c>, <c>index</c> is the index in <see cref="Scopes"/>). This class is created from
+	/// them when the PDB is read, and they're created from this class when a Windows PDB is written. They can also be in
+	/// <see cref="PdbScope.Variables"/>, but only if there's an IL local with the same index, and
+	/// <see cref="PdbLocal.Local"/> is then that unrelated local. These aren't written if this class has the index.</remarks>
 	public sealed class PdbStateMachineHoistedLocalScopesCustomDebugInfo : PdbCustomDebugInfo {
 
 		/// <summary>
@@ -338,6 +343,11 @@ namespace dnlib.DotNet.Pdb {
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="Scopes"/></param>
 		public PdbStateMachineHoistedLocalScopesCustomDebugInfo(int capacity) => Scopes = new List<StateMachineHoistedLocalScope>(capacity);
+
+		/// <summary>
+		/// The locals that a VB compiler wrote to a Windows PDB if this instance was created from them, else <c>null</c>
+		/// </summary>
+		internal WindowsPdb.VisualBasicHoistedLocal[]? VisualBasicLocals { get; set; }
 	}
 
 	/// <summary>

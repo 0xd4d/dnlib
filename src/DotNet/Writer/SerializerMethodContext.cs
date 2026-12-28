@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.Pdb;
 
 namespace dnlib.DotNet.Writer {
 	sealed class SerializerMethodContext {
@@ -42,6 +43,25 @@ namespace dnlib.DotNet.Writer {
 				return offset;
 			helper.Error("Couldn't find an instruction, maybe it was removed. It's still being referenced by some code or by the PDB");
 			return bodySize;
+		}
+
+		/// <summary>
+		/// Checks whether the scopes can be written: their instructions must be in the body
+		/// </summary>
+		public bool IsValid(PdbStateMachineHoistedLocalScopesCustomDebugInfo info) {
+			if (body is null)
+				return false;
+			if (!dictInitd)
+				InitializeDict();
+			foreach (var scope in info.Scopes) {
+				if (scope.IsSynthesizedLocal)
+					continue;
+				uint endOffset = bodySize;
+				if (scope.Start is null || !toOffset.TryGetValue(scope.Start, out uint startOffset) ||
+					(scope.End is not null && !toOffset.TryGetValue(scope.End, out endOffset)) || startOffset > endOffset)
+					return false;
+			}
+			return true;
 		}
 
 		public bool IsSameMethod(MethodDef? method) => this.method == method;

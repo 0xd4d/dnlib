@@ -222,6 +222,14 @@ namespace dnlib.Tests.Pdb {
 		public const int BlockSize = 23;
 
 		/// <summary>
+		/// A S_MANSLOT record: a local
+		/// </summary>
+		public static byte[] Local(string name, int index) {
+			var record = Concat(LittleEndian.GetBytes((ushort)0x1120), LittleEndian.GetBytes(index), new byte[12], Encoding.UTF8.GetBytes(name + "\0"));
+			return Concat(LittleEndian.GetBytes((ushort)record.Length), record);
+		}
+
+		/// <summary>
 		/// A S_OEM record with an attribute of a method (ISymUnmanagedWriter.SetSymAttribute())
 		/// </summary>
 		public static byte[] Attribute(string name, byte[] data) {

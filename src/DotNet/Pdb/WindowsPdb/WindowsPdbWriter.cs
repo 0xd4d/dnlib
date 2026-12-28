@@ -520,14 +520,21 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				importScopeConverter.Convert(method, importScope, isVisualBasic ? GetDefaultNamespace(method) : null) : null;
 			var importStrings = GetImportStrings(method, imports, isVisualBasic, out bool isForwarded);
 			VisualBasicHoistedLocals? hoistedLocals = null;
-			if (isVisualBasic && scope is not null)
-				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, vbError, warning);
+			TryGetCustomDebugInfo(method, out PdbStateMachineHoistedLocalScopesCustomDebugInfo? hoistedLocalScopes);
+			bool hasVisualBasicHoistedLocals = hoistedLocalScopes is not null && (isVisualBasic || hoistedLocalScopes.VisualBasicLocals is not null);
+			if (hasVisualBasicHoistedLocals) {
+				// The user could've removed the scopes or replaced the body
+				scope ??= new PdbScope();
+				hoistedLocals = VisualBasicHoistedLocals.Create(method, hoistedLocalScopes!, body, ref scope, ref hoistedLocalsSteps, vbError, warning);
+			}
 			// Readers and debuggers only read the namespaces of the top-level scope that's written
 			PdbScope? namespacesScope = null;
 			var namespaces = scope is null ? null : GetNamespaces(scope, out namespacesScope);
 			GetPseudoCustomDebugInfos(method, method.CustomDebugInfos, cdiBuilder, out var asyncMethod);
 			importForwards.Update(method, ref namespaces, cdiBuilder);
-			if (hasDefaultNamespace && !isVisualBasic)
+			if (hasVisualBasicHoistedLocals)
+				cdiBuilder.RemoveAll(static a => a.Kind == PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes);
+			else if (hasDefaultNamespace && !isVisualBasic)
 				RemoveInvalidHoistedLocalScopes(method, cdiBuilder);
 			FixLocals(method, body, scope, cdiBuilder);
 			if (scope is null && namespaces?.Count > 0)
@@ -549,8 +556,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			if (imports is not null && !isVisualBasic)
 				AddImportInfos(method, imports, isForwarded, cdiBuilder);
-			if (hoistedLocals is not null)
-				cdiBuilder.RemoveAll(static a => a.Kind == PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes);
 			// If the user added the info of a Windows PDB, it's written and not the info of the locals
 			if (dynamicLocals.Locals.Count != 0 && !cdiBuilder.Exists(static a => a.Kind == PdbCustomDebugInfoKind.DynamicLocals))
 				cdiBuilder.Add(dynamicLocals);
@@ -780,7 +785,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				if (scope is null || !visited.Add(scope))
 					continue;
 				foreach (var pdbLocal in scope.Variables) {
-					if (pdbLocal?.Local is not Local local)
+					// The Local of a VB hoisted local is an unrelated local
+					if (pdbLocal?.Local is not Local local || VisualBasicHoistedLocals.TryGetIndex(pdbLocal.Name, out _))
 						continue;
 					if (!result.TryGetValue(local, out var names))
 						result.Add(local, names = []);
@@ -1178,15 +1184,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				endOffset = Math.Min(Math.Max(endOffset, startOffset), parentEndOffset);
 			}
 			writer.OpenScope(startOffset);
-			AddLocals(info.Method, scope.Variables, (uint)startOffset, (uint)endOffset);
+			AddLocals(info.Method, scope.Variables, (uint)startOffset, (uint)endOffset, hoistedLocals);
 			if (hoistedLocals is not null && hoistedLocals.TryGetLocals(scope, out var scopeHoistedLocals)) {
 				uint localsToken = metadata.GetLocalVarSigToken(info.Method);
 				// The native writer needs a signature, but the body has no locals if all of them are fields
 				if (localsToken == 0 && !metadata.NoMethodBodies)
 					localsToken = metadata.GetToken(emptyLocalSig).Raw;
 				foreach (var hoistedLocal in scopeHoistedLocals) {
-					if (localsToken != 0 && IsValidLocalName(info.Method, hoistedLocal.Value, vbError))
-						writer.DefineLocalVariable(hoistedLocal.Value, 0, localsToken, 1, (uint)hoistedLocal.Key, 0, 0, (uint)startOffset, (uint)endOffset);
+					if (localsToken != 0 && IsValidLocalName(info.Method, hoistedLocal.Name, vbError))
+						writer.DefineLocalVariable(hoistedLocal.Name, 0, localsToken, 1, (uint)hoistedLocal.Slot, 0, 0, (uint)startOffset, (uint)endOffset);
 				}
 			}
 			if (scope.Constants.Count > 0) {
@@ -1448,20 +1454,24 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return text;
 		}
 
-		void AddLocals(MethodDef method, IList<PdbLocal> locals, uint startOffset, uint endOffset) {
-			if (locals.Count == 0)
-				return;
-			uint token = metadata.GetLocalVarSigToken(method);
-			if (token == 0) {
-				// The user doesn't want the method bodies, so there are no locals either
-				if (metadata.NoMethodBodies)
-					return;
-				Error("Method {0} ({1:X8}) has no local signature token", method, method.MDToken.Raw);
-				return;
-			}
+		void AddLocals(MethodDef method, IList<PdbLocal> locals, uint startOffset, uint endOffset, VisualBasicHoistedLocals? hoistedLocals) {
+			uint token = 0;
 			int count = locals.Count;
 			for (int i = 0; i < count; i++) {
 				var local = locals[i];
+				// It isn't an IL local, and it's written with the other hoisted locals
+				if (local is not null && hoistedLocals is not null && hoistedLocals.HasLocal(local.Name))
+					continue;
+				if (token == 0) {
+					token = metadata.GetLocalVarSigToken(method);
+					if (token == 0) {
+						// The user doesn't want the method bodies, so there are no locals either
+						if (metadata.NoMethodBodies)
+							return;
+						Error("Method {0} ({1:X8}) has no local signature token", method, method.MDToken.Raw);
+						return;
+					}
+				}
 				if (local is null) {
 					Error("PDB local is null. Method {0} ({1:X8})", method, method.MDToken.Raw);
 					continue;
