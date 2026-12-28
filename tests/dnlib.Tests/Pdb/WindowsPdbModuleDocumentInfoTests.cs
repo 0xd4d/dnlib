@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Dss;
@@ -165,6 +166,24 @@ namespace dnlib.Tests.Pdb {
 				(Function(MethodToken, 0, 2, 4), Concat(FileInfo([managed]), Lines(0, 2, [(0U, 0U, (uint)OneMethodLine)]))),
 				([], FileInfo([last, 0x01000000])));
 			Assert.Equal(["last.cpp 0 C++", "managed.cpp 0 C++"], ReadDocuments(pdb));
+		}
+
+		// Fixed in this commit: the document without a checksum removed the checksum of the managed module's document
+		[Fact]
+		public void DocumentOfANativeModuleDoesNotRemoveTheCheckSum() {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "A Windows PDB can only be created on Windows");
+			var strings = new Strings();
+			uint managed = strings.Add(@"C:\x\a.cpp"), native = strings.Add(@"c:\x\a.cpp");
+			using var module = LoadOneMethodModule(CreateWithModuleStreams(strings,
+				([], FileInfo((native, 0, []))),
+				(Function(MethodToken, 0, 2, 4), Concat(FileInfo((managed, 1, CheckSum(16))), Lines(0, 2, [(0U, 0U, (uint)OneMethodLine)])))));
+			Assert.Equal([16, 0], module.PdbState!.Documents.Select(a => a.CheckSum!.Length));
+			// It writes the kind of PDB that was read
+			var written = RoundTrip.WriteWithPortablePdb(module);
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Equal(PdbFileKind.WindowsPDB, writtenModule.PdbState!.PdbFileKind);
+			Assert.Equal([@"C:\x\a.cpp", @"c:\x\a.cpp"], writtenModule.PdbState.Documents.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.All(writtenModule.PdbState.Documents, a => Assert.Equal(CheckSum(16), a.CheckSum));
 		}
 	}
 }

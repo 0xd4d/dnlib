@@ -18,7 +18,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly ModuleDef module;
 		readonly Metadata metadata;
 		readonly Dictionary<PdbDocument, ISymbolDocumentWriter> pdbDocs = [];
-		readonly Dictionary<string, PdbDocument> urlToDocument = new(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, SharedDocumentInfo> urlToDocumentInfo = new(StringComparer.OrdinalIgnoreCase);
 		readonly SequencePointHelper seqPointsHelper = new();
 		readonly Dictionary<Instruction, uint> instrToOffset;
 		readonly HashSet<PdbScope> visitedScopes;
@@ -138,32 +138,54 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 		}
 
+		// The info that the documents have in common whose URLs only differ in case
+		sealed class SharedDocumentInfo {
+			public readonly PdbDocument FirstDocument;
+			// The first document with a checksum, or null
+			public PdbDocument? CheckSumDocument;
+			// The first source code, or null
+			public byte[]? SourceCode;
+			public SharedDocumentInfo(PdbDocument firstDocument) => FirstDocument = firstDocument;
+		}
+
 		ISymbolDocumentWriter Add(PdbDocument pdbDoc) {
 			if (pdbDocs.TryGetValue(pdbDoc, out var docWriter))
 				return docWriter;
-			docWriter = writer.DefineDocument(GetDocumentUrl(pdbDoc), pdbDoc.Language, pdbDoc.LanguageVendor, pdbDoc.DocumentType)!;
-			docWriter.SetCheckSum(pdbDoc.CheckSumAlgorithmId, pdbDoc.CheckSum);
+			// The native writer ignores the case of the URL: it keeps both URLs but there's only one language, checksum and source
+			// code. DefineDocument() overwrites them, so the info of the first document must be written again.
+			var url = pdbDoc.Url ?? string.Empty;
+			if (!urlToDocumentInfo.TryGetValue(url, out var info))
+				urlToDocumentInfo.Add(url, info = new SharedDocumentInfo(pdbDoc));
+			else
+				CheckSharedInfo(info, pdbDoc);
+			if (info.CheckSumDocument is null && HasCheckSum(pdbDoc))
+				info.CheckSumDocument = pdbDoc;
 			if (TryGetCustomDebugInfo(pdbDoc, out PdbEmbeddedSourceCustomDebugInfo? sourceCdi)) {
 				if (sourceCdi.SourceCodeBlob is null)
 					Error("Source code blob is null. Document: {0}", pdbDoc.Url);
 				else
-					docWriter.SetSource(sourceCdi.SourceCodeBlob);
+					info.SourceCode ??= sourceCdi.SourceCodeBlob;
 			}
+
+			var firstDoc = info.FirstDocument;
+			docWriter = writer.DefineDocument(GetDocumentUrl(pdbDoc), firstDoc.Language, firstDoc.LanguageVendor, firstDoc.DocumentType)!;
+			if (info.CheckSumDocument is PdbDocument checkSumDoc)
+				docWriter.SetCheckSum(checkSumDoc.CheckSumAlgorithmId, checkSumDoc.CheckSum);
+			if (info.SourceCode is not null)
+				docWriter.SetSource(info.SourceCode);
 			pdbDocs.Add(pdbDoc, docWriter);
-			CheckUrl(pdbDoc);
 			return docWriter;
 		}
 
-		// The native writer ignores the case of the URL and returns the same document again
-		void CheckUrl(PdbDocument pdbDoc) {
-			var url = pdbDoc.Url ?? string.Empty;
-			if (!urlToDocument.TryGetValue(url, out var otherDoc)) {
-				urlToDocument.Add(url, pdbDoc);
+		// The native writer needs both
+		static bool HasCheckSum(PdbDocument pdbDoc) => pdbDoc.CheckSum is { Length: > 0 } && pdbDoc.CheckSumAlgorithmId != Guid.Empty;
+
+		// Nothing is lost if only one of them has a checksum
+		void CheckSharedInfo(SharedDocumentInfo info, PdbDocument pdbDoc) {
+			if (info.CheckSumDocument is not PdbDocument otherDoc || !HasCheckSum(pdbDoc) ||
+				(Utils.Equals(pdbDoc.CheckSum, otherDoc.CheckSum) && pdbDoc.CheckSumAlgorithmId == otherDoc.CheckSumAlgorithmId))
 				return;
-			}
-			if (Utils.Equals(pdbDoc.CheckSum ?? Array2.Empty<byte>(), otherDoc.CheckSum ?? Array2.Empty<byte>()) && pdbDoc.CheckSumAlgorithmId == otherDoc.CheckSumAlgorithmId)
-				return;
-			Warning("Two documents have the same name in a Windows PDB (it ignores the case): {0} and {1}. Both have the checksum and source code of one of them.", otherDoc.Url, pdbDoc.Url);
+			Warning("Two documents have the same name in a Windows PDB (it ignores the case): {0} and {1}. Both have the checksum and source code of the first one.", otherDoc.Url, pdbDoc.Url);
 		}
 
 		string GetDocumentUrl(PdbDocument pdbDoc) {

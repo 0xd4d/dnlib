@@ -844,6 +844,47 @@ namespace dnlib.Tests.Pdb {
 				Assert.Contains(expectedWarning, Assert.Single(logger.Warnings), StringComparison.Ordinal);
 		}
 
+		// The native writer has one language, checksum and source code for documents whose names only differ in case.
+		// Fixed in this commit: the next document overwrote them, also if it had no checksum or source code
+		[Theory]
+		[InlineData("info of the first", PdbReaderOptions.None)]
+		[InlineData("info of the first", PdbReaderOptions.MicrosoftComReader)]
+		[InlineData("info of the second", PdbReaderOptions.None)]
+		[InlineData("info of the second", PdbReaderOptions.MicrosoftComReader)]
+		public void DocumentWithTheSameNameDoesNotRemoveTheCheckSum(string what, PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			byte[] checkSum = [.. Enumerable.Range(1, 32).Select(a => (byte)a)];
+			byte[] source = [1, 2, 3, 4, 5];
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				PdbDocument Add(string name, Guid language, bool hasInfo) {
+					var doc = new PdbDocument(name, language, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText,
+						hasInfo ? PdbDocumentConstants.HashSHA256 : Guid.Empty, hasInfo ? checkSum : []);
+					if (hasInfo)
+						doc.CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(source));
+					return module.PdbState!.Add(doc);
+				}
+				Add(@"C:\x\a.cs", PdbDocumentConstants.LanguageCSharp, what == "info of the first");
+				Add(@"c:\x\a.cs", PdbDocumentConstants.LanguageCPlusPlus, what == "info of the second");
+				Add(@"C:\X\A.cs", PdbDocumentConstants.LanguageCPlusPlus, false);
+				written = Write(module, logger);
+			}
+			Assert.Empty(logger.Errors);
+			Assert.Empty(logger.Warnings);
+
+			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false })) {
+				var docs = module.PdbState!.Documents.Where(a => a.Url.EndsWith(@"\a.cs", StringComparison.OrdinalIgnoreCase)).ToList();
+				Assert.Equal([@"C:\X\A.cs", @"C:\x\a.cs", @"c:\x\a.cs"], docs.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
+				foreach (var doc in docs) {
+					Assert.Equal(checkSum, doc.CheckSum);
+					Assert.Equal(PdbDocumentConstants.HashSHA256, doc.CheckSumAlgorithmId);
+					Assert.Equal(PdbDocumentConstants.LanguageCSharp, doc.Language);
+					Assert.Equal(source, Assert.Single(doc.CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
+				}
+			}
+		}
+
 		// Fixed in this commit: the PDB had no entry point if the method had no other debug info
 		[Theory]
 		[InlineData(PdbReaderOptions.None)]
