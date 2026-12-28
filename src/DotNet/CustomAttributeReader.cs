@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using dnlib.IO;
 
 namespace dnlib.DotNet {
@@ -175,6 +176,55 @@ namespace dnlib.DotNet {
 	}
 
 	/// <summary>
+	/// The constructor of a generic attribute, shared by all attributes that use its row
+	/// </summary>
+	sealed class GenericAttributeConstructor {
+		public MemberRef MemberRef { get; }
+
+		sealed class ParameterType {
+			public readonly TypeSig Type;
+			public readonly TypeSig[] TypeArgs;
+			public readonly TypeSig Result;
+			public ParameterType(TypeSig type, TypeSig[] typeArgs, TypeSig result) {
+				Type = type;
+				TypeArgs = typeArgs;
+				Result = result;
+			}
+		}
+		readonly ParameterType?[] parameterTypes;
+
+		public GenericAttributeConstructor(MemberRef memberRef) {
+			MemberRef = memberRef;
+			parameterTypes = new ParameterType?[memberRef.MethodSig?.Params.Count ?? 0];
+		}
+
+		/// <summary>
+		/// Gets a parameter type without the attribute's generic parameters. The result is only created again if the user
+		/// changed the constructor.
+		/// </summary>
+		public TypeSig? GetParameterType(int index, TypeSig? type, IList<TypeSig>? typeArgs) {
+			if (type is null || typeArgs is null || !TypeHelper.ContainsGenericParameter(type) || (uint)index >= (uint)parameterTypes.Length)
+				return GenericTypeArgsSubstitutor.Substitute(type, typeArgs);
+			var info = parameterTypes[index];
+			if (info is null || info.Type != type || !IsSame(info.TypeArgs, typeArgs)) {
+				info = new ParameterType(type, [.. typeArgs], GenericTypeArgsSubstitutor.Substitute(type, typeArgs));
+				Interlocked.Exchange(ref parameterTypes[index], info);
+			}
+			return info.Result;
+		}
+
+		static bool IsSame(TypeSig[] a, IList<TypeSig> b) {
+			if (a.Length != b.Count)
+				return false;
+			for (int i = 0; i < a.Length; i++) {
+				if (a[i] != b[i])
+					return false;
+			}
+			return true;
+		}
+	}
+
+	/// <summary>
 	/// Reads custom attributes from the #Blob stream
 	/// </summary>
 	public struct CustomAttributeReader {
@@ -218,6 +268,16 @@ namespace dnlib.DotNet {
 			}
 			catch (Exception ex) when (ex is CABlobParserException or IOException) {
 				return caReader.CreateRaw(ctor);
+			}
+		}
+
+		internal static CustomAttribute Read(ModuleDefMD readerModule, GenericAttributeConstructor ctor, uint offset) {
+			var caReader = new CustomAttributeReader(readerModule, offset, new GenericParamContext());
+			try {
+				return caReader.Read(ctor.MemberRef, ctor);
+			}
+			catch (Exception ex) when (ex is CABlobParserException or IOException) {
+				return caReader.CreateRaw(ctor.MemberRef);
 			}
 		}
 
@@ -343,7 +403,7 @@ namespace dnlib.DotNet {
 			return blobReader.ReadRemainingBytes();
 		}
 
-		CustomAttribute Read(ICustomAttributeType? ctor) {
+		CustomAttribute Read(ICustomAttributeType? ctor, GenericAttributeConstructor? genericCtor = null) {
 			var methodSig = ctor?.MethodSig;
 			if (methodSig is null || methodSig.IsInvalid)
 				throw new CABlobParserException("ctor is null or not a method");
@@ -360,9 +420,11 @@ namespace dnlib.DotNet {
 
 			var ctorArgs = new List<CAArgument>(methodSigParams.Count);
 			int count = methodSigParams.Count;
-			for (int i = 0; i < count; i++)
+			for (int i = 0; i < count; i++) {
 				// T can be anywhere in the parameter's type, eg. T[] or an enum nested in a generic type: Owner<T>.Kind
-				ctorArgs.Add(ReadFixedArg(GenericTypeArgsSubstitutor.Substitute(methodSigParams[i], typeArgs).RemovePinnedAndModifiers()));
+				var paramType = genericCtor is not null ? genericCtor.GetParameterType(i, methodSigParams[i], typeArgs) : GenericTypeArgsSubstitutor.Substitute(methodSigParams[i], typeArgs);
+				ctorArgs.Add(ReadFixedArg(paramType.RemovePinnedAndModifiers()));
+			}
 
 			// Some tools don't write the next ushort if there are no named arguments. That's not accepted if the
 			// underlying type of an enum was guessed: a 16-bit enum value followed by the ushort is also 4 bytes,

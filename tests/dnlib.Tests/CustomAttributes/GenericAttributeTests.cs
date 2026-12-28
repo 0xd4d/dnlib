@@ -216,5 +216,62 @@ public class D { }
 			var constructor = module.Find("C", isReflectionName: true)!.CustomAttributes[0].Constructor!;
 			Assert.IsType<GenericVar>(Assert.IsType<GenericInstSig>(constructor.MethodSig!.Params[0]).GenericArguments[0]);
 		}
+
+		// Creates a module whose attributes all have the same constructor: MyAttribute<int>(ParamType)
+		static ModuleDefMD CreateModuleWithGenericAttributes(int attributeCount, System.Func<ModuleDef, TypeSig> createParamType) {
+			var module = new ModuleDefUser("Test.dll");
+			new AssemblyDefUser("Test", new System.Version(1, 0, 0, 0)).Modules.Add(module);
+			var attributeType = new TypeDefUser("Ns", "MyAttribute`1", module.CorLibTypes.GetTypeRef("System", "Attribute"));
+			attributeType.GenericParameters.Add(new GenericParamUser(0, 0, "T"));
+			module.Types.Add(attributeType);
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, createParamType(module)),
+				new TypeSpecUser(new GenericInstSig(new ClassSig(attributeType), module.CorLibTypes.Int32)));
+			for (int i = 0; i < attributeCount; i++)
+				module.CustomAttributes.Add(new CustomAttribute(constructor, [1, 0, 5, 0, 0, 0, 0, 0]));
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			return ModuleDefMD.Load(stream.ToArray());
+		}
+
+		// Fixed in this commit: every attribute read the constructor again, so a file with 62 KB needed 3.4 GB
+		[Fact]
+		public void AttributesShareTheirGenericConstructor() {
+			using var module = CreateModuleWithGenericAttributes(1000, module => {
+				var enumType = new TypeDefUser("Ns", "Enum`1", module.CorLibTypes.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+				enumType.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				module.Types.Add(enumType);
+				return new GenericInstSig(new ValueTypeSig(enumType), [.. Enumerable.Repeat<TypeSig>(new GenericVar(0), 10000)]);
+			});
+
+#if NET
+			long before = System.GC.GetAllocatedBytesForCurrentThread();
+#endif
+			var attributes = module.CustomAttributes.ToList();
+#if NET
+			Assert.InRange(System.GC.GetAllocatedBytesForCurrentThread() - before, 0, 20 * 1024 * 1024);
+#endif
+
+			Assert.Equal(1000, attributes.Count);
+			Assert.All(attributes, a => {
+				Assert.Same(attributes[0].Constructor, a.Constructor);
+				Assert.Same(attributes[0].ConstructorArguments[0].Type, a.ConstructorArguments[0].Type);
+				Assert.Equal(5, a.ConstructorArguments[0].Value);
+			});
+			Assert.Equal(ElementType.I4, ((GenericInstSig)attributes[0].ConstructorArguments[0].Type).GenericArguments[9999].ElementType);
+		}
+
+		// The shared types aren't used if the user changed the constructor before the next attribute was read
+		[Fact]
+		public void ChangedGenericConstructorIsUsedByTheNextAttribute() {
+			using var module = CreateModuleWithGenericAttributes(3, _ => new GenericVar(0));
+			var types = module.CorLibTypes;
+			var constructor = (MemberRef)module.CustomAttributes[0].Constructor!;
+			Assert.Equal(5, module.CustomAttributes[0].ConstructorArguments[0].Value);
+
+			((GenericInstSig)((TypeSpec)constructor.Class!).TypeSig!).GenericArguments[0] = types.UInt32;
+			Assert.Equal(5U, module.CustomAttributes[1].ConstructorArguments[0].Value);
+			constructor.MethodSig!.Params[0] = types.Single;
+			Assert.IsType<float>(module.CustomAttributes[2].ConstructorArguments[0].Value);
+		}
 	}
 }

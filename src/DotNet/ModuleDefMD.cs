@@ -2531,8 +2531,31 @@ namespace dnlib.DotNet {
 		public CustomAttribute? ReadCustomAttribute(uint caRid, GenericParamContext gpContext) {
 			if (!TablesStream.TryReadCustomAttributeRow(caRid, out var caRow))
 				return null;
+			if (gpContext.IsEmpty && GetGenericAttributeConstructor(caRow.Type) is GenericAttributeConstructor genericCtor)
+				return CustomAttributeReader.Read(this, genericCtor, caRow.Value);
 			return CustomAttributeReader.Read(this, ResolveCustomAttributeType(caRow.Type, gpContext), caRow.Value, gpContext);
 		}
+
+		// A MemberRef with generic parameters isn't cached, see SimpleLazyList2: every generic attribute (eg. [My<int>(1)])
+		// would have its own copy of its constructor. All attributes are read without a generic parameter context, so they can
+		// share it, like other attributes share their constructor.
+		GenericAttributeConstructor? GetGenericAttributeConstructor(uint codedToken) {
+			if (!CodedToken.CustomAttributeType.Decode(codedToken, out uint token) || MDToken.ToTable(token) != Table.MemberRef)
+				return null;
+			uint rid = MDToken.ToRID(token);
+			var ctors = genericAttributeConstructors;
+			if (ctors is not null && rid != 0 && rid - 1 < (uint)ctors.Length && ctors[rid - 1] is GenericAttributeConstructor cachedCtor)
+				return cachedCtor;
+			if (ResolveMemberRef(rid) is not MemberRefMD memberRef || !((IContainsGenericParameter2)memberRef).ContainsGenericParameter)
+				return null;
+			if (ctors is null) {
+				Interlocked.CompareExchange(ref genericAttributeConstructors, new GenericAttributeConstructor?[TablesStream.MemberRefTable.Rows], null);
+				ctors = genericAttributeConstructors;
+			}
+			Interlocked.CompareExchange(ref ctors[rid - 1], new GenericAttributeConstructor(memberRef), null);
+			return ctors[rid - 1];
+		}
+		GenericAttributeConstructor?[]? genericAttributeConstructors;
 
 		/// <summary>
 		/// Reads data somewhere in the address space of the image
