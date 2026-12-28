@@ -13,6 +13,7 @@ using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
+using dnlib.Tests.Reading;
 using dnlib.Tests.Writer;
 using Xunit;
 
@@ -141,29 +142,127 @@ namespace dnlib.Tests.Emit {
 			Assert.Null(handler.HandlerEnd);
 		}
 
-		// Fixed in this commit: an end offset that isn't an instruction's offset (inside an instruction, or after the
-		// code) was null, the end of the method: the handler covered the rest of the method. The JIT rejects it, and like
-		// the other invalid handlers, it's left out.
+		// An end offset after the code isn't the end of the method: the handler would cover code that it doesn't cover in
+		// the file. The JIT rejects it, and like the other invalid handlers, it's left out.
 		[Theory]
 		// The handler ends after the code (offset 9, the code ends at 8)
 		[InlineData(0, 1, 6, 3, false, 0)]
 		[InlineData(0, 1, 6, 3, true, 0)]
-		// The try block ends inside the ldc.i4 (offset 4)
-		[InlineData(1, 3, 0, 1, false, 0)]
-		[InlineData(1, 3, 0, 1, true, 0)]
 		// The handler ends at the end of the code: it's valid
 		[InlineData(0, 1, 6, 2, false, 1)]
 		[InlineData(0, 1, 6, 2, true, 1)]
-		public void HandlerWhoseEndIsNotAnInstructionIsLeftOut(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength, bool small, int expectedHandlers) {
-			// nop (offset 0), ldc.i4 1 (5 bytes: offsets 1-5), pop (6), ret (7)
+		public void HandlerThatEndsAfterTheCodeIsLeftOut(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength, bool small, int expectedHandlers) {
+			var body = ReadHandler(tryStart, tryLength, handlerStart, handlerLength, small);
+
+			Assert.Equal(4, body.Instructions.Count);
+			Assert.Equal(expectedHandlers, body.ExceptionHandlers.Count);
+		}
+
+		// nop (offset 0), ldc.i4 1 (5 bytes: offsets 1-5), pop (6), ret (7)
+		static CilBody ReadHandler(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength, bool small) {
 			byte[] code = [nop, 0x20, 1, 0, 0, 0, 0x26, ret];
 			var table = small ?
 				SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, (int)tryStart, (byte)tryLength, (int)handlerStart, (byte)handlerLength)) :
 				FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, tryStart, tryLength, handlerStart, handlerLength));
-			var body = Read(FatBodyWithHandlers(code, table));
+			return Read(FatBodyWithHandlers(code, table));
+		}
 
-			Assert.Equal(4, body.Instructions.Count);
-			Assert.Equal(expectedHandlers, body.ExceptionHandlers.Count);
+		// .NET Framework's old 64-bit JIT (JIT64) runs a method with an end inside an instruction: it's the end of that
+		// instruction, not the end of the method. All other JITs reject the method.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void EndInsideAnInstructionIsTheEndOfTheInstruction(bool small) {
+			var body = ReadHandler(1, 3, 0, 1, small);
+			Assert.Same(body.Instructions[2], Assert.Single(body.ExceptionHandlers).TryEnd);
+
+			body = ReadHandler(0, 1, 1, 1, small);
+			Assert.Same(body.Instructions[2], Assert.Single(body.ExceptionHandlers).HandlerEnd);
+
+			// The last instruction: ldc.i4 (offsets 1-5)
+			var table = small ? SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, 0, 1, 1, 4)) : FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, 0, 1, 1, 4));
+			body = Read(FatBodyWithHandlers([nop, 0x20, 1, 0, 0, 0], table));
+			Assert.Null(Assert.Single(body.ExceptionHandlers).HandlerEnd);
+		}
+
+		// Such a handler is left out if the module couldn't be written because of it: it has no catch type, or its try block
+		// starts with a value on the stack
+		[Fact]
+		public void HandlerThatEndsInsideAnInstructionIsLeftOutIfItCanNotBeWritten() {
+			// nop; ldc.i4 1; pop; ret
+			byte[] code = [nop, 0x20, 1, 0, 0, 0, 0x26, ret];
+			CilBody ReadWithHandler(byte[] handler) => Read(FatBodyWithHandlers(code, FatHandlerTable(4 + 24, handler)));
+
+			Assert.Empty(ReadWithHandler(FatHandler(ExceptionHandlerType.Catch, 0, 1, 1, 2)).ExceptionHandlers);
+			Assert.Empty(ReadWithHandler(FatHandler(ExceptionHandlerType.Finally, 6, 1, 0, 2)).ExceptionHandlers);
+			// It's not left out if its end is an instruction
+			Assert.Single(ReadWithHandler(FatHandler(ExceptionHandlerType.Catch, 0, 1, 1, 5)).ExceptionHandlers);
+			Assert.Single(ReadWithHandler(FatHandler(ExceptionHandlerType.Finally, 6, 1, 0, 1)).ExceptionHandlers);
+		}
+
+		// Only the handler that is the reason is left out
+		[Fact]
+		public void InvalidHandlerThatEndsInsideAnInstructionDoesNotRemoveTheOtherOnes() {
+			// nop; ldc.i4 1; pop; ret
+			byte[] code = [nop, 0x20, 1, 0, 0, 0, 0x26, ret];
+			var good = FatHandler(ExceptionHandlerType.Finally, 0, 1, 1, 2);
+			var bad = FatHandler(ExceptionHandlerType.Finally, 6, 1, 0, 2);
+
+			foreach (var handlers in new[] { new[] { good, bad }, [bad, good], [bad, good, bad, good] }) {
+				var body = Read(FatBodyWithHandlers(code, FatHandlerTable((uint)(4 + 24 * handlers.Length), handlers)));
+
+				Assert.Equal(handlers.Count(a => a == good), body.ExceptionHandlers.Count);
+				Assert.All(body.ExceptionHandlers, a => {
+					Assert.Same(body.Instructions[0], a.TryStart);
+					Assert.Same(body.Instructions[2], a.HandlerEnd);
+				});
+			}
+		}
+
+		// The catch type is a TypeSpec that can't be written: the handler is left out if its end is inside an instruction.
+		// It's not left out if the end is an instruction: that is an error like before.
+		[Theory]
+		// An unknown element type
+		[InlineData(new byte[] { 0x40 }, false)]
+		// class, invalid token
+		[InlineData(new byte[] { 0x12, 0xDF, 0xFF, 0xFF, 0xFC }, false)]
+		// class[], invalid token
+		[InlineData(new byte[] { 0x1D, 0x12, 0xDF, 0xFF, 0xFF, 0xFC }, false)]
+		// fnptr, vararg, void (int, ..., invalid type)
+		[InlineData(new byte[] { 0x1B, 5, 2, 1, 8, 0x41, 0x12, 0xDF, 0xFF, 0xFF, 0xFC }, false)]
+		// cmod_opt TypeSpec 1 (itself) int
+		[InlineData(new byte[] { 0x20, 6, 8 }, false)]
+		[InlineData(new byte[] { 0x1D, 8 }, true)]
+		public void HandlerThatEndsInsideAnInstructionIsLeftOutIfItsCatchTypeCanNotBeWritten(byte[] typeSpec, bool isValid) {
+			using var module = CreateModuleWithTypeSpec(typeSpec);
+			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+			// nop; ldc.i4 1; pop; ret
+			byte[] code = [nop, 0x20, 1, 0, 0, 0, 0x26, ret];
+			var data = FatBodyWithHandlers(code, FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Catch, 0, 1, 6, 1, 0x1B000001)));
+			Assert.Single(ReadBody().ExceptionHandlers);
+
+			// The try block now ends inside the ldc.i4
+			data = FatBodyWithHandlers(code, FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Catch, 0, 2, 6, 1, 0x1B000001)));
+			method.Body = ReadBody();
+			Assert.Equal(isValid ? 1 : 0, method.Body.ExceptionHandlers.Count);
+			module.Write(new MemoryStream());
+
+			CilBody ReadBody() => MethodBodyReader.CreateCilBody(module, ByteArrayDataReaderFactory.CreateReader(data), method);
+		}
+
+		// A module with one TypeSpec row and the method C.M
+		static ModuleDefMD CreateModuleWithTypeSpec(byte[] signature) {
+			var image = ClrReaderComparison.CreateBaseImage(@"
+public class G<T> { public static int F; }
+public class C { public static void M() { G<int>.F = 1; } }");
+			var patcher = new MetadataPatcher(image);
+			Assert.Equal(1U, patcher.GetRowCount(Table.TypeSpec));
+			int heapLength = new MetadataBlock(image).GetStream("#Blob").Data.Length;
+			var block = new MetadataBlock(patcher.SetCell(Table.TypeSpec, 1, "Signature", (uint)heapLength).ToArray());
+			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
+			var heap = block.GetStream("#Blob");
+			heap.Data = [.. heap.Data, (byte)signature.Length, .. signature];
+			return ModuleDefMD.Load(block.Write());
 		}
 
 		// A catch handler whose token isn't a type has no catch type

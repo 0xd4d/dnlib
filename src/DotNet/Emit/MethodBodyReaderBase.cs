@@ -203,6 +203,27 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		/// <summary>
+		/// Finds the first instruction that isn't before <paramref name="offset"/>.
+		/// The end of a try block or a handler can be inside an instruction: the 64-bit JIT of .NET Framework 2.0-4.5
+		/// (JIT64, also used by later versions if <c>useLegacyJit</c> is enabled) uses the offset of the next instruction, but
+		/// some versions reject some of these methods. All other JITs reject all of them.
+		/// </summary>
+		/// <param name="offset">Offset</param>
+		/// <returns>The instruction or <c>null</c> if <paramref name="offset"/> is after the last instruction's offset</returns>
+		private protected Instruction? GetInstructionAtOrAfter(uint offset) {
+			var instructions = this.instructions;
+			int lo = 0, hi = instructions.Count;
+			while (lo < hi) {
+				int i = lo + (hi - lo) / 2;
+				if (instructions[i].Offset < offset)
+					lo = i + 1;
+				else
+					hi = i;
+			}
+			return lo < instructions.Count ? instructions[lo] : null;
+		}
+
+		/// <summary>
 		/// Finds an instruction and throws if it's not present
 		/// </summary>
 		/// <param name="offset">Offset of instruction</param>
@@ -583,7 +604,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="instr">The instruction or <c>null</c> if the offset is the first offset
 		/// at the end of the method.</param>
 		/// <returns>The instruction offset</returns>
-		uint GetOffset(Instruction? instr) {
+		private protected uint GetOffset(Instruction? instr) {
 			if (instr is not null)
 				return instr.Offset;
 			// null is the end of the method, which is the offset after the last instruction,

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using dnlib.DotNet.Writer;
 using dnlib.IO;
 
 namespace dnlib.DotNet.Emit {
@@ -94,6 +95,8 @@ namespace dnlib.DotNet.Emit {
 		uint startOfHeader;
 		uint totalBodySize;
 		DataReader? exceptionsReader;
+		// Handlers that only some runtimes use, or null if there are none
+		HashSet<ExceptionHandler>? uncommonHandlers;
 		readonly GenericParamContext gpContext;
 		readonly MethodBodyReaderOptions options;
 
@@ -421,6 +424,7 @@ namespace dnlib.DotNet.Emit {
 				SetLocals(ReadLocals());
 				ReadInstructions();
 				ReadExceptionHandlers(out totalBodySize);
+				RemoveInvalidUncommonHandlers();
 				return true;
 			}
 			catch (Exception ex) when (ex is InvalidMethodException or IOException) {
@@ -576,11 +580,12 @@ namespace dnlib.DotNet.Emit {
 				var eh = new ExceptionHandler(unchecked((ExceptionHandlerType)ehReader.ReadUInt32()));
 				uint offs = ehReader.ReadUInt32();
 				eh.TryStart = GetInstruction(offs);
-				bool valid = TryGetEndInstruction(unchecked(offs + ehReader.ReadUInt32()), out var tryEnd);
+				bool isUncommon = false;
+				bool valid = TryGetEndInstruction(unchecked(offs + ehReader.ReadUInt32()), out var tryEnd, ref isUncommon);
 				eh.TryEnd = tryEnd;
 				offs = ehReader.ReadUInt32();
 				eh.HandlerStart = GetInstruction(offs);
-				valid &= TryGetEndInstruction(unchecked(offs + ehReader.ReadUInt32()), out var handlerEnd);
+				valid &= TryGetEndInstruction(unchecked(offs + ehReader.ReadUInt32()), out var handlerEnd, ref isUncommon);
 				eh.HandlerEnd = handlerEnd;
 				if (eh.IsCatch)
 					eh.CatchType = opResolver.ResolveToken(ehReader.ReadUInt32(), gpContext) as ITypeDefOrRef;
@@ -589,7 +594,7 @@ namespace dnlib.DotNet.Emit {
 				else
 					ehReader.ReadUInt32();
 				if (valid)
-					Add(eh);
+					Add(eh, isUncommon);
 			}
 		}
 
@@ -600,11 +605,12 @@ namespace dnlib.DotNet.Emit {
 				var eh = new ExceptionHandler((ExceptionHandlerType)ehReader.ReadUInt16());
 				uint offs = ehReader.ReadUInt16();
 				eh.TryStart = GetInstruction(offs);
-				bool valid = TryGetEndInstruction(offs + ehReader.ReadByte(), out var tryEnd);
+				bool isUncommon = false;
+				bool valid = TryGetEndInstruction(offs + ehReader.ReadByte(), out var tryEnd, ref isUncommon);
 				eh.TryEnd = tryEnd;
 				offs = ehReader.ReadUInt16();
 				eh.HandlerStart = GetInstruction(offs);
-				valid &= TryGetEndInstruction(offs + ehReader.ReadByte(), out var handlerEnd);
+				valid &= TryGetEndInstruction(offs + ehReader.ReadByte(), out var handlerEnd, ref isUncommon);
 				eh.HandlerEnd = handlerEnd;
 				if (eh.IsCatch)
 					eh.CatchType = opResolver.ResolveToken(ehReader.ReadUInt32(), gpContext) as ITypeDefOrRef;
@@ -613,23 +619,113 @@ namespace dnlib.DotNet.Emit {
 				else
 					ehReader.ReadUInt32();
 				if (valid)
-					Add(eh);
+					Add(eh, isUncommon);
 			}
 		}
 
-		// The end of a try block or a handler is an instruction or the end of the code (null). Another offset (inside an
-		// instruction or after the code) makes the handler invalid (the JIT rejects it): it's not "the end of the method".
-		bool TryGetEndInstruction(uint offset, out Instruction? instr) {
-			instr = GetInstruction(offset);
-			if (instr is not null)
-				return true;
-			var instructions = this.instructions;
-			uint end = 0;
-			if (instructions.Count != 0) {
-				var last = instructions[instructions.Count - 1];
-				end = last.Offset + (uint)last.GetSize();
+		// The end of a try block or a handler is an instruction or the end of the code (null). If it's inside an instruction,
+		// it's the end of that instruction. An end after the code makes the handler invalid (the JIT rejects it): it's not
+		// "the end of the method".
+		bool TryGetEndInstruction(uint offset, out Instruction? instr, ref bool isUncommon) {
+			instr = GetInstructionAtOrAfter(offset);
+			uint end = GetOffset(instr);
+			if (offset != end)
+				isUncommon = true;
+			return offset <= end;
+		}
+
+		void Add(ExceptionHandler eh, bool isUncommon) {
+			if (Add(eh) && isUncommon)
+				(uncommonHandlers ??= []).Add(eh);
+		}
+
+		// Most runtimes reject a method with an uncommon handler, and obfuscators can add such handlers that don't make any
+		// sense. The module must still be writable: they're left out if the writer would report an error because of them.
+		void RemoveInvalidUncommonHandlers() {
+			if (uncommonHandlers is null)
+				return;
+			var removed = new HashSet<ExceptionHandler>();
+			foreach (var eh in uncommonHandlers) {
+				if (eh.IsCatch && !SignatureChecker.IsValid(eh.CatchType))
+					removed.Add(eh);
 			}
-			return offset == end;
+			if (!CanCalculateMaxStack(removed)) {
+				var allRemoved = new HashSet<ExceptionHandler>(removed);
+				allRemoved.UnionWith(uncommonHandlers);
+				// If the max stack can't be calculated without them either, they're not the reason
+				if (CanCalculateMaxStack(allRemoved)) {
+					// Add them one by one, but not if there are too many: every one needs a new calculation
+					int maxCalculations = instructions.Count + exceptionHandlers.Count < 5000 ? 32 : 4;
+					foreach (var eh in exceptionHandlers) {
+						if (removed.Contains(eh) || !allRemoved.Remove(eh))
+							continue;
+						if (--maxCalculations < 0 || !CanCalculateMaxStack(allRemoved))
+							allRemoved.Add(eh);
+					}
+					removed = allRemoved;
+				}
+			}
+			if (removed.Count != 0)
+				exceptionHandlers = GetHandlers(removed);
+		}
+
+		bool CanCalculateMaxStack(HashSet<ExceptionHandler> removed) => MaxStackCalculator.GetMaxStack(instructions, GetHandlers(removed), out _);
+
+		List<ExceptionHandler> GetHandlers(HashSet<ExceptionHandler> removed) {
+			var handlers = new List<ExceptionHandler>(exceptionHandlers.Count);
+			foreach (var eh in exceptionHandlers) {
+				if (!removed.Contains(eh))
+					handlers.Add(eh);
+			}
+			return handlers;
+		}
+
+		// Checks if the writer can write a type or a signature without an error. It's only used for data that most runtimes
+		// reject: it's ignored if it's not valid, or the module couldn't be written.
+		sealed class SignatureChecker : ISignatureWriterHelper {
+			const int MaxTypes = 1000;
+			const int MaxDepth = 100;
+			bool isInvalid;
+			int types;
+			int depth;
+
+			public static bool IsValid(ITypeDefOrRef? type) {
+				var checker = new SignatureChecker();
+				checker.Check(type);
+				return !checker.isInvalid;
+			}
+
+			void Check(ITypeDefOrRef? type) {
+				if (isInvalid)
+					return;
+				if (type is null || type.IsInvalid() || ++types > MaxTypes) {
+					isInvalid = true;
+					return;
+				}
+				if (type is TypeSpec typeSpec) {
+					// It can contain itself
+					if (++depth > MaxDepth)
+						isInvalid = true;
+					else
+						SignatureWriter.Write(this, typeSpec.TypeSig);
+					depth--;
+				}
+				// The scopes can be an infinite loop
+				int scopes = 0;
+				for (var scope = type as TypeRef; scope is not null; scope = scope.ResolutionScope as TypeRef) {
+					if (++scopes > MaxTypes) {
+						isInvalid = true;
+						return;
+					}
+				}
+			}
+
+			uint ISignatureWriterHelper.ToEncodedToken(ITypeDefOrRef typeDefOrRef) {
+				Check(typeDefOrRef);
+				return 0;
+			}
+
+			void IWriterError.Error(string message) => isInvalid = true;
 		}
 
 		bool HasLocalloc() {

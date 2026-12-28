@@ -404,11 +404,13 @@ namespace dnlib.Tests.Emit {
 		}
 
 		// Reads a method with the code ldc.i4.5, ret that isn't compiled: the runtime would reject the values below
-		static CilBody ReadUncompiled(int maxStack, byte[]? exceptionHandlers) {
+		static CilBody ReadUncompiled(int maxStack, byte[]? exceptionHandlers) => ReadUncompiled([0x1B, 0x2A], maxStack, exceptionHandlers);
+
+		static CilBody ReadUncompiled(byte[] code, int maxStack, byte[]? exceptionHandlers) {
 			SkipOnMono();
 			var dynamicMethod = new DynamicMethod("Uncompiled", typeof(int), Type.EmptyTypes);
 			var info = dynamicMethod.GetDynamicILInfo();
-			info.SetCode([0x1B, 0x2A], maxStack);
+			info.SetCode(code, maxStack);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			if (exceptionHandlers is not null)
 				info.SetExceptions(exceptionHandlers);
@@ -456,6 +458,21 @@ namespace dnlib.Tests.Emit {
 			// 1 + 0xFFFFFFFF is 0
 			Assert.Same(tryLength == 1 ? null : body.Instructions[0], handler.TryEnd);
 			Assert.Same(handlerLength == 1 ? null : body.Instructions[0], handler.HandlerEnd);
+		}
+
+		// See MethodBodyReaderTests.EndInsideAnInstructionIsTheEndOfTheInstruction
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void EndInsideAnInstructionIsTheEndOfTheInstruction(bool fat) {
+			// ldc.i4 1 (offset 0); ldc.i4 2 (offset 5); pop (offset 10); ret. The try block ends at 2, the handler at 7.
+			var body = ReadUncompiled([0x20, 1, 0, 0, 0, 0x20, 2, 0, 0, 0, 0x26, 0x2A], 8, fat ?
+				[0x41, 28, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0] :
+				[0x01, 16, 0, 0, 2, 0, 0, 0, 2, 5, 0, 2, 0, 0, 0, 0]);
+
+			var handler = Assert.Single(body.ExceptionHandlers);
+			Assert.Same(body.Instructions[1], handler.TryEnd);
+			Assert.Same(body.Instructions[2], handler.HandlerEnd);
 		}
 
 		// Fixed in e19fba56: the reader gets the code from private fields of two runtime classes, one for methods
