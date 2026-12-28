@@ -52,13 +52,20 @@ namespace dnlib.Tests.Emit {
 		static string Describe(IList<Instruction> instructions) =>
 			string.Join(" ", instructions.Select(a => $"{a.Offset}:{a.OpCode.Name}"));
 
-		// Creates the same instructions twice, optimizes them with both algorithms and compares the result
+		// Creates the same instructions twice, optimizes them with both algorithms and compares the result. A small method
+		// still uses the old algorithm, so it's also tested with more instructions at the end, which no branch spans.
 		static void AssertSameAsOldAlgorithm(Func<List<Instruction>> create) {
-			var expected = create();
-			OptimizeBranchesOnePassAtATime(expected);
-			var actual = create();
-			Assert.Same(actual, actual.OptimizeBranches());
-			Assert.Equal(Describe(expected), Describe(actual));
+			foreach (int extraCount in new[] { 0, 200 }) {
+				var expected = create();
+				var actual = create();
+				for (int i = 0; i < extraCount; i++) {
+					expected.Add(new Instruction(OpCodes.Nop));
+					actual.Add(new Instruction(OpCodes.Nop));
+				}
+				OptimizeBranchesOnePassAtATime(expected);
+				Assert.Same(actual, actual.OptimizeBranches());
+				Assert.Equal(Describe(expected), Describe(actual));
+			}
 		}
 
 		// Branch i jumps over 123 bytes and branch i + 1, so it only fits after branch i + 1 is shortened
@@ -266,10 +273,12 @@ namespace dnlib.Tests.Emit {
 		// Fixed in this commit: a null instruction made OptimizeBranches() (its fallback for null), OptimizeMacros(),
 		// SimplifyMacros(), SimplifyBranches() and UpdateInstructionOffsets() throw a NullReferenceException. The method
 		// body writer leaves it out: it has no size, and the other instructions are changed as if it wasn't there.
-		[Fact]
-		public void NullInstructionIsSkipped() {
+		[Theory, InlineData(0), InlineData(200)]
+		public void NullInstructionIsSkipped(int extraCount) {
 			var ret = new Instruction(OpCodes.Ret);
 			var list = new List<Instruction> { new(OpCodes.Br, ret), new(OpCodes.Ldc_I4, 2), null!, new(OpCodes.Pop), ret };
+			for (int i = 0; i < extraCount; i++)
+				list.Add(new Instruction(OpCodes.Nop));
 
 			list.SimplifyMacros([], []);
 			list.SimplifyBranches();
@@ -279,17 +288,19 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(OpCodes.Ldc_I4_2, list[1].OpCode);
 			Assert.Null(list[2]);
 			Assert.Equal(new uint[] { 0, 2, 3, 4 }, new[] { list[0], list[1], list[3], list[4] }.Select(a => a.Offset).ToArray());
-			Assert.Equal(5U, list.UpdateInstructionOffsets());
+			Assert.Equal(5U + (uint)extraCount, list.UpdateInstructionOffsets());
 		}
 
 		// An instruction without an opcode isn't written by the method body writer either (it's a writer error).
 		// Fixed in this commit: it made all of these methods except UpdateInstructionOffsets() throw a
 		// NullReferenceException.
-		[Fact]
-		public void InstructionWithoutAnOpCodeIsSkipped() {
+		[Theory, InlineData(0), InlineData(200)]
+		public void InstructionWithoutAnOpCodeIsSkipped(int extraCount) {
 			var ret = new Instruction(OpCodes.Ret);
 			var noOpCode = new Instruction(OpCodes.Nop) { OpCode = null! };
 			var list = new List<Instruction> { new(OpCodes.Br, ret), new(OpCodes.Ldc_I4, 2), noOpCode, new(OpCodes.Pop), ret };
+			for (int i = 0; i < extraCount; i++)
+				list.Add(new Instruction(OpCodes.Nop));
 
 			list.SimplifyMacros([], []);
 			list.SimplifyBranches();
@@ -298,8 +309,8 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(OpCodes.Br_S, list[0].OpCode);
 			Assert.Equal(OpCodes.Ldc_I4_2, list[1].OpCode);
 			Assert.Null(list[2].OpCode);
-			Assert.Equal(new uint[] { 0, 2, 3, 3, 4 }, list.Select(a => a.Offset).ToArray());
-			Assert.Equal(5U, list.UpdateInstructionOffsets());
+			Assert.Equal(new uint[] { 0, 2, 3, 3, 4 }, list.Take(5).Select(a => a.Offset).ToArray());
+			Assert.Equal(5U + (uint)extraCount, list.UpdateInstructionOffsets());
 		}
 
 		// The old algorithm is still used for these lists

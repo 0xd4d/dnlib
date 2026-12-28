@@ -468,9 +468,13 @@ namespace dnlib.DotNet.Emit {
 			// branches are checked from the last instruction: the sizes of the instructions after a branch
 			// are then final in that sweep and a chain of branches that only fit after the next one is
 			// shortened is done in one sweep. The backward branches are checked the other way around.
-			// Shortening a branch once per pass over all instructions took O(n^2) time for such a chain.
+			// Shortening a branch once per pass over all instructions took O(n^2) time for such a chain, but it's faster for
+			// normal methods: one or two passes are usually enough. A chain in a small method takes about
+			// 0.2 ms. The result is the same.
 
 			int count = instructions.Count;
+			if (count < 200)
+				return OptimizeBranchesOnePassAtATime(instructions);
 			// The offset of an instruction is its index until the end, so the index of a target is found
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
@@ -560,7 +564,7 @@ namespace dnlib.DotNet.Emit {
 			}
 		}
 
-		// Used if an instruction is null or in the list more than once, or if a target isn't in the list:
+		// Used if the method is small, if an instruction is null or in the list more than once, or if a target isn't in the list:
 		// each pass shortens all the branches that fit with the offsets at the start of the pass
 		static IList<Instruction> OptimizeBranchesOnePassAtATime(IList<Instruction> instructions) {
 			while (true) {
