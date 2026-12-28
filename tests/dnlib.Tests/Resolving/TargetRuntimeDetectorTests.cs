@@ -15,8 +15,8 @@ namespace dnlib.Tests.Resolving {
 			return ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
 		}
 
-		static ModuleDefUser CreateModule(string corLibName, string? targetFramework = null) {
-			var module = new ModuleDefUser("Test.dll", Guid.Empty, new AssemblyRefUser(corLibName, new Version(4, 0, 0, 0)));
+		static ModuleDefUser CreateModule(string corLibName, string? targetFramework = null, string corLibVersion = "4.0.0.0") {
+			var module = new ModuleDefUser("Test.dll", Guid.Empty, new AssemblyRefUser(corLibName, new Version(corLibVersion)));
 			var asm = new AssemblyDefUser("Test");
 			asm.Modules.Add(module);
 			if (targetFramework is not null) {
@@ -45,19 +45,26 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("mscorlib", ".NETCoreApp,Version=v8.0", TargetRuntime.DotNet)]
 		[InlineData("System.Runtime", ".NETFramework,Version=v4.8", TargetRuntime.NetFramework)]
 		[InlineData("System.Runtime", ".NETPortable,Version=v4.5,Profile=Profile259", TargetRuntime.Unknown)]
-		[InlineData("System.Runtime", "not a target framework", TargetRuntime.DotNet)]
+		[InlineData("System.Private.CoreLib", "not a target framework", TargetRuntime.DotNet)]
 		public void TheTargetFrameworkAttributeOfAModuleCreatedByTheUserIsUsed(string corLibName, string targetFramework, TargetRuntime expected) =>
 			Assert.Equal(expected, TargetRuntimeDetector.Detect(CreateModule(corLibName, targetFramework)));
 
 		[Theory]
-		[InlineData("mscorlib", TargetRuntime.NetFramework)]
-		[InlineData("System.Runtime", TargetRuntime.DotNet)]
-		[InlineData("system.runtime", TargetRuntime.DotNet)]
-		[InlineData("System.Private.CoreLib", TargetRuntime.DotNet)]
-		[InlineData("netstandard", TargetRuntime.NetStandard)]
-		[InlineData("MyCorLib", TargetRuntime.Unknown)]
-		public void WithoutATargetFrameworkTheCoreLibraryIsUsed(string corLibName, TargetRuntime expected) =>
-			Assert.Equal(expected, TargetRuntimeDetector.Detect(CreateModule(corLibName)));
+		[InlineData("mscorlib", "4.0.0.0", TargetRuntime.NetFramework)]
+		// .NET Standard 1.0-1.4 and portable libraries: 4.0.0.0, 4.0.10.0, 4.0.20.0
+		[InlineData("System.Runtime", "4.0.0.0", TargetRuntime.NetStandard)]
+		[InlineData("system.runtime", "4.0.20.0", TargetRuntime.NetStandard)]
+		// .NET Core 1.0, .NET Core 2.0, .NET 8
+		[InlineData("System.Runtime", "4.1.0.0", TargetRuntime.DotNet)]
+		[InlineData("system.runtime", "4.2.0.0", TargetRuntime.DotNet)]
+		[InlineData("System.Runtime", "8.0.0.0", TargetRuntime.DotNet)]
+		// .NET Core 2.1's reference assemblies System.dll, System.Core.dll, ...
+		[InlineData("System.Runtime", "0.0.0.0", TargetRuntime.DotNet)]
+		[InlineData("System.Private.CoreLib", "4.0.0.0", TargetRuntime.DotNet)]
+		[InlineData("netstandard", "2.0.0.0", TargetRuntime.NetStandard)]
+		[InlineData("MyCorLib", "4.0.0.0", TargetRuntime.Unknown)]
+		public void WithoutATargetFrameworkTheCoreLibraryIsUsed(string corLibName, string corLibVersion, TargetRuntime expected) =>
+			Assert.Equal(expected, TargetRuntimeDetector.Detect(CreateModule(corLibName, corLibVersion: corLibVersion)));
 
 		[Fact]
 		public void AModuleWithoutAnAssemblyIsDetected() {

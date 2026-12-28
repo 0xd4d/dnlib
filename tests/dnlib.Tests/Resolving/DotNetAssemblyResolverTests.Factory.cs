@@ -369,6 +369,22 @@ namespace dnlib.Tests.Resolving {
 			Assert.IsType(expected, AssemblyResolverFactory.CreateForApp(lib, options));
 		}
 
+		// .NET Standard 1.3 has System.Runtime 4.0.20.0. .NET can still be used for it, like for a library with the attribute.
+		[Theory]
+		[InlineData("4.0.20.0", true, typeof(DotNetAssemblyResolver))]
+		[InlineData("4.0.20.0", false, typeof(AssemblyResolver))]
+		[InlineData("4.1.0.0", false, typeof(DotNetAssemblyResolver))]
+		public void TheFactoryUsesTheSystemRuntimeVersionOfAnAssemblyWithoutATargetFramework(string systemRuntimeVersion, bool useDotNetForNetStandard, Type expected) {
+			AddNetCoreApp("8.0.1");
+			var module = new ModuleDefUser("Lib.dll", null, new AssemblyRefUser("System.Runtime", new Version(systemRuntimeVersion))) { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Lib", new Version(1, 0, 0, 0)).Modules.Add(module);
+			module.Types.Add(new TypeDefUser("C", module.CorLibTypes.Object.TypeDefOrRef));
+			var lib = Path.Combine(temp.Path, "Lib.dll");
+			module.Write(lib);
+			var options = new AssemblyResolverFactoryOptions { DotNetOptions = Options(), UseDotNetForNetStandard = useDotNetForNetStandard };
+			Assert.IsType(expected, AssemblyResolverFactory.Create(lib, options));
+		}
+
 		// A .NET Framework assembly in a .NET app's directory resolves like the app
 		[Fact]
 		public void ANetFrameworkAssemblyInAnAppDirectoryUsesTheApp() {

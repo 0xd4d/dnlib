@@ -325,6 +325,24 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(GetSearchedVersion(a => { }, module), version);
 		}
 
+		// Without a TargetFrameworkAttribute, the version of System.Runtime decides: .NET Standard 1.3 has 4.0.20.0, .NET Core 1.0 has 4.1.0.0
+		[Theory]
+		[InlineData("4.0.20.0", "4.0.0.0")]
+		[InlineData("4.1.0.0", "4.1.0.0")]
+		[InlineData("0.0.0.0", "0.0.0.0")]
+		public void AReferenceOfALibraryWithoutATargetFrameworkIsRedirectedIfItIsNotADotNetLibrary(string version, string expectedVersion) {
+			var reference = new AssemblyRefUser("System.Runtime", new Version(version), new PublicKeyToken(MicrosoftToken));
+			var module = new ModuleDefUser("lib.dll", null, reference) { RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40 };
+			new AssemblyDefUser("Lib", new Version(1, 0, 0, 0)).Modules.Add(module);
+
+			var resolver = new RecordingResolver();
+			Assert.Null(resolver.Resolve(reference, module));
+			Assert.Equal(expectedVersion, resolver.Searched.First().Version.ToString());
+			IAssembly assembly = reference;
+			FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, module);
+			Assert.Equal(expectedVersion, assembly.Version.ToString());
+		}
+
 		// .NET has no framework redirects: a reference in a .NET module (it's also a CLR 4.0 module) is searched as it is,
 		// eg. System.Runtime 8.0 isn't "redirected" to .NET Framework's older System.Runtime version
 		[Theory]

@@ -37,6 +37,7 @@ namespace dnlib.DotNet {
 		/// Finds out what kind of runtime a module was built for. The framework name in the assembly's
 		/// <c>System.Runtime.Versioning.TargetFrameworkAttribute</c> is used if it exists, else the name of the
 		/// core library (<c>mscorlib</c>, <c>System.Runtime</c>, <c>System.Private.CoreLib</c>, <c>netstandard</c>).
+		/// <c>System.Runtime</c> 4.0.x is <see cref="TargetRuntime.NetStandard"/>, .NET Core 1.0 has version 4.1.0.0.
 		/// The module's metadata version string isn't used, it's <c>v4.0.30319</c> for both .NET Framework 4.x and .NET.
 		/// No assembly is resolved.
 		/// </summary>
@@ -48,7 +49,7 @@ namespace dnlib.DotNet {
 			if (TryGetTargetFramework(module.Assembly, out var framework))
 				return GetTargetRuntimeFromFrameworkName(framework);
 			// In the core library, this is a reference to itself
-			return GetTargetRuntimeFromCoreLibraryName(UTF8String.ToSystemStringOrEmpty(module.CorLibTypes.AssemblyRef.Name));
+			return GetTargetRuntimeFromCoreLibrary(module.CorLibTypes.AssemblyRef);
 		}
 
 		/// <summary>
@@ -96,11 +97,15 @@ namespace dnlib.DotNet {
 			return TargetRuntime.Unknown;
 		}
 
-		static TargetRuntime GetTargetRuntimeFromCoreLibraryName(string name) {
+		static TargetRuntime GetTargetRuntimeFromCoreLibrary(AssemblyRef corLib) {
+			var name = UTF8String.ToSystemStringOrEmpty(corLib.Name);
 			if (StringComparer.OrdinalIgnoreCase.Equals(name, "mscorlib"))
 				return TargetRuntime.NetFramework;
-			if (StringComparer.OrdinalIgnoreCase.Equals(name, "System.Runtime") ||
-				StringComparer.OrdinalIgnoreCase.Equals(name, "System.Private.CoreLib"))
+			// .NET Standard 1.0-1.4 and portable libraries reference 4.0.0.0-4.0.20.0, and .NET Framework also has these versions.
+			// .NET Core 1.0 and .NET Standard 1.5 reference 4.1.0.0. Some .NET files (facades, ilasm) reference 0.0.0.0.
+			if (StringComparer.OrdinalIgnoreCase.Equals(name, "System.Runtime"))
+				return corLib.Version is { Major: 4, Minor: 0 } ? TargetRuntime.NetStandard : TargetRuntime.DotNet;
+			if (StringComparer.OrdinalIgnoreCase.Equals(name, "System.Private.CoreLib"))
 				return TargetRuntime.DotNet;
 			if (StringComparer.OrdinalIgnoreCase.Equals(name, "netstandard"))
 				return TargetRuntime.NetStandard;
