@@ -1621,15 +1621,29 @@ exit:;
 			return GetHashCode(a);
 		}
 
-		// Hashes the declaring type of a reflection member: only the generic type of a generic instance is used,
-		// see GetHashCode(IMemberRefParent)
+		// Hashes the declaring type of a reflection member, see GetHashCode(IMemberRefParent)
 		int GetHashCode_DeclaringType(Type? a) {
 			// A global method's or field's (or property's or event's) reflection DeclaringType is null
 			if (a is null)
 				return GetHashCodeGlobalType();
-			if (a.IsGenericType && !a.IsGenericTypeDefinition)
-				a = a.GetGenericTypeDefinition();
+			if (a.IsGenericType && !a.IsGenericTypeDefinition) {
+				var args = a.GetGenericArguments();
+				return unchecked(GetHashCode(a.GetGenericTypeDefinition()) + GetHashCode(args) - GetHashCode_OwnGenericParameters(args.Length));
+			}
 			return GetHashCode(a);
+		}
+
+		// The hash code of the generic arguments of a type instantiated with its own generic parameters (!0, !1, ...)
+		static int GetHashCode_OwnGenericParameters(int count) {
+			//************************************************************************
+			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
+			//************************************************************************
+			uint hash = 0;
+			for (int i = 0; i < count; i++) {
+				hash = unchecked(hash + (uint)(HASHCODE_MAGIC_ET_VAR + i));
+				hash = (hash << 13) | (hash >> 19);
+			}
+			return unchecked((int)hash);
 		}
 
 		// The hash code of a nested type includes its enclosing types. If it didn't, all nested types
@@ -3427,11 +3441,11 @@ exit:;
 
 			if (a is TypeDef td)
 				hash = GetHashCode_DeclaringType(td);
-			// Only the generic type of a generic instance is used: a generic type instantiated with its own generic
-			// parameters (the code of a generic type uses its own members like that) is equal to the generic type
-			// definition, which is the declaring type of the reflection member. See Equals(IMemberRefParent, Type, Module).
+			// A generic type instantiated with its own generic parameters (the code of a generic type uses its own members
+			// like that) must have the hash code of the generic type: it's equal to the generic type definition, which is
+			// the declaring type of the reflection member. See Equals(IMemberRefParent, Type, Module).
 			else if (GetGenericInstanceType(a) is GenericInstSig gis)
-				hash = GetHashCode((IType?)gis.GenericType?.TypeDefOrRef);
+				hash = unchecked(GetHashCode((IType?)gis.GenericType?.TypeDefOrRef) + GetHashCode(gis.GenericArguments) - GetHashCode_OwnGenericParameters(gis.GenericArguments.Count));
 			else if ((ita = a as ITypeDefOrRef) is not null)
 				hash = GetHashCode((IType?)ita);
 			else if (a is ModuleRef)

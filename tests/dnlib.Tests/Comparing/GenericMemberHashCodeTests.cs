@@ -9,8 +9,9 @@ using Xunit;
 
 namespace dnlib.Tests.Comparing {
 	/// <summary>
-	/// The hash codes of the members of generic instances and of instantiated generic methods: all members that
-	/// <see cref="SigComparer"/> says are equal must have the same hash code. A member of a generic type
+	/// The hash codes of the members of generic instances: members of different instances (eg. <c>List&lt;int&gt;</c> and
+	/// <c>List&lt;string&gt;</c>) should have different hash codes, else a dictionary with many of them is slow, but all
+	/// members that <see cref="SigComparer"/> says are equal must have the same hash code. A member of a generic type
 	/// instantiated with its own generic parameters is equal to the reflection member of the generic type definition.
 	/// </summary>
 	public sealed class GenericMemberHashCodeTests : IDisposable {
@@ -54,6 +55,34 @@ namespace dnlib.Tests.Comparing {
 			(IField { IsField: true } x, FieldInfo y) => comparer.Equals(x, y),
 			_ => false,
 		};
+
+		[Fact]
+		public void MembersOfDifferentInstancesHaveDifferentHashCodes() {
+			var types = new[] { typeof(int), typeof(string), typeof(object), typeof(int[]), typeof(Other<,>).GetGenericArguments()[1], typeof(Uri), typeof(List<int>), typeof(List<string>) };
+			var importer = new Importer(module);
+			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+			var method = Find(typeof(Generic<,>)).FindMethod(nameof(Generic<,>.Method))!;
+			var field = Find(typeof(Generic<,>)).FindField(nameof(Generic<,>.Field))!;
+			var hashCodes = new HashSet<int>();
+			foreach (var a in types) {
+				foreach (var b in types) {
+					var type = typeof(Generic<,>).MakeGenericType(a, b);
+					var typeSpec = new TypeSpecUser(new GenericInstSig(new ClassSig(method.DeclaringType), importer.ImportAsTypeSig(a), importer.ImportAsTypeSig(b)));
+					var methodRef = new MemberRefUser(module, method.Name, method.MethodSig, typeSpec);
+					var fieldRef = new MemberRefUser(module, field.Name, field.FieldSig, typeSpec);
+					hashCodes.Add(comparer.GetHashCode(methodRef));
+					hashCodes.Add(comparer.GetHashCode(fieldRef));
+
+					var reflectionMethod = type.GetMethod(nameof(Generic<,>.Method));
+					var reflectionField = type.GetField(nameof(Generic<,>.Field));
+					Assert.True(comparer.Equals(methodRef, reflectionMethod) && comparer.Equals(fieldRef, reflectionField));
+					Assert.Equal(comparer.GetHashCode(methodRef), comparer.GetHashCode(reflectionMethod));
+					Assert.Equal(comparer.GetHashCode(fieldRef), comparer.GetHashCode(reflectionField));
+				}
+			}
+
+			Assert.Equal(2 * types.Length * types.Length, hashCodes.Count);
+		}
 
 		// Many forms of the same types, also ones that aren't valid
 		IEnumerable<TypeSig> GetForms(TypeSig sig) {
