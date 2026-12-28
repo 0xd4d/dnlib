@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
@@ -501,6 +502,11 @@ namespace dnlib.DotNet {
 		/// must match exactly (in the same order), like the CLR's signature matching when it binds a
 		/// member reference to a member or matches overrides.
 		/// </para>
+		/// <para>
+		/// The modifiers of a System.Reflection member are also compared. The modifiers inside another type, eg. in the
+		/// pointer type of a C++/CLI <c>const char*</c> parameter, are only compared on .NET 8 and later (not if it uses the
+		/// Mono VM). Other runtimes don't have them: overloads that only differ in such a modifier are equal there.
+		/// </para>
 		/// </summary>
 		IgnoreModifiers = 0x80000,
 
@@ -538,6 +544,10 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// Compares types, signatures, methods, fields, properties, events
 	/// </summary>
+	/// <remarks>
+	/// Types and members can also be compared with System.Reflection's types and members. What reflection knows depends on the
+	/// runtime, see <see cref="SigComparerOptions.IgnoreModifiers"/>.
+	/// </remarks>
 	public struct SigComparer {
 		const SigComparerOptions SigComparerOptions_DontSubstituteGenericParameters = (SigComparerOptions)0x400;
 
@@ -3890,7 +3900,8 @@ exit:;
 			if (!recursionCounter.Increment())
 				return false;
 			bool result = ModifiersEquals(a, modifiedB.GetRequiredCustomModifiers2(), modifiedB.GetOptionalCustomModifiers2(), out var a2) &&
-				Equals(a2, b, b!.IsGenericTypeDefinition, modifiedB);
+				Equals(a2, b, b!.IsGenericTypeDefinition, modifiedB) &&
+				InnerModifiersEqual(a2, modifiedB);
 			recursionCounter.Decrement();
 			return result;
 		}
@@ -4754,10 +4765,13 @@ exit:;
 				if (b.IsGenericButNotGenericMethodDefinition())
 					b = ((MethodInfo)b).MakeGenericMethodForSignature(t);
 			}
+			ParameterInfo[]? bParams;
 			bool result = Equals(a.GetCallingConvention(), b) &&
 					(DontCompareReturnType || ReturnTypeEquals(a.RetType, b)) &&
-					Equals(a.Params, b.GetParameters()) &&
-					(!a.Generic || a.GenParamCount == (uint)b.GetGenericArguments().Length);
+					Equals(a.Params, bParams = b.GetParameters()) &&
+					(!a.Generic || a.GenParamCount == (uint)b.GetGenericArguments().Length) &&
+					(DontCompareReturnType || b is not MethodInfo mi || InnerModifiersEqual(a.RetType, mi.ReturnParameter)) &&
+					InnerModifiersEqual(a.Params, bParams);
 
 			recursionCounter.Decrement();
 			return result;
@@ -5167,6 +5181,73 @@ exit:;
 			return result;
 		}
 
+		// The modifiers inside other types (eg. 'const char*' in C++/CLI) are compared last, if everything else is equal: only
+		// a modified type has them, and it's slow to create one and to read its modifiers.
+		readonly bool CanHaveInnerModifiers(Type b) => !IgnoreModifiers && b.CanContainModifiers();
+
+		bool InnerModifiersEqual(IList<TypeSig> a, ParameterInfo[] b) {
+			for (int i = 0; i < b.Length; i++) {
+				if (!InnerModifiersEqual(a[i], b[i]))
+					return false;
+			}
+			return true;
+		}
+
+		bool InnerModifiersEqual(TypeSig? a, ParameterInfo b) =>
+			!CanHaveInnerModifiers(b.ParameterType) || InnerModifiersEqual(a, b.GetModifiedParameterType2());
+
+		// Compares the modifiers inside a type, not its own modifiers. Without the modifiers, the types are equal.
+		bool InnerModifiersEqual(TypeSig? a, Type? modifiedB) {
+			// The runtime doesn't have them (eg. .NET Framework, Mono): the types are equal
+			if (IgnoreModifiers || !modifiedB.HasAllInnerModifiers())
+				return true;
+			var oldRecursionCounter = recursionCounter;
+			try {
+				return InnerModifiersEqualCore(a, modifiedB);
+			}
+			catch (Exception ex) when (ex is TypeLoadException or IOException or BadImageFormatException) {
+				// The runtime couldn't load the type of a modifier: it's the same as if it had no modified types
+				recursionCounter = oldRecursionCounter;
+				return true;
+			}
+		}
+
+		bool InnerModifiersEqualCore(TypeSig? a, Type modifiedB) {
+			if (!recursionCounter.Increment())
+				return false;
+			bool result = true;
+			a = a.RemovePinnedAndModifiers();
+			// There's nothing inside a generic parameter, also if modifiedB is the generic argument that replaced it: .NET 10
+			// can return garbage modifiers then
+			switch (a) {
+			case PtrSig or ByRefSig or ArraySigBase:
+				result = PartModifiersEqual(a.Next, modifiedB.GetElementType());
+				break;
+
+			case GenericInstSig gis:
+				var genArgs = modifiedB.GetGenericArguments();
+				for (int i = 0; i < genArgs.Length && result; i++)
+					result = PartModifiersEqual(gis.GenericArguments[i], genArgs[i]);
+				break;
+
+			case FnPtrSig fnPtr:
+				var sig = fnPtr.MethodSig;
+				var modParams = modifiedB.GetFunctionPointerParameterTypes2();
+				result = PartModifiersEqual(sig.RetType, modifiedB.GetFunctionPointerReturnType2());
+				// Reflection also returns the params after a sentinel
+				for (int i = 0; i < modParams.Length && i < sig.Params.Count && result; i++)
+					result = PartModifiersEqual(sig.Params[i], modParams[i]);
+				break;
+			}
+			recursionCounter.Decrement();
+			return result;
+		}
+
+		bool PartModifiersEqual(TypeSig? a, Type? modifiedB) =>
+			modifiedB is null ||
+			(ModifiersEquals(a, modifiedB.GetRequiredCustomModifiers2(), modifiedB.GetOptionalCustomModifiers2(), out var a2) &&
+			InnerModifiersEqualCore(a2, modifiedB));
+
 		bool ModifiersEquals(TypeSig? a, Type[] reqMods2, Type[] optMods2, out TypeSig? aAfterModifiers) {
 			// Same as Equals(TypeSig, TypeSig)
 			if (IgnoreModifiers) {
@@ -5312,7 +5393,8 @@ exit:;
 				b = b.ResolveFieldDefinition();
 			var bType = b.FieldType;
 			bool result = ModifiersEquals(a.Type, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
-					SigPartEquals(a2, bType, bType.ContainsFunctionPointer() ? b.GetModifiedFieldType2() : null);
+					SigPartEquals(a2, bType, bType.ContainsFunctionPointer() ? b.GetModifiedFieldType2() : null) &&
+					(!CanHaveInnerModifiers(bType) || InnerModifiersEqual(a2, b.GetModifiedFieldType2()));
 
 			recursionCounter.Decrement();
 			return result;
@@ -5434,10 +5516,13 @@ exit:;
 			if (!ComparePropertyDeclaringType)
 				b = b.ResolvePropertyDefinition();
 			var bType = b.PropertyType;
+			var bParams = b.GetIndexParameters();
 			bool result = (DontCompareReturnType || (ModifiersEquals(a.RetType, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
 					SigPartEquals(a2, bType, bType.ContainsFunctionPointer() ? b.GetModifiedPropertyType2() : null))) &&
 					// Indexers can be overloaded
-					Equals(a.Params, b.GetIndexParameters());
+					Equals(a.Params, bParams) &&
+					(DontCompareReturnType || !CanHaveInnerModifiers(bType) || InnerModifiersEqual(a.RetType, b.GetModifiedPropertyType2())) &&
+					InnerModifiersEqual(a.Params, bParams);
 
 			recursionCounter.Decrement();
 			return result;
