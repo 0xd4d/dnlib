@@ -42,10 +42,9 @@ namespace dnlib.DotNet.Emit {
 		NoPrefixHasNoOperand         = 0x00000004,
 
 		/// <summary>
-		/// Don't read a <c>starg</c> or <c>ldarg</c> instruction that uses a local variable as <c>stloc</c> or <c>ldloc</c>:
-		/// the operand of <c>starg</c>, <c>starg.s</c>, <c>ldarg</c> and <c>ldarg.s</c> is <c>null</c>. By default,
-		/// <c>starg</c> with the index <c>number of parameters + N</c> is read as <c>stloc N</c> if that local exists, because the CLR's JIT doesn't check the index and stores to that local.
-		/// <c>ldarg</c> is read as <c>ldloc N</c>: the x86 JIT of .NET Framework 2.0-3.5 doesn't check its index.
+		/// Don't read a <c>starg</c> instruction that stores to a local variable as <c>stloc</c>: it's a <c>starg</c>
+		/// instruction without an operand (<c>null</c>). By default, <c>starg</c> with the index <c>number of parameters + N</c>
+		/// is read as <c>stloc N</c> if that local exists, because the CLR's JIT doesn't check the index and stores to that local.
 		/// <see cref="ModuleDefMD"/> always uses this option if the module is read with
 		/// <see cref="CLRRuntimeReaderKind.Mono"/>: Mono can't compile such a method.
 		/// </summary>

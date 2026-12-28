@@ -44,7 +44,7 @@ namespace dnlib.DotNet.Emit {
 		UnknownDeclaringType        = GuessDeclaringType,
 
 		/// <summary>
-		/// Don't read a <c>starg</c> or <c>ldarg</c> instruction that uses a local variable as <c>stloc</c> or <c>ldloc</c>, see
+		/// Don't read a <c>starg</c> instruction that stores to a local variable as <c>stloc</c>, see
 		/// <see cref="MethodBodyReaderOptions.DontReadStargAsStloc"/>
 		/// </summary>
 		DontReadStargAsStloc        = 0x00000002,

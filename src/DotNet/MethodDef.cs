@@ -1343,7 +1343,7 @@ namespace dnlib.DotNet {
 		internal int? GetOriginalParameterCount() {
 			if (!ReaderModule.TablesStream.TryReadMethodRow(OrigRid, out var row))
 				return null;
-			// It's called for each body that has locals: only read the types if the signature was probably changed
+			// Only read the types if the signature was probably changed
 			if (signature is MethodSig { IsInvalid: false, ParamsAfterSentinel: null } sig && ReaderModule.BlobStream.TryCreateReader(row.Signature, out var reader) && reader.Length != 0) {
 				var callingConvention = (CallingConvention)reader.ReadByte();
 				if ((callingConvention & (CallingConvention.HasThis | CallingConvention.ExplicitThis)) == (sig.CallingConvention & (CallingConvention.HasThis | CallingConvention.ExplicitThis)) &&

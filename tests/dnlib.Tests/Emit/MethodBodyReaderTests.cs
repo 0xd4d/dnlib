@@ -530,40 +530,35 @@ public class C { public static void M() { G<int>.F = 1; } }");
 			}
 		}
 
-		// The x86 JIT of .NET Framework 2.0-3.5 doesn't check the index of ldarg either
+		// Only the x86 JIT of .NET Framework 2.0-3.5 doesn't check the index of ldarg. All other JITs reject the method, so it isn't
+		// read as ldloc: Write() would change an invalid method to a valid one.
 		[Theory]
-		[InlineData(2, false, new byte[] { 0x0E, 4 }, "ldloc.s V_2")]
-		[InlineData(2, false, new byte[] { 0xFE, 0x09, 4, 0 }, "ldloc V_2")]
-		[InlineData(1, true, new byte[] { 0x0E, 4 }, "ldloc.s V_2")]
-		[InlineData(0, false, new byte[] { 0x04 }, "ldloc.2")]
-		[InlineData(1, false, new byte[] { 0x05 }, "ldloc.2")]
-		[InlineData(0, true, new byte[] { 0x05 }, "ldloc.2")]
-		// A parameter and an index after the last local
+		[InlineData(2, false, new byte[] { 0x0E, 4 }, "ldarg.s null")]
+		[InlineData(2, false, new byte[] { 0xFE, 0x09, 4, 0 }, "ldarg null")]
+		[InlineData(1, true, new byte[] { 0x0E, 4 }, "ldarg.s null")]
+		[InlineData(0, false, new byte[] { 0x04 }, "ldarg.2")]
+		[InlineData(1, false, new byte[] { 0x05 }, "ldarg.3")]
+		[InlineData(0, true, new byte[] { 0x05 }, "ldarg.3")]
+		[InlineData(2, false, new byte[] { 0x0F, 4 }, "ldarga.s null")]
+		// A parameter
 		[InlineData(2, false, new byte[] { 0x03 }, "ldarg.1")]
 		[InlineData(2, false, new byte[] { 0x0E, 1 }, "ldarg.s A_1")]
-		[InlineData(2, false, new byte[] { 0x0E, 5 }, "ldarg.s null")]
-		[InlineData(0, false, new byte[] { 0x05 }, "ldarg.3")]
-		// The index of ldarga is always checked
-		[InlineData(2, false, new byte[] { 0x0F, 4 }, "ldarga.s null")]
-		public void LdargAfterTheLastParameterLoadsALocal(int parameterCount, bool isInstance, byte[] ldarg, string expected) {
+		public void LdargAfterTheLastParameterIsNotALocal(int parameterCount, bool isInstance, byte[] ldarg, string expected) {
 			// ldc.i4.s 43; stloc.2; ldarg; ret
-			var image = CreateImageWithCode(parameterCount, isInstance, [0x1F, 43, 0x0C, .. ldarg, ret]);
+			byte[] code = [0x1F, 43, 0x0C, .. ldarg, ret];
+			var image = CreateImageWithCode(parameterCount, isInstance, code);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var body = module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!;
-				Assert.Equal([Code.Ldc_I4_S, Code.Stloc_2, Code.Ret], body.Instructions.Where((_, i) => i != 2).Select(a => a.OpCode.Code).ToArray());
-				Assert.Equal("IL_0003: " + expected, body.Instructions[2].ToString());
-				if (expected.StartsWith("ldloc", StringComparison.Ordinal)) {
-					var stream = new MemoryStream();
-					module.Write(stream);
-					// Every runtime can call the method that was written
-					Assert.Equal("43", CallStarg(stream.ToArray()));
-				}
-			}
-
-			foreach (var options in new[] { new ModuleCreationOptions(CLRRuntimeReaderKind.Mono), new ModuleCreationOptions { MethodBodyReaderOptions = MethodBodyReaderOptions.DontReadStargAsStloc } }) {
-				using var module = ModuleDefMD.Load(image, options);
-				Assert.StartsWith("IL_0003: ldarg", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[2].ToString(), StringComparison.Ordinal);
+			using var module = ModuleDefMD.Load(image);
+			var body = module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!;
+			Assert.Equal([Code.Ldc_I4_S, Code.Stloc_2, Code.Ret], body.Instructions.Where((_, i) => i != 2).Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal("IL_0003: " + expected, body.Instructions[2].ToString());
+			var stream = new MemoryStream();
+			if (expected.EndsWith("null", StringComparison.Ordinal))
+				Assert.Throws<ModuleWriterException>(() => module.Write(stream));
+			else {
+				// ldarg.0-3 have no operand: the invalid ones are written unchanged
+				module.Write(stream);
+				FindOnlyMatch(stream.ToArray(), code);
 			}
 		}
 
@@ -575,17 +570,17 @@ public class C { public static void M() { G<int>.F = 1; } }");
 			Assert.Equal("IL_0002: starg.s null", ReadStarg(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)));
 		}
 
-		// The number of parameters isn't known: ldarg.0 isn't local 0
+		// The number of parameters isn't known: starg.s 0 isn't local 0
 		[Fact]
-		public void LdargIsNotReadAsLdlocIfTheSignatureOfTheMethodIsInvalid() {
-			var patcher = new MetadataPatcher(CreateImageWithCode(1, isInstance: false, [0x1F, 43, 0x0C, 0x02, ret]));
+		public void StargIsNotReadAsStlocIfTheSignatureOfTheMethodIsInvalid() {
+			var patcher = new MetadataPatcher(CreateImageWithStarg(1, isInstance: false, isShort: true, 0));
 			patcher.SetCell(Table.Method, patcher.FindRow(Table.Method, "Name", "M"), "Signature", 0);
 
 			using var module = ModuleDefMD.Load(patcher.ToArray());
 			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
 			Assert.True(method.MethodSig.IsInvalid);
 			Assert.Equal(3, method.Body!.Variables.Count);
-			Assert.Equal(Code.Ldarg_0, method.Body.Instructions[2].OpCode.Code);
+			Assert.Equal("IL_0002: starg.s null", method.Body.Instructions[1].ToString());
 		}
 
 		// The code has the indexes of the original parameters. If the user changes them before the body is read, the result must be
@@ -602,7 +597,7 @@ public class C { public static void M() { G<int>.F = 1; } }");
 		[InlineData("invalid signature")]
 		public void ParametersCanBeChangedBeforeTheBodyIsRead(string edit) {
 			// Parameters: 0-1, locals: 2-4
-			byte[] code = [0x1F, 43, 0x0C, .. new byte[] { 0x02, 0x03, 0x04, 0x05, 0x0E, 1, 0x0E, 2, 0xFE, 0x09, 4, 0, 0x10, 1, 0x10, 2, 0xFE, 0x0B, 4, 0, 0x0E, 5, 0x0F, 3 }, ret];
+			byte[] code = [0x1F, 43, 0x10, 1, 0x10, 2, 0xFE, 0x0B, 4, 0, 0x10, 5, ret];
 			using var module = ModuleDefMD.Load(CreateImageWithCode(2, isInstance: false, code));
 			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
 			var sig = method.MethodSig;
@@ -625,40 +620,37 @@ public class C { public static void M() { G<int>.F = 1; } }");
 			method.Parameters.UpdateParameterTypes();
 
 			var instrs = method.Body!.Instructions;
-			Assert.Equal(["ldarg.0", "ldarg.1", "ldloc.0", "ldloc.1", "ldarg.s", "ldloc.s", "ldloc", "starg.s", "stloc.s", "stloc", "ldarg.s", "ldarga.s"],
-				instrs.Skip(2).Take(instrs.Count - 3).Select(a => a.OpCode.Name));
+			Assert.Equal(["starg.s", "stloc.s", "stloc", "starg.s"], instrs.Skip(1).Take(instrs.Count - 2).Select(a => a.OpCode.Name));
 			var locals = method.Body.Variables;
-			Assert.Equal([locals[0], locals[2], locals[0], locals[2]], instrs.Select(a => a.Operand).OfType<Local>());
+			Assert.Equal([locals[0], locals[2]], instrs.Select(a => a.Operand).OfType<Local>());
 			// A parameter that doesn't exist anymore is still an error in the writer, it's not a local
-			var parameter1 = method.Parameters.Count > 1 ? method.Parameters[1] : null;
-			Assert.Same(parameter1, instrs[6].Operand);
-			Assert.Same(parameter1, instrs[9].Operand);
+			Assert.Same(method.Parameters.Count > 1 ? method.Parameters[1] : null, instrs[1].Operand);
 		}
 
 		// The same if the original signature is invalid and the user sets a valid one: the original count isn't known
 		[Fact]
-		public void LdargIsNotReadAsLdlocIfTheOriginalSignatureIsInvalid() {
-			var patcher = new MetadataPatcher(CreateImageWithCode(1, isInstance: false, [0x1F, 43, 0x0C, 0x02, ret]));
+		public void StargIsNotReadAsStlocIfTheOriginalSignatureIsInvalid() {
+			var patcher = new MetadataPatcher(CreateImageWithStarg(1, isInstance: false, isShort: true, 0));
 			patcher.SetCell(Table.Method, patcher.FindRow(Table.Method, "Name", "M"), "Signature", 0);
 
 			using var module = ModuleDefMD.Load(patcher.ToArray());
 			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
 			method.MethodSig = MethodSig.CreateStatic(module.CorLibTypes.Int32);
-			Assert.Equal(Code.Ldarg_0, method.Body!.Instructions[2].OpCode.Code);
+			Assert.Equal("IL_0002: starg.s null", method.Body!.Instructions[1].ToString());
 		}
 
 		// If the user has the code, it's not known if it uses the old or the new parameters
 		[Fact]
-		public void LdargIsNotReadAsLdlocIfTheParametersWereChangedAndTheUserHasTheCode() {
-			var image = CreateImageWithCode(2, isInstance: false, [0x1F, 43, 0x0C, 0x0E, 4, ret]);
+		public void StargIsNotReadAsStlocIfTheParametersWereChangedAndTheUserHasTheCode() {
+			var image = CreateImageWithStarg(2, isInstance: false, isShort: true, 4);
 			using var module = ModuleDefMD.Load(image);
 			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
-			Assert.Equal("ldloc.s V_2", Read());
+			Assert.Equal("IL_0002: stloc.s V_2", Read());
 			method.MethodSig.Params.RemoveAt(0);
 			method.Parameters.UpdateParameterTypes();
-			Assert.Equal("ldarg.s null", Read());
+			Assert.Equal("IL_0002: starg.s null", Read());
 
-			string Read() => module.ReadCilBody(method.Parameters, method.RVA).Instructions[2].ToString().Substring("IL_0003: ".Length);
+			string Read() => module.ReadCilBody(method.Parameters, method.RVA).Instructions[1].ToString();
 		}
 
 		// If the parameters aren't known, starg 0 can be a parameter
