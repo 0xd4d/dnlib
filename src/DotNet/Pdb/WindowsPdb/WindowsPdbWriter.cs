@@ -24,7 +24,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly HashSet<PdbScope> visitedScopes;
 		InstructionOffsetCache? externalInstructionOffsets;
 		readonly PdbCustomDebugInfoWriterContext customDebugInfoWriterContext;
+		// 1 if the end of the current method's scopes is inclusive, else 0
 		int localsEndScopeIncValue;
+		Compiler moduleCompiler;
 		// The state machine type of a kickoff method of an iterator or async method (see GetStateMachineTypes())
 		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
 		// Debug info of a portable PDB that's stored in another way in a Windows PDB
@@ -93,11 +95,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// A module can have both C# and VB methods if types were moved to it from another module
 		bool IsVisualBasic(MethodDef method, CilBody body) {
-			var instrs = body.Instructions;
-			for (int i = 0; i < instrs.Count; i++) {
-				if (body.GetSequencePoint(instrs[i])?.Document is PdbDocument doc && doc.Language != Guid.Empty)
-					return doc.Language == PdbDocumentConstants.LanguageVisualBasic;
-			}
+			var language = PdbUtils.GetLanguage(body);
+			if (language != Guid.Empty)
+				return language == PdbDocumentConstants.LanguageVisualBasic;
 			var methodModule = PdbUtils.GetOriginalModule(method);
 			if (!moduleToIsVisualBasic.TryGetValue(methodModule, out bool isVisualBasic))
 				moduleToIsVisualBasic.Add(methodModule, isVisualBasic = IsVisualBasicModule(methodModule));
@@ -196,7 +196,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		public void Write() {
 			writer.SetUserEntryPoint(GetUserEntryPointToken());
 
-			localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, PdbState.GetCompilerOfDocuments(module, GetWrittenDocuments())) ? 1 : 0;
+			moduleCompiler = PdbState.GetCompilerOfDocuments(module, GetWrittenDocuments());
 
 			// Define all documents first, like the compilers do: also those that no sequence point uses (eg. a file
 			// with only enums or interfaces). They have a checksum and can have embedded source code. This is also
@@ -503,6 +503,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return;
 			}
 
+			localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, PdbState.GetCompiler(body, module.IsClr1x, moduleCompiler)) ? 1 : 0;
 			var info = new CurrentMethod(this, method, body, instrToOffset);
 			var symbolToken = new MDToken(MD.Table.Method, rid);
 			writer.OpenMethod(symbolToken);

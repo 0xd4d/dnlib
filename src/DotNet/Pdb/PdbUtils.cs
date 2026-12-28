@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using dnlib.DotNet.Emit;
@@ -133,6 +134,19 @@ namespace dnlib.DotNet.Pdb {
 					lo = i + 1;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// Gets the language of the first sequence point that has a document with a language, or an empty <see cref="Guid"/> if
+		/// there's none
+		/// </summary>
+		public static Guid GetLanguage(CilBody body) {
+			var instrs = body.Instructions;
+			for (int i = 0; i < instrs.Count; i++) {
+				if (body.GetSequencePoint(instrs[i])?.Document is PdbDocument doc && doc.Language != Guid.Empty)
+					return doc.Language;
+			}
+			return Guid.Empty;
 		}
 
 		public static bool IsEndInclusive(PdbFileKind pdbFileKind, Compiler compiler) =>

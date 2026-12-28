@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
+using dnlib.DotNet.Pdb.Symbols;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -50,6 +51,18 @@ Public Class B
 	Public Shared Function Third(a As Integer) As Integer
 		Dim z As Integer = a
 		Return z
+	End Function
+End Class
+";
+		const string VisualBasicNestedScopeSource = @"
+Public Class NestedScope
+	Public Shared Function VbNested(a As Integer) As Integer
+		Dim result As Integer = 0
+		If a > 1 Then
+			Dim inner As Integer = a * 2
+			result = inner
+		End If
+		Return result
 	End Function
 End Class
 ";
@@ -571,23 +584,41 @@ public class T {
 			}
 		}
 
-		// The end of a scope is inclusive if the file has a VB document, also if it's a C# method.
-		// Fixed in this commit: a document that isn't in PdbState.Documents wasn't checked, so all nested scopes were one byte too long
-		[Fact]
-		public void ScopeEndsAreInclusiveIfAMovedMethodHasAVisualBasicDocument() {
+		// The offsets of the scopes of a method as they are in the PDB file
+		static string GetScopeOffsets(CompiledAssembly assembly, string name) {
+			using var module = Load(assembly);
+			using var reader = SymbolReaderFactory.Create(PdbReaderOptions.None, module.Metadata, assembly.Pdb!)!;
+			reader.Initialize(module);
+			static IEnumerable<SymbolScope> GetAll(SymbolScope scope) => scope.Children.SelectMany(GetAll).Prepend(scope);
+			return string.Join(" ", GetAll(reader.GetMethod(GetMethod(module, name), 1)!.RootScope!).Select(a => FormattableString.Invariant($"{a.StartOffset}-{a.EndOffset}")));
+		}
+
+		// The end of a scope is inclusive if it's a VB method, and exclusive if it's a C# method.
+		// A document of a moved method isn't in PdbState.Documents, but it must be checked too.
+		// Changed in this commit: the ends of all methods were inclusive if the file had a VB document
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void ScopeEndsAreInclusiveIfItIsAVisualBasicMethod(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
 			var csharp = CompileCSharp(CSharpStateMachineSource);
+			var visualBasic = CompileVisualBasic(VisualBasicNestedScopeSource);
 			using var module = Load(csharp);
-			using var vbModule = Load(isVisualBasic: true);
+			using var vbModule = Load(visualBasic);
+			using var originalVb = Load(visualBasic);
 			using var original = Load(csharp);
 			MoveTypes(vbModule, module);
-			using var written = WriteAndLoad(module);
-			static string GetEnds(ModuleDef module) {
-				var root = GetMethod(module, "CsNested").Body!.PdbMethod!.Scope!;
+			WriteAndLoad(module, out var assembly).Dispose();
+			using var written = ModuleDefMD.Load(assembly.Image, new ModuleCreationOptions { PdbFileOrData = assembly.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false });
+			static string GetEnds(ModuleDef module, string name) {
+				var root = GetMethod(module, name).Body!.PdbMethod!.Scope!;
 				var inner = root.Scopes[0].Scopes[0];
 				return FormattableString.Invariant($"{root.Scopes[0].End?.Offset} {inner.Start?.Offset}-{inner.End?.Offset}");
 			}
-			Assert.Equal(GetEnds(original), GetEnds(written));
+			Assert.Equal(GetEnds(original, "CsNested"), GetEnds(written, "CsNested"));
+			Assert.Equal(GetEnds(originalVb, "VbNested"), GetEnds(written, "VbNested"));
+			Assert.Equal(GetScopeOffsets(csharp, "CsNested"), GetScopeOffsets(assembly, "CsNested"));
+			Assert.Equal(GetScopeOffsets(visualBasic, "VbNested"), GetScopeOffsets(assembly, "VbNested"));
 		}
 
 		// Fixed in this commit: they were written as C# imports

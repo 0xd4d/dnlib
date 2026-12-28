@@ -188,6 +188,11 @@ namespace dnlib.DotNet.Pdb {
 			for (int i = 0; i < count; i++)
 				Add_NoLock(documents[i]);
 			Compiler = CalculateCompiler(module, docs.Keys);
+			if (Compiler != Compiler.Other) {
+				isClr1x = module.IsClr1x;
+				foreach (var doc in docs.Keys)
+					hasSeveralCompilers |= GetCompiler(doc.Language, isClr1x, Compiler) != Compiler;
+			}
 		}
 
 		/// <summary>
@@ -440,9 +445,12 @@ namespace dnlib.DotNet.Pdb {
 		}
 
 		/// <summary>
-		/// The compiler that created the PDB file that was read
+		/// The compiler that created the PDB file that was read. The methods can be from other compilers, see
+		/// <see cref="GetCompiler(CilBody, bool, Compiler)"/>.
 		/// </summary>
 		internal Compiler Compiler { get; }
+		readonly bool hasSeveralCompilers;
+		readonly bool isClr1x;
 
 		/// <summary>
 		/// The compiler according to the documents that will be written. A PDB writer uses it: a reader of
@@ -451,6 +459,52 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="module">Module</param>
 		/// <param name="documents">All documents that will be written</param>
 		internal static Compiler GetCompilerOfDocuments(ModuleDef module, IEnumerable<PdbDocument> documents) => CalculateCompiler(module, documents);
+
+		// Every method can be from another compiler, eg. if link.exe links a VB netmodule into a C++/CLI file, or if types were
+		// moved to another module. The language of its source file says which one it is.
+		static Compiler GetCompiler(Guid language, bool isClr1x, Compiler moduleCompiler) {
+			if (language == Guid.Empty)
+				return moduleCompiler;
+			if (language == PdbDocumentConstants.LanguageVisualBasic)
+				return Compiler.VisualBasic;
+			return isClr1x && language == PdbDocumentConstants.LanguageCSharp ? Compiler.CSharp1 : Compiler.Other;
+		}
+
+		/// <summary>
+		/// The compiler of a method. A PDB writer uses it, and it must be the same compiler that <see cref="GetCompiler(SymbolMethod)"/>
+		/// returns when the written file is read.
+		/// </summary>
+		/// <param name="body">The method's body</param>
+		/// <param name="isClr1x"><see cref="ModuleDef.IsClr1x"/> of the written module</param>
+		/// <param name="moduleCompiler">See <see cref="GetCompilerOfDocuments"/>, it's used if the method has no sequence points</param>
+		internal static Compiler GetCompiler(CilBody body, bool isClr1x, Compiler moduleCompiler) =>
+			moduleCompiler == Compiler.Other ? Compiler.Other : GetCompiler(PdbUtils.GetLanguage(body), isClr1x, moduleCompiler);
+
+		// The symbol method is used and not the body: the user could've changed the body's sequence points
+		Compiler GetCompiler(SymbolMethod method) {
+			if (!hasSeveralCompilers)
+				return Compiler;
+			var language = Guid.Empty;
+			int offset = int.MaxValue;
+			SymbolDocument? lastDoc = null;
+			var lastLanguage = Guid.Empty;
+			var sequencePoints = method.SequencePoints;
+			int count = sequencePoints.Count;
+			for (int i = 0; i < count; i++) {
+				var sp = sequencePoints[i];
+				if (sp.Offset >= offset)
+					continue;
+				if (lastDoc is null || sp.Document != lastDoc) {
+					lastDoc = sp.Document;
+					lastLanguage = lastDoc.Language;
+				}
+				if (lastLanguage != Guid.Empty) {
+					language = lastLanguage;
+					offset = sp.Offset;
+				}
+			}
+			return GetCompiler(language, isClr1x, Compiler);
+		}
 
 		/// <summary>
 		/// Initializes a body that was just read. The caller holds the lock of the method's body.
@@ -471,7 +525,7 @@ namespace dnlib.DotNet.Pdb {
 				if (method is not null) {
 					var pdbMethod = new PdbMethod();
 					bool sorted = AreOffsetsSorted(body.Instructions);
-					pdbMethod.Scope = CreateScope(module, GenericParamContext.Create(ownerMethod), body, sorted, method.RootScope);
+					pdbMethod.Scope = CreateScope(module, GenericParamContext.Create(ownerMethod), body, sorted, method.RootScope, PdbUtils.IsEndInclusive(OriginalPdbFileKind, GetCompiler(method)));
 					AddSequencePoints(body, sorted, method);
 					body.PdbMethod = pdbMethod;
 				}
@@ -530,7 +584,7 @@ namespace dnlib.DotNet.Pdb {
 				if (customDebugInfos[i] is PdbStateMachineHoistedLocalScopesCustomDebugInfo)
 					return;
 			}
-			var info = VisualBasicHoistedLocals.Read(rootScope, body, PdbUtils.IsEndInclusive(OriginalPdbFileKind, Compiler));
+			var info = VisualBasicHoistedLocals.Read(rootScope, body, PdbUtils.IsEndInclusive(OriginalPdbFileKind, GetCompiler(method)));
 			if (info is not null)
 				customDebugInfos.Add(info);
 		}
@@ -600,14 +654,14 @@ namespace dnlib.DotNet.Pdb {
 			public int ChildrenIndex;
 		}
 
-		PdbScope? CreateScope(ModuleDefMD module, GenericParamContext gpContext, CilBody body, bool sorted, SymbolScope? symScope) {
+		PdbScope? CreateScope(ModuleDefMD module, GenericParamContext gpContext, CilBody body, bool sorted, SymbolScope? symScope, bool isEndInclusive) {
 			if (symScope is null)
 				return null;
 
 			// Don't use recursive calls
 			var stack = new Stack<CreateScopeState>();
 			var state = new CreateScopeState() { SymScope = symScope };
-			int endIsInclusiveValue = PdbUtils.IsEndInclusive(OriginalPdbFileKind, Compiler) ? 1 : 0;
+			int endIsInclusiveValue = isEndInclusive ? 1 : 0;
 recursive_call:
 			int instrIndex = 0;
 			state.PdbScope = new PdbScope() {
