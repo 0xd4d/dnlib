@@ -13,6 +13,8 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// The opcode
 		/// </summary>
+		/// <remarks>It can be set to <c>null</c>, eg. in an instruction that is a placeholder, and is then <c>null</c>. It must have an
+		/// opcode before the method body is written: a missing opcode is an error.</remarks>
 		public OpCode OpCode {
 			get => OpCode.FromIndex(opCodeIndex)!;
 			set => opCodeIndex = value is null ? (ushort)0 : value.Index;

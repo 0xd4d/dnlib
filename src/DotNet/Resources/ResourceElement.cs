@@ -1,5 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace dnlib.DotNet.Resources {
 	/// <summary>
 	/// Resource element
@@ -7,14 +9,19 @@ namespace dnlib.DotNet.Resources {
 	public sealed class ResourceElement {
 
 		/// <summary>
-		/// Name of resource. It's <c>""</c> until it's set.
+		/// Name of resource. It's <c>""</c> until it's set, or if it's set to <c>null</c>.
 		/// </summary>
-		public string Name { get; set; } = "";
+		[AllowNull]
+		public string Name {
+			get;
+			set => field = value ?? "";
+		} = "";
 
 		/// <summary>
-		/// Data of resource. If it hasn't been set, getting it returns (and stores) a new
+		/// Data of resource. If it hasn't been set (or if it's <c>null</c>), getting it returns (and stores) a new
 		/// <see cref="BuiltInResourceData"/> with <see cref="ResourceTypeCode.Null"/>.
 		/// </summary>
+		[AllowNull]
 		public IResourceData ResourceData {
 			get => field ??= new BuiltInResourceData(ResourceTypeCode.Null, null);
 			set;

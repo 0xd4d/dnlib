@@ -1,10 +1,13 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.IO;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Resources;
 using dnlib.DotNet.Writer;
+using dnlib.IO;
 using dnlib.Tests.Writer;
 using Xunit;
 
@@ -18,6 +21,31 @@ namespace dnlib.Tests.Model {
 			var module = new ModuleDefUser("Test.dll");
 			new AssemblyDefUser("Test").Modules.Add(module);
 			return module;
+		}
+
+		// Fixed in this commit: a null name of a resource element was an ArgumentNullException when the resources were written
+		[Fact]
+		public void ResourceElementHasNoNullValues() {
+			var element = new ResourceElement("Name", new BuiltInResourceData(ResourceTypeCode.Int32, 1));
+			element.Name = null;
+			element.ResourceData = null;
+			Assert.Equal("", element.Name);
+			Assert.Equal(ResourceTypeCode.Null, element.ResourceData.Code);
+			Assert.Equal("", new ResourceElement(null!, element.ResourceData).Name);
+
+			var resources = ResourceElementSet.CreateForResourceReader(CreateModule());
+			resources.Add(element);
+			var stream = new MemoryStream();
+			ResourceWriter.Write(CreateModule(), stream, resources);
+			var read = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(stream.ToArray()));
+			Assert.Equal("", Assert.Single(read.ResourceElements).Name);
+		}
+
+		[Fact]
+		public void PublicKeySetToNullIsAnEmptyPublicKey() {
+			var assembly = new AssemblyDefUser("Test", new Version(1, 0, 0, 0), new PublicKey([1, 2, 3]));
+			assembly.PublicKey = null;
+			Assert.True(assembly.PublicKey.IsNullOrEmpty);
 		}
 
 		// Fixed in 1cb6aaed and d2d3399e: the names that are stored in the #Strings heap. The file format has

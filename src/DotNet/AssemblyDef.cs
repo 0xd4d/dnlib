@@ -76,6 +76,7 @@ namespace dnlib.DotNet {
 		/// From column Assembly.PublicKey
 		/// </summary>
 		/// <remarks>An empty <see cref="PublicKey"/> is created if the caller writes <c>null</c></remarks>
+		[AllowNull]
 		public PublicKey PublicKey {
 			get => publicKey;
 			set => publicKey = value ?? new PublicKey();
