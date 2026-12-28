@@ -98,6 +98,21 @@ namespace dnlib.Tests.Resolving {
 		public void ReferenceToAnAssemblyOfAnotherFrameworkIsAReferenceToTheAssemblyOfNetFramework(string name, string version, string? token, bool retargetable, string expected) =>
 			Assert.Equal(expected, GetSearchedName(CreateReference(name, version, token, retargetable), sourceModule: null));
 
+		// .NET Framework's assembly, then the original reference with and without the flag. Nothing is searched for twice.
+		[Theory]
+		[InlineData("2.0.5.0", SilverlightPlatformToken, true, new[] { "4.0.0.0", "2.0.5.0, Retargetable", "2.0.5.0" })]
+		[InlineData("2.0.5.0", SilverlightPlatformToken, false, new[] { "4.0.0.0", "2.0.5.0" })]
+		// Not a reference to an assembly of another framework
+		[InlineData("4.0.0.0", "b77a5c561934e089", false, new[] { "4.0.0.0" })]
+		[InlineData("2.0.4.0", SilverlightPlatformToken, true, new[] { "2.0.4.0, Retargetable" })]
+		public void ReferenceThatIsNotFoundIsSearchedForOnce(string version, string token, bool retargetable, string[] expected) {
+			var resolver = new RecordingResolver { FindExactMatch = true };
+			for (int i = 0; i < 2; i++) {
+				Assert.Null(resolver.Resolve(CreateReference("System.Core", version, token, retargetable), sourceModule: null));
+				Assert.Equal(expected, resolver.Searched.Select(a => a.Version + ((a.Attributes & AssemblyAttributes.Retargetable) != 0 ? ", Retargetable" : "")));
+			}
+		}
+
 		[Fact]
 		public void ReferenceWithACultureIsNotAReferenceToAnAssemblyOfAnotherFramework() =>
 			Assert.Equal("System.Core, Version=2.0.5.0, Culture=de, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes",

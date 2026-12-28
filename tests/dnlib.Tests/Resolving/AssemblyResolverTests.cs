@@ -49,9 +49,9 @@ namespace dnlib.Tests.Resolving {
 		static AssemblyRefUser CreateReferenceWithToken(string name, string version) => new(name, new Version(version), TestKey.Token);
 
 		// Creates the directory 'directoryName' with an assembly 'name' that has the version and the public key
-		string WriteLibraryWithPublicKey(string directoryName, string name, string version, bool retargetable = false) {
+		string WriteLibraryWithPublicKey(string directoryName, string name, string version, bool retargetable = false, PublicKey? publicKey = null) {
 			var module = new ModuleDefUser(name + ".dll") { Kind = ModuleKind.Dll };
-			var assembly = new AssemblyDefUser(name, new Version(version), TestKey) { IsRetargetable = retargetable };
+			var assembly = new AssemblyDefUser(name, new Version(version), publicKey ?? TestKey) { IsRetargetable = retargetable };
 			assembly.Modules.Add(module);
 			var libraryDirectory = directory.GetPath(directoryName);
 			Directory.CreateDirectory(libraryDirectory);
@@ -675,6 +675,84 @@ namespace dnlib.Tests.Resolving {
 					DisposeAll(resolver);
 				}
 			}
+		}
+
+		// The public keys of Silverlight's (and Xamarin's) System.dll and of .NET Framework's
+		static readonly PublicKey silverlightKey = new("00240000048000009400000006020000002400005253413100040000010001008D56C76F9E8649383049F383C44BE0EC204181822A6C31CF5EB7EF486944D032188EA1D3920763712CCB12D75FB77E9811149E6148E5D32FBAAB37611C1878DDC19E20EF135D0CB2CFF2BFEC3D115810C3D9069638FE4BE215DBF795861920E5AB6F7DB2E2CEEF136AC23D5DD2BF031700AEC232F6C6B1C785B4305C123B37AB");
+		static readonly PublicKey ecmaKey = new("00000000000000000400000000000000");
+
+		static AssemblyRefUser PortableSystemReference => new("System", new Version(2, 0, 5, 0), new PublicKeyToken("7cec85d7bea7798e")) { IsRetargetable = true };
+
+		static ModuleDefMD CreatePortableLibrary() =>
+			ModuleDefMD.Load(CSharpCompiler.Compile("[assembly: System.Runtime.Versioning.TargetFramework(\".NETPortable,Version=v4.0,Profile=Profile136\")]").Image);
+
+		// A portable library's reference to System 2.0.5.0 is a reference to .NET Framework's System 4.0.0.0. If that isn't
+		// found, it's the file of the application (Silverlight, Xamarin), or a reference assembly (it has the flag).
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void PortableLibraryUsesTheAssemblyOfTheApplicationIfNetFrameworksIsNotFound(bool findExactMatch, bool retargetable) {
+			using var module = CreatePortableLibrary();
+			var resolver = CreateResolver(Path.GetDirectoryName(WriteLibraryWithPublicKey("app", "System", "2.0.5.0", retargetable, silverlightKey))!);
+			resolver.FindExactMatch = findExactMatch;
+			try {
+				var assembly = resolver.Resolve(PortableSystemReference, module);
+				Assert.Equal("2.0.5.0", assembly?.Version.ToString());
+				Assert.Same(assembly, resolver.Resolve(PortableSystemReference, module));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void PortableLibraryUsesTheAssemblyOfNetFrameworkIfItIsFound(bool findExactMatch) {
+			using var module = CreatePortableLibrary();
+			var resolver = CreateResolver(Path.GetDirectoryName(WriteLibraryWithPublicKey("app", "System", "2.0.5.0", publicKey: silverlightKey))!,
+				Path.GetDirectoryName(WriteLibraryWithPublicKey("framework", "System", "4.0.0.0", publicKey: ecmaKey))!);
+			resolver.FindExactMatch = findExactMatch;
+			try {
+				Assert.Equal("4.0.0.0", resolver.Resolve(PortableSystemReference, module)?.Version.ToString());
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
+		// The application's file isn't cached with the name of .NET Framework's assembly
+		[Fact]
+		public void AssemblyOfNetFrameworkIsUsedIfItIsAddedAfterTheAssemblyOfTheApplicationWasFound() {
+			using var module = CreatePortableLibrary();
+			var resolver = CreateResolver(Path.GetDirectoryName(WriteLibraryWithPublicKey("app", "System", "2.0.5.0", publicKey: silverlightKey))!);
+			resolver.FindExactMatch = true;
+			try {
+				Assert.Equal("2.0.5.0", resolver.Resolve(PortableSystemReference, module)?.Version.ToString());
+				Assert.Null(resolver.Resolve(new AssemblyRefUser("System", new Version(4, 0, 0, 0), ecmaKey.Token), module));
+				var system = new AssemblyDefUser("System", new Version(4, 0, 0, 0), ecmaKey);
+				system.Modules.Add(new ModuleDefUser("System.dll"));
+				Assert.True(resolver.AddToCache(system));
+				Assert.Same(system, resolver.Resolve(PortableSystemReference, module));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
+		// The CLR runs the application: it only loads .NET Framework's assembly
+		[Fact]
+		public void PortableLibraryOfANetFrameworkApplicationDoesNotUseAnAssemblyOfAnotherFramework() {
+			using var module = CreatePortableLibrary();
+			var appDirectory = Path.GetDirectoryName(WriteLibraryWithPublicKey("app", "System", "2.0.5.0", publicKey: silverlightKey))!;
+			var appFile = Path.Combine(appDirectory, "app.exe");
+			new ModuleDefUser("app.exe") { Kind = ModuleKind.Console, RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40 }.Write(appFile);
+			var resolver = CreateResolver(appDirectory);
+			resolver.FindExactMatch = true;
+			resolver.SetApplication(appFile);
+			Assert.Null(resolver.Resolve(PortableSystemReference, module));
 		}
 
 		// A name without a version was version 0.0.0.0, which no assembly matched exactly. It's a reference to

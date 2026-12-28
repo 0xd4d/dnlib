@@ -605,7 +605,7 @@ namespace dnlib.DotNet {
 			// A reference to an assembly of another framework (the Retargetable flag, Silverlight) is a reference to
 			// the assembly of .NET Framework. Then the application's <bindingRedirect>, then the framework's.
 			string? architecture = null;
-			IAssembly? retargetedAssembly = null;
+			IAssembly? retargetedAssembly = null, originalAssembly = null;
 			var app = application;
 			int clrVersion = GetClrVersion(sourceModule);
 			if (FrameworkRetarget.IsCandidate(assembly) && (sourceModule is null || FrameworkRetarget.IsModuleOfNetFramework(sourceModule))) {
@@ -616,8 +616,10 @@ namespace dnlib.DotNet {
 				// The CLR has one mscorlib
 				if (sourceModule is not null && clrVersion != 0)
 					assembly = FrameworkRetarget.ApplyCorLib(assembly, clrVersion == 4 ? corLibVersion40 : corLibVersion20);
-				if (assembly != oldAssembly)
+				if (assembly != oldAssembly) {
 					retargetedAssembly = assembly;
+					originalAssembly = oldAssembly;
+				}
 			}
 			if (app is not null)
 				assembly = app.Config.ApplyBindingRedirect(assembly, IsGac64Bit(sourceModule), out architecture);
@@ -671,7 +673,20 @@ namespace dnlib.DotNet {
 					// Make sure we don't search for this assembly again. This speeds up callers who
 					// keep asking for this assembly when trying to resolve many different TypeRefs
 					AddFailedResolve(assembly);
-					return ownAssembly;
+					// If it's an application of .NET Framework, the CLR doesn't find it either
+					if (originalAssembly is null || app is not null || ownAssembly is not null)
+						return ownAssembly;
+					// The module can also be a portable library of another framework's application (Silverlight, Xamarin): that
+					// framework's assembly has the original name, usually without the Retargetable flag
+					foreach (var original in new[] { originalAssembly, new AssemblyNameInfo(originalAssembly) { IsRetargetable = false } }) {
+						assembly = original;
+						resolvedAssembly = Resolve2(assembly, sourceModule, null);
+						if (resolvedAssembly is not null)
+							break;
+						AddFailedResolve(assembly);
+					}
+					if (resolvedAssembly is null)
+						return null;
 				}
 
 				var key1 = GetAssemblyNameKey(resolvedAssembly);
