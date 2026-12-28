@@ -1156,10 +1156,13 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// <c>true</c> if a file with metadata wasn't found when the assembly was loaded, eg. because it was loaded from memory.
-		/// A module that was removed from <see cref="AssemblyDef.Modules"/> isn't missing.
+		/// A module that was removed from <see cref="AssemblyDef.Modules"/> isn't missing. It's also <c>true</c> if the
+		/// manifest module was disposed: a type that hasn't been read yet can't be found.
 		/// </summary>
 		internal bool HasMissingModule {
 			get {
+				if (readerModule.IsDisposed)
+					return true;
 				if (readerModule.TablesStream.FileTable.Rows == 0)
 					return false;
 				if (hasMissingModule == 0)
@@ -1248,6 +1251,9 @@ namespace dnlib.DotNet {
 
 		void InitializeTargetFrameworkAttribute() {
 			if (hasInitdTFA)
+				return;
+			// The assembly resolvers call this method, also if the module with the reference was disposed
+			if (readerModule.IsDisposed)
 				return;
 
 			var list = readerModule.Metadata.GetCustomAttributeRidList(Table.Assembly, OrigRid);

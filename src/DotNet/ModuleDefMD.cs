@@ -1108,6 +1108,12 @@ namespace dnlib.DotNet {
 			return UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR40());
 		}
 
+		/// <summary>
+		/// <c>true</c> if the module was disposed: nothing can be read from the metadata, but what has already been read
+		/// can still be used
+		/// </summary>
+		internal bool IsDisposed => metadata is null;
+
 		/// <inheritdoc/>
 		protected override void Dispose(bool disposing) {
 			// Call base first since it will dispose of all the resources, which will
@@ -2367,6 +2373,10 @@ namespace dnlib.DotNet {
 		// Returns null if it's not a .NET module. FileDef isn't used: the module's file still has its original name if the
 		// FileDef was renamed.
 		string? GetModuleFilename(string? baseDir, uint fileRid) {
+			// AssemblyDef.Modules reads the other modules when they're needed, eg. in a loop that disposes all modules, and
+			// this is the first one. A module that wasn't read before that isn't needed.
+			if (IsDisposed)
+				return null;
 			if (!TablesStream.TryReadFileRow(fileRid, out var row) || ((FileAttributes)row.Flags & FileAttributes.ContainsNoMetadata) != 0)
 				return null;
 			return GetValidFilename(baseDir, UTF8String.ToSystemString(StringsStream.ReadNoNull(row.Name)));

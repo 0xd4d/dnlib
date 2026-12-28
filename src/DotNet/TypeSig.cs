@@ -597,8 +597,8 @@ namespace dnlib.DotNet {
 		internal static bool IsSystemVoid(this TypeSig? a) {
 			a = a.RemovePinnedAndModifiers();
 			return a.GetElementType() == ElementType.Void ||
-				a is ValueTypeSig { TypeDefOrRef: { DeclaringType: null } type } && type is not TypeSpec &&
-				type.Name == systemVoidName && type.Namespace == systemVoidNamespace && type.DefinitionAssembly.IsCorLib();
+				a is ValueTypeSig { TypeDefOrRef: { } type } && type is not TypeSpec &&
+				type.Name == systemVoidName && type.Namespace == systemVoidNamespace && type.DeclaringType is null && type.DefinitionAssembly.IsCorLib();
 		}
 		static readonly UTF8String systemVoidNamespace = new("System");
 		static readonly UTF8String systemVoidName = new("Void");

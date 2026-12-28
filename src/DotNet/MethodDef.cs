@@ -1154,6 +1154,7 @@ namespace dnlib.DotNet {
 
 		readonly RVA origRva;
 		readonly MethodImplAttributes origImplAttributes;
+		readonly TypeDef? origDeclaringType;
 
 		/// <inheritdoc/>
 		public uint OrigRid { get; }
@@ -1309,7 +1310,7 @@ namespace dnlib.DotNet {
 		// The method could've been moved to another type or removed since the module was loaded. If the method has more
 		// than one owner (invalid metadata), each owner but one has its own copy, which isn't the method of the rid.
 		TypeDef? GetOriginalDeclaringType() =>
-			ReaderModule.ResolveMethod(OrigRid) == this ? ReaderModule.GetOwnerType(this) : declaringType2;
+			ReaderModule.ResolveMethod(OrigRid) == this ? origDeclaringType : declaringType2;
 
 		/// <summary>
 		/// <c>true</c> if the method was moved to another type (or removed) before its overrides were read. They can mention
@@ -1373,7 +1374,7 @@ namespace dnlib.DotNet {
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			origRva = rva;
 			origImplAttributes = (MethodImplAttributes)implAttributes;
-			declaringType2 = readerModule.GetOwnerType(this);
+			declaringType2 = origDeclaringType = readerModule.GetOwnerType(this);
 			// null if it can't be read or if it's not a method signature: it's then an invalid signature
 			signature = SignatureReader.ReadMethodDefSig(readerModule, row.Signature, new GenericParamContext(declaringType2, this)) as MethodSig;
 			// A sentinel has no meaning in the signature of a method definition: the CLR ignores one sentinel before
