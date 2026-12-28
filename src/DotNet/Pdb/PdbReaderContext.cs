@@ -116,7 +116,7 @@ namespace dnlib.DotNet.Pdb {
 			if (rva == 0 || size == 0)
 				return default;
 			// ToFileOffset() returns 0 if the RVA is invalid
-			if (peImage.ToFileOffset(rva) == 0)
+			if (peImage.ToFileOffset(rva) == 0 || !PEImage.CanRead(peImage, rva, size))
 				return default;
 			if (peImage is PEImage pe && pe.TryCreateReaderWithZeros(rva, size, keepFileOffset: false, out var readerWithZeros))
 				return readerWithZeros;

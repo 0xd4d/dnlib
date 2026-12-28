@@ -472,7 +472,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < count; i++) {
 				var dir = debugDirs[i];
 				if (dir.Type == ImageDebugType.PdbChecksum && dir.SizeOfData <= Hasher.MaxPdbChecksumEntrySize) {
-					var reader = peImage.CreateReader(dir.AddressOfRawData, dir.SizeOfData);
+					var reader = new Pdb.PdbReaderContext(peImage, 0).CreateReader(dir.AddressOfRawData, dir.SizeOfData);
 					if (TryGetPdbChecksumAlgorithm(ref reader, out pdbChecksumAlgorithm))
 						return true;
 				}

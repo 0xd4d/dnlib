@@ -365,6 +365,13 @@ namespace dnlib.PE {
 		/// <inheritdoc cref="PEInfo.IsInLoadedImage(uint, uint)"/>
 		internal bool IsInLoadedImage(uint rva, uint size) => peInfo.IsInLoadedImage(rva, size);
 
+		/// <summary>
+		/// Checks whether data can be read if its address could be wrong. If the image is a module that was loaded by Windows, there's
+		/// memory between the sections that isn't mapped: reading it terminates the process.
+		/// </summary>
+		internal static bool CanRead(IPEImage peImage, RVA rva, uint size) =>
+			peImage is not PEImage { IsFileImageLayout: false, DataReaderFactory: NativeMemoryDataReaderFactory } loadedImage || loadedImage.IsInLoadedImage((uint)rva, size);
+
 		// Don't allow huge allocations from tiny files
 		const uint maxZeros = 0x10000;
 
@@ -478,7 +485,7 @@ namespace dnlib.PE {
 				if (dataDir.VirtualAddress == 0)
 					return Array2.Empty<ImageDebugDirectory>();
 				int count = (int)(dataDir.Size / 0x1C);
-				if (count == 0)
+				if (count == 0 || !CanRead(this, dataDir.VirtualAddress, dataDir.Size))
 					return Array2.Empty<ImageDebugDirectory>();
 				if (!TryCreateReaderWithZeros(dataDir.VirtualAddress, dataDir.Size, keepFileOffset: true, out var reader)) {
 					reader = DataReaderFactory.CreateReader();

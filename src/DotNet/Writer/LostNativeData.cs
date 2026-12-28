@@ -52,7 +52,7 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			var peImage = module.Metadata.PEImage;
 			var directory = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[RelocDirectoryIndex];
-			if (directory.VirtualAddress == 0 || directory.Size == 0)
+			if (directory.VirtualAddress == 0 || directory.Size == 0 || !PEImage.CanRead(peImage, directory.VirtualAddress, directory.Size))
 				return false;
 
 			var ranges = new List<Range>();
