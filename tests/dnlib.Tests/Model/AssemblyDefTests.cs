@@ -218,6 +218,10 @@ namespace Ns {
 		[InlineData(true, "FRIEND", true, true)]
 		[InlineData(false, " Friend", false, true)]
 		[InlineData(false, "\"Friend\"", false, true)]
+		[InlineData(false, "\"Friend\" , PublicKey=\"{key}\"", true, true)]
+		[InlineData(false, "'Friend ', PublicKey={key}", true, false)]
+		[InlineData(false, "\t Friend\r\n, PublicKey = {key} ", true, true)]
+		[InlineData(false, "F\\riend", false, false)]
 		[InlineData(false, "Friend, PublicKeyToken=null", false, true)]
 		[InlineData(false, "Friend, PublicKey=null", true, true)]
 		[InlineData(false, "Friend, ProcessorArchitecture=MSIL", false, true)]
@@ -259,6 +263,38 @@ namespace Ns {
 			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, invalidName)));
 			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, "Friend", invalidName)));
 			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, invalidName, "Friend")));
+		}
+
+		// The attributes and the assemblies can be changed after a call
+		[Fact]
+		public void FriendAssemblyIsCheckedAgainAfterAChange() {
+			var friend = CreateAssembly("Friend");
+			friend.PublicKey = friendKey;
+			var library = CreateLibrary(false, "Friend, PublicKey={key}");
+			var argument = library.CustomAttributes[0].ConstructorArguments[0];
+			void SetName(string name) => library.CustomAttributes[0].ConstructorArguments[0] = new CAArgument(argument.Type, new UTF8String(name));
+			Assert.True(friend.IsFriendAssemblyOf(library));
+
+			SetName("Other");
+			Assert.False(friend.IsFriendAssemblyOf(library));
+			friend.Name = "Other";
+			Assert.True(friend.IsFriendAssemblyOf(library));
+			friend.Name = "Friend";
+			library.CustomAttributes[0].ConstructorArguments[0] = argument;
+			Assert.True(friend.IsFriendAssemblyOf(library));
+
+			friend.PublicKey = otherKey;
+			Assert.False(friend.IsFriendAssemblyOf(library));
+			friend.PublicKey = friendKey;
+			Assert.True(friend.IsFriendAssemblyOf(library));
+
+			var invalid = new CustomAttribute(library.CustomAttributes[0].Constructor, [new CAArgument(argument.Type, new UTF8String("Friend, Version=1.0.0.0"))]);
+			library.CustomAttributes.Add(invalid);
+			Assert.False(friend.IsFriendAssemblyOf(library));
+			library.CustomAttributes.Remove(invalid);
+			Assert.True(friend.IsFriendAssemblyOf(library));
+			library.CustomAttributes.Clear();
+			Assert.False(friend.IsFriendAssemblyOf(library));
 		}
 
 		// The CLR reads the names of both attributes at the same time

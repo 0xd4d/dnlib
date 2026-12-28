@@ -190,6 +190,20 @@ namespace dnlib.DotNet {
 						break;
 				}
 
+				// Almost no token has quotes or escaped chars: find its end first, a public key has hundreds of chars
+				int start = index - 1;
+				int end = input.IndexOfAny(specialChars, start);
+				if (end < 0)
+					end = input.Length;
+				if (end == input.Length || input[end] is ',' or '=') {
+					index = end;
+					while (IsWhiteSpace(input[end - 1]))
+						end--;
+					tokenString = input.Substring(start, end - start);
+					token = Token.String;
+					return true;
+				}
+
 				var sb = new StringBuilder();
 				char quoteChar = '\0';
 				if (c is '\'' or '"') {
@@ -248,6 +262,8 @@ namespace dnlib.DotNet {
 				token = Token.String;
 				return true;
 			}
+
+			static readonly char[] specialChars = [',', '=', '\'', '"', '\\'];
 
 			static bool IsWhiteSpace(char c) => c is '\n' or '\r' or ' ' or '\t';
 		}
