@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Pdb.Portable;
 using dnlib.DotNet.Pdb.Symbols;
 using dnlib.Threading;
 
@@ -548,6 +549,10 @@ namespace dnlib.DotNet.Pdb {
 				var sp = sequencePoints[i];
 				var instr = GetInstruction(body.Instructions, sorted, sp.Offset, ref instrIndex);
 				if (instr is null)
+					continue;
+				// The F# compiler can write a visible and a hidden sequence point with the same offset, but an instruction only
+				// has one. Debuggers need the visible one. If there are several visible ones, the last one is used.
+				if (sp.Line == SequencePointConstants.HIDDEN_LINE && body.GetSequencePoint(instr) is { StartLine: not SequencePointConstants.HIDDEN_LINE })
 					continue;
 				var symDoc = sp.Document;
 				if (lastDoc is null || symDoc != lastSymDoc) {
