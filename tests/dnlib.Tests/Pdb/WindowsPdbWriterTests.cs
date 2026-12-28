@@ -312,9 +312,11 @@ namespace dnlib.Tests.Pdb {
 					root.Namespaces.Add("Ua\0b");
 					break;
 				case "IntPtr constant with more than 32 bits":
+					Assert.SkipWhen(IntPtr.Size == 4, "IntPtr has 32 bits in a 32-bit process");
 					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.IntPtr, new IntPtr(0x123456789A)));
 					break;
 				case "UIntPtr constant with more than 32 bits":
+					Assert.SkipWhen(IntPtr.Size == 4, "UIntPtr has 32 bits in a 32-bit process");
 					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.UIntPtr, new UIntPtr(0x123456789A)));
 					break;
 				case "byte array constant":

@@ -143,7 +143,17 @@ public class C {
 						field.RVA = 0;
 					}
 				}
-				written = nativeWriter ? NativeWrite(module) : Write(module);
+				if (nativeWriter)
+					written = NativeWrite(module);
+				else {
+					// .NET sets the protection of one section after the other. macOS arm64 has 16 KB pages: with the default section alignment
+					// (8 KB), .sdata is in the same page as .reloc, which makes it read-only, and the runtime crashes when Set() writes to X.
+					var options = new ModuleWriterOptions(module);
+					options.PEHeadersOptions.SectionAlignment = (uint)Math.Max(0x2000, Environment.SystemPageSize);
+					var stream = new MemoryStream();
+					module.Write(stream, options);
+					written = stream.ToArray();
+				}
 			}
 			using (var module = ModuleDefMD.Load(written)) {
 				var peImage = module.Metadata.PEImage;
