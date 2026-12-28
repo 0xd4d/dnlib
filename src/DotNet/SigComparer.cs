@@ -788,9 +788,15 @@ namespace dnlib.DotNet {
 		}
 
 		static GenericInstSig? GetGenericInstanceType(IMemberRefParent? parent) {
-			if (parent is not TypeSpec ts)
-				return null;
-			return ts.TypeSig.RemoveModifiers() as GenericInstSig;
+			// The limit stops TypeSpec loops
+			for (int i = 0; i < 100 && parent is TypeSpec ts; i++) {
+				var sig = ts.TypeSig.RemovePinnedAndModifiers();
+				if (sig is GenericInstSig gis)
+					return gis;
+				// CLASS or VALUETYPE with a TypeSpec isn't valid, but Equals(TypeSig, Type) compares the TypeSpec's type
+				parent = (sig as TypeDefOrRefSig)?.TypeDefOrRef;
+			}
+			return null;
 		}
 
 		// The CLR resolves a TypeRef with a nil ResolutionScope by name in the TypeRef's own
@@ -3277,23 +3283,26 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 
-			var gim = a.GenericInstMethodSig;
+			var methodArgs = a.GenericInstMethodSig?.GenericArguments;
+			// See AreAllMethodGenericParameters()
+			if (AreAllMethodGenericParameters(methodArgs))
+				methodArgs = null;
 			int hash;
 			if (a.Method is MemberRef mr)
-				hash = GetHashCode(mr, gim?.GenericArguments);
+				hash = GetHashCode(mr, methodArgs);
 			else {
 				// A MethodDef's declaring type is a TypeDef, so it's not affected by the method args
-				if (gim is not null) {
+				if (methodArgs is not null) {
 					InitializeGenericArguments();
-					genericArguments.PushMethodArgs(gim.GenericArguments);
+					genericArguments.PushMethodArgs(methodArgs);
 				}
 				hash = GetHashCode(a.Method);
-				if (gim is not null)
+				if (methodArgs is not null)
 					genericArguments!.PopMethodArgs();
 			}
 			// Same context as Equals(MethodSpec, MethodSpec) and Equals(MethodSpec, MethodBase)
-			if (gim is not null && !AreAllMethodGenericParameters(gim.GenericArguments))
-				hash = unchecked(hash + GetHashCode(gim.GenericArguments));
+			if (methodArgs is not null)
+				hash = unchecked(hash + GetHashCode(methodArgs));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3301,7 +3310,8 @@ exit:;
 
 		// A MemberRef equals a MethodBase generic method instance if all its generic arguments are
 		// method generic parameters (in any order), and such a MethodBase can also equal a MethodSpec,
-		// so the generic arguments are only hashed if at least one of them isn't a method generic parameter.
+		// so the generic arguments are only hashed (and only replace the generic parameters in the method's signature) if at
+		// least one of them isn't a method generic parameter.
 		// This must match AreAllMethodGenericParameters(IList<Type>): a TypeSig is a method generic parameter
 		// here if Equals(TypeSig, Type) can be true for a Type that's a method generic parameter.
 		readonly bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
@@ -3327,6 +3337,8 @@ exit:;
 				switch (a.ElementType) {
 				case ElementType.MVar:
 					return true;
+				case ElementType.VarZapSig:
+					return ((VarZapSig)a).GenericParam?.Owner is MethodDef;
 				case ElementType.Pinned:
 				case ElementType.CModReqd:
 				case ElementType.CModOpt:
@@ -3418,7 +3430,7 @@ exit:;
 			// Only the generic type of a generic instance is used: a generic type instantiated with its own generic
 			// parameters (the code of a generic type uses its own members like that) is equal to the generic type
 			// definition, which is the declaring type of the reflection member. See Equals(IMemberRefParent, Type, Module).
-			else if (a is TypeSpec ts && ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
+			else if (GetGenericInstanceType(a) is GenericInstSig gis)
 				hash = GetHashCode((IType?)gis.GenericType?.TypeDefOrRef);
 			else if ((ita = a as ITypeDefOrRef) is not null)
 				hash = GetHashCode((IType?)ita);
@@ -5007,6 +5019,9 @@ exit:;
 				reflectionMethodArgs = a.GetGenericArguments();
 				a = ((MethodInfo)a).GetGenericMethodDefinition();
 			}
+			// Must match GetHashCode(MethodSpec)
+			if (reflectionMethodArgs is not null && AreAllMethodGenericParameters(reflectionMethodArgs))
+				reflectionMethodArgs = null;
 			hash = unchecked(GetHashCode_CallingConvention(a.CallingConvention, a.IsGenericMethod) +
 					GetHashCode(a.GetParameters()));
 			if (!DontCompareReturnType)
