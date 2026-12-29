@@ -107,8 +107,11 @@ namespace dnlib.DotNet.MD {
 			MetadataBase? md = null;
 			try {
 				var dotNetDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
+				// Mono doesn't check if the RVA is 0: a section of a Webcil file can start there.
+				// See mono: metadata/image.c / mono_image_load_cli_header(), load_metadata_ptrs()
+				bool canRvaBeZero = runtime == CLRRuntimeReaderKind.Mono && peImage is PEImage { IsWebcil: true };
 				// Mono doesn't check that the Size field is >= 0x48
-				if (dotNetDir.VirtualAddress == 0)
+				if (dotNetDir.VirtualAddress == 0 && !canRvaBeZero)
 					throw new BadImageFormatException(".NET data directory RVA is 0");
 				// ToFileOffset() returns 0 if the RVA is invalid
 				if (peImage.ToFileOffset(dotNetDir.VirtualAddress) == 0)
@@ -116,7 +119,7 @@ namespace dnlib.DotNet.MD {
 				if (IsReadFromFile(peImage, runtime, dotNetDir.VirtualAddress, 0x48) || peImage is not PEImage pe || !pe.TryCreateReaderWithZeros(dotNetDir.VirtualAddress, 0x48, keepFileOffset: true, out var cor20HeaderReader))
 					cor20HeaderReader = peImage.CreateReader(dotNetDir.VirtualAddress, 0x48);
 				var cor20Header = new ImageCor20Header(ref cor20HeaderReader, verify && runtime == CLRRuntimeReaderKind.CLR);
-				if (cor20Header.Metadata.VirtualAddress == 0)
+				if (cor20Header.Metadata.VirtualAddress == 0 && !canRvaBeZero)
 					throw new BadImageFormatException(".NET metadata RVA is 0");
 				var mdRva = cor20Header.Metadata.VirtualAddress;
 				if (peImage.ToFileOffset(mdRva) == 0)

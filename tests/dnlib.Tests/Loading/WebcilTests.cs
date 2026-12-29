@@ -577,6 +577,51 @@ public static class Program {
 			return newPayload;
 		}
 
+		[Fact]
+		public void MonoAllowsHeadersAtRvaZero() {
+			foreach (var original in new[] { payload0, payload1 }) {
+				uint headerRva = LittleEndian.ToUInt32(original, 12);
+				uint header, metadataRva, metadata, metadataSize;
+				using (var module = ModuleDefMD.Load(original)) {
+					header = (uint)module.Metadata.PEImage.ToFileOffset((RVA)headerRva);
+					metadataRva = (uint)module.Metadata.ImageCor20Header.Metadata.VirtualAddress;
+					metadataSize = module.Metadata.ImageCor20Header.Metadata.Size;
+					metadata = (uint)module.Metadata.PEImage.ToFileOffset((RVA)metadataRva);
+				}
+				// A new section header (0x10 bytes) moves the data
+				var headerAtZero = AddSections(original, [[0x48, 0, 0x48, header + 0x10]]);
+				LittleEndian.GetBytes(0).CopyTo(headerAtZero, 12);
+				var metadataAtZero = AddSections(original, [[metadataSize, 0, metadataSize, metadata + 0x10]]);
+				LittleEndian.GetBytes(0).CopyTo(metadataAtZero, (int)header + 0x10 + 8);
+				foreach (var payload in new[] { headerAtZero, metadataAtZero }) {
+					foreach (var file in new[] { payload, WebcilBuilder.Wrap(payload, WebcilWrapper.Version0) }) {
+						CheckSmallModule(file, CLRRuntimeReaderKind.Mono);
+						// The CLR doesn't load it
+						foreach (var runtime in new CLRRuntimeReaderKind?[] { null, CLRRuntimeReaderKind.CLR }) {
+							var message = Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(file, new ModuleCreationOptions { SpecifiedRuntime = runtime })).Message;
+							Assert.EndsWith("RVA is 0", message, StringComparison.Ordinal);
+						}
+					}
+				}
+				// No section starts at RVA 0
+				var noSection = (byte[])original.Clone();
+				LittleEndian.GetBytes(0).CopyTo(noSection, 12);
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(noSection, new ModuleCreationOptions { SpecifiedRuntime = CLRRuntimeReaderKind.Mono }));
+			}
+		}
+
+		// Mono doesn't check the size in the .NET header
+		[Fact]
+		public void MonoIgnoresTheSizeInTheHeader() {
+			var payload = (byte[])payload1.Clone();
+			int header;
+			using (var module = ModuleDefMD.Load(payload))
+				header = (int)module.Metadata.PEImage.ToFileOffset((RVA)LittleEndian.ToUInt32(payload, 12));
+			LittleEndian.GetBytes(0).CopyTo(payload, header);
+			CheckSmallModule(payload, CLRRuntimeReaderKind.Mono);
+			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(payload));
+		}
+
 		// The PE image can be created: the runtime is only known when the metadata is created
 		static void CheckOverlapError(byte[] file) {
 			new PEImage(file).Dispose();
