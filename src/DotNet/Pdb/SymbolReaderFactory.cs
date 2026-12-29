@@ -7,6 +7,7 @@ using System.Text;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Pdb.Symbols;
 using dnlib.IO;
+using dnlib.PE;
 
 namespace dnlib.DotNet.Pdb {
 	static class SymbolReaderFactory {
@@ -14,7 +15,36 @@ namespace dnlib.DotNet.Pdb {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
 			if (TryGetPdbFileName(pdbContext, assemblyFileName) is not { } pdbFileName)
 				return TryCreateEmbeddedPortablePdbReader(pdbContext, metadata);
-			return Create(options, metadata, pdbFileName, isFoundFile: true);
+			var symReader = Create(options, metadata, pdbFileName, isFoundFile: true);
+			if (symReader is null && metadata.PEImage is PEImage { IsWebcil: true })
+				symReader = CreateFromFilesWithFingerprint(options, metadata, pdbContext, assemblyFileName);
+			return symReader;
+		}
+
+		// The .NET SDK adds a fingerprint to the names of a WebAssembly app's files, and a PDB file has its own: App.<fingerprint>.wasm
+		// and App.<another fingerprint>.pdb. The build output has them (bin/Debug/net10.0/wwwroot/_framework), a published app only if
+		// CopyOutputSymbolsToPublishDirectory is true. The PDB ID is checked, so an old build's PDB file isn't used.
+		static SymbolReader? CreateFromFilesWithFingerprint(PdbReaderOptions options, Metadata metadata, PdbReaderContext pdbContext, string assemblyFileName) {
+			if (assemblyFileName.Length == 0 || !pdbContext.TryGetCodeViewData(out _, out _, out var pdbPath))
+				return null;
+			var name = pdbPath.Substring(pdbPath.LastIndexOfAny(windowsNameSepChars) + 1);
+			const string extension = ".pdb";
+			if (!name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+				return null;
+			string dir;
+			try {
+				dir = Path.GetDirectoryName(Path.GetFullPath(assemblyFileName))!;
+			}
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
+				return null;
+			}
+			if (WebcilFiles.GetFilesWithFingerprint(dir, extension).TryGetValue(name.Substring(0, name.Length - extension.Length), out var files)) {
+				foreach (var file in files) {
+					if (Create(options, metadata, file, isFoundFile: true) is { } reader)
+						return reader;
+				}
+			}
+			return null;
 		}
 
 		static string? TryGetPdbFileName(PdbReaderContext pdbContext, string assemblyFileName) {

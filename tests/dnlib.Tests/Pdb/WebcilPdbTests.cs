@@ -129,6 +129,61 @@ public static class Program {
 		}
 
 		[Fact]
+		public void PdbFileWithAFingerprintIsFound() {
+			// The file names of a published WebAssembly app
+			using var directory = new TempDirectory();
+			var path = directory.GetPath("Renamed.z6qijwf690.wasm");
+			File.WriteAllBytes(path, WebcilTests.Convert(portable.Image, "v0-0"));
+			// The PDB file of another build is first
+			File.WriteAllBytes(directory.GetPath("TestAssembly.0a1b2c3d4e.pdb"), Compile(PdbKind.Portable, "5").Pdb!);
+			using (var module = ModuleDefMD.Load(path))
+				Assert.Null(module.PdbState);
+			File.WriteAllBytes(directory.GetPath("TestAssembly.bn4l5b377n.pdb"), portable.Pdb!);
+			using (var original = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!))
+			using (var module = ModuleDefMD.Load(path))
+				AssertSameDebugInfo(original, module);
+			// An old PDB file with the normal name
+			File.WriteAllBytes(directory.GetPath("TestAssembly.pdb"), Compile(PdbKind.Portable, "5").Pdb!);
+			using (var original = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!))
+			using (var module = ModuleDefMD.Load(path))
+				AssertSameDebugInfo(original, module);
+			// Only if it's a Webcil file
+			var dllPath = directory.GetPath("Renamed.z6qijwf690.dll");
+			File.WriteAllBytes(dllPath, portable.Image);
+			using (var module = ModuleDefMD.Load(dllPath))
+				Assert.Null(module.PdbState);
+		}
+
+		[Fact]
+		public void PdbFileWithTheNormalNameIsFirst() {
+			using var directory = new TempDirectory();
+			var path = directory.GetPath("TestAssembly.z6qijwf690.wasm");
+			File.WriteAllBytes(path, WebcilTests.Convert(portable.Image, "v0-0"));
+			// Two PDB files with the ID of the module, the documents have different names
+			File.WriteAllBytes(directory.GetPath("TestAssembly.pdb"), portable.Pdb!);
+			File.WriteAllBytes(directory.GetPath("TestAssembly.0a1b2c3d4e.pdb"), ReplaceDocumentName(portable.Pdb!));
+			using (var module = ModuleDefMD.Load(path))
+				Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState!.Documents).Url);
+			File.Delete(directory.GetPath("TestAssembly.pdb"));
+			using (var module = ModuleDefMD.Load(path))
+				Assert.Equal("/src/Xrogram.cs", Assert.Single(module.PdbState!.Documents).Url);
+		}
+
+		static byte[] ReplaceDocumentName(byte[] pdb) {
+			var name = System.Text.Encoding.ASCII.GetBytes("Program.cs");
+			var result = (byte[])pdb.Clone();
+			int count = 0;
+			for (int i = 0; i + name.Length <= result.Length; i++) {
+				if (result.Skip(i).Take(name.Length).SequenceEqual(name)) {
+					result[i] = (byte)'X';
+					count++;
+				}
+			}
+			Assert.Equal(1, count);
+			return result;
+		}
+
+		[Fact]
 		public void WrittenFileHasTheDebugInfo() {
 			using var original = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!);
 			using (var module = RoundTrip.LoadWithPdb(WebcilTests.Convert(portable.Image, "v2-1"), portable.Pdb!)) {
