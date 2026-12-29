@@ -521,7 +521,7 @@ namespace dnlib.PE {
 				}
 				var res = new ImageDebugDirectory[count];
 				for (int i = 0; i < res.Length; i++)
-					res[i] = new ImageDebugDirectory(ref reader, true);
+					res[i] = IsWebcil ? new ImageDebugDirectory(ref reader, peInfo.WebcilPayloadOffset, peInfo.WebcilPayloadLength) : new ImageDebugDirectory(ref reader, true);
 				return res;
 			}
 			catch (IOException) {
