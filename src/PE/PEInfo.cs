@@ -235,6 +235,8 @@ namespace dnlib.PE {
 			if (isWebcilIncomplete && !(canMonoLoadWebcil && runtime == CLRRuntimeReaderKind.Mono))
 				throw new BadImageFormatException("The Webcil payload isn't complete: it's split, or the WebAssembly module's code creates it. Fix the file or load a memory dump of the payload" +
 					(canMonoLoadWebcil ? $", or set {runtimeProperty} to {monoRuntime} if the app uses Mono." : "."));
+			if (webcilPayload.CanOtherSegmentsChangeIt)
+				throw new BadImageFormatException("Other data segments of the WebAssembly module can change or replace the Webcil payload. Load a memory dump of the payload.");
 			if (runtime is null && canMonoLoadWebcil) {
 				// The result of a rule only changes at these addresses
 				foreach (var section in ImageSectionHeaders) {

@@ -345,6 +345,8 @@ public static class Program {
 		static byte[] PassiveSegment(byte[] data) => [1, .. WebcilBuilder.GetLeb128((uint)data.Length), .. data];
 		// The address is global.get 0 + offset
 		static byte[] ActiveSegment(byte[] data, byte offset = 0) => [0, 0x23, 0, 0x41, offset, 0x6A, 0x0B, .. WebcilBuilder.GetLeb128((uint)data.Length), .. data];
+		// The same address as ActiveSegment(data), but with a memory index
+		static byte[] MemorySegment(byte memory, byte[] data) => [2, memory, .. ActiveSegment(data).Skip(1)];
 		static byte[] CreateSegments(params byte[][] segments) => CreateWasmModule([(byte)segments.Length, .. segments.SelectMany(a => a)]);
 
 		static void CheckSmallModule(byte[] file, CLRRuntimeReaderKind? runtime = null) {
@@ -399,10 +401,12 @@ public static class Program {
 			foreach (var payload in new[] { payload0, payload1 }) {
 				foreach (var create in new Func<byte[], byte[]>[] { PassiveSegment, a => ActiveSegment(a) }) {
 					CheckSmallModule(CreateSegments(create(payload)));
-					CheckSmallModule(CreateSegments(create(payload), create(sizeData)));
+					CheckSmallModule(CreateSegments(create(payload), create([])));
 					CheckSmallModule(CreateSegments(create(sizeData), create(payload)));
-					CheckSmallModule(CreateSegments(create(sizeData), create([]), create(payload), create(sizeData)));
+					CheckSmallModule(CreateSegments(create(sizeData), create([]), create(payload), create([])));
 				}
+				CheckSmallModule(CreateSegments(PassiveSegment(payload), PassiveSegment(sizeData)));
+				CheckSmallModule(CreateSegments(PassiveSegment(sizeData), PassiveSegment([]), PassiveSegment(payload), PassiveSegment(sizeData)));
 			}
 			var bundle = WebcilBuilder.CreateBundlePayload(new KeyValuePair<string, byte[]>("a.dll", payload1));
 			Assert.Contains("bundle", GetError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(sizeData), PassiveSegment(bundle))), StringComparison.Ordinal);
@@ -416,13 +420,13 @@ public static class Program {
 			foreach (var create in new Func<byte[], byte[]>[] { PassiveSegment, a => ActiveSegment(a) }) {
 				// A bundle isn't used if there's a payload
 				CheckSmallModule(CreateSegments(create(bundle), create(payload0)));
-				CheckSmallModule(CreateSegments(create(payload0), create(sizeData), create(bundle)));
 				foreach (var other in new[] { fake, payload0 }) {
 					Assert.Contains(message, GetError(CreateSegments(create(other), create(payload0))), StringComparison.Ordinal);
 					Assert.Contains(message, GetError(CreateSegments(create(payload0), create(other))), StringComparison.Ordinal);
 					Assert.Contains(message, GetError(CreateSegments(create(sizeData), create(payload0), create(sizeData), create(other))), StringComparison.Ordinal);
 				}
 			}
+			CheckSmallModule(CreateSegments(PassiveSegment(payload0), PassiveSegment(sizeData), PassiveSegment(bundle)));
 			// Mono ignores the size of segment 1
 			Assert.Contains(message, GetError(CreateWasmModule([2, .. PassiveSegment(fake), 1, 0, .. payload0])), StringComparison.Ordinal);
 			// It has no payload if it's not segment 1 of Mono's layout
@@ -434,6 +438,36 @@ public static class Program {
 			GetError(CreateWasmModule([3, .. PassiveSegment(sizeData), .. PassiveSegment(payload0), 3, .. payload0]));
 			// But the other segments of a truncated file are missing
 			CheckSmallModule(CreateWasmModule([3, .. PassiveSegment(sizeData), .. PassiveSegment(payload0)]));
+		}
+
+		[Fact]
+		public void PayloadThatOtherSegmentsCanChangeIsAnError() {
+			byte[] start = [.. payload1.Take(2)], end = [.. payload1.Skip(2)];
+			byte[][] files = [
+				// The segment overwrites a part of the payload
+				CreateSegments(PassiveSegment(sizeData), ActiveSegment(payload1), ActiveSegment(sizeData, 60)),
+				CreateSegments(ActiveSegment(payload1), PassiveSegment(sizeData), ActiveSegment(sizeData)),
+				// The first two segments are the real payload
+				CreateSegments(ActiveSegment(start), ActiveSegment(end, 2), PassiveSegment(payload0)),
+				CreateSegments(ActiveSegment(start), ActiveSegment(end, 2), ActiveSegment(payload0, 60)),
+				CreateSegments(PassiveSegment(payload0), ActiveSegment(start), ActiveSegment(end, 2)),
+				CreateSegments(PassiveSegment(payload0), ActiveSegment(sizeData)),
+				CreateSegments(ActiveSegment(sizeData), PassiveSegment(payload0)),
+				// The same address in another memory. The first two segments are the real payload.
+				CreateSegments(ActiveSegment([0, 0, .. end]), ActiveSegment(start), MemorySegment(1, payload0)),
+				CreateSegments(MemorySegment(0, [0, 0, .. end]), MemorySegment(0, start), MemorySegment(1, payload0)),
+			];
+			foreach (var file in files) {
+				foreach (var runtime in new CLRRuntimeReaderKind?[] { null, CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+					var message = Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(file, new ModuleCreationOptions { SpecifiedRuntime = runtime })).Message;
+					Assert.Contains("Other data segments", message, StringComparison.Ordinal);
+				}
+			}
+			// The payload overwrites the first segment
+			CheckSmallModule(CreateSegments(MemorySegment(0, sizeData), MemorySegment(0, payload1)));
+			// Empty segments change nothing
+			CheckSmallModule(CreateSegments(ActiveSegment([], 1), ActiveSegment(payload1), ActiveSegment([], 2)));
+			CheckSmallModule(CreateSegments(ActiveSegment([], 1), PassiveSegment(payload1), ActiveSegment([], 2)));
 		}
 
 		static void CheckSplitError(byte[] file, bool canMonoLoadIt) {
@@ -792,7 +826,7 @@ public static class Program {
 					Assert.Empty(cutModule.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body!.Instructions);
 				}
 				// It's not the data of the next segment
-				using (var module = ModuleDefMD.Load(CreateSegments(ActiveSegment(last), ActiveSegment(new byte[100]))))
+				using (var module = ModuleDefMD.Load(CreateSegments(ActiveSegment(last), PassiveSegment(new byte[100]))))
 					Assert.Null(module.ReadDataAt((RVA)end - 4, 5));
 			}
 		}

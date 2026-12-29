@@ -37,6 +37,10 @@ namespace dnlib.PE {
 
 			WebcilPayload? payload = null;
 			bool isBundle = false;
+			// The address of the active segments
+			DataReader? address = null;
+			// true if it's not known if the payload is in the memory that the runtime reads
+			bool isUnknownPayload = false;
 			if (WebAssemblyModule.TryFindDataSegments(reader, out var segments)) {
 				bool isMonoLayout = segments.Count == 2;
 				for (uint i = 0; ; i++) {
@@ -49,6 +53,13 @@ namespace dnlib.PE {
 						break;
 					}
 					isMonoLayout &= segments.IsPassive;
+					// The engine writes the active segments to memory, one after the other. If the payload is one of them, only the
+					// segments before it that have the same address (in the same memory) don't matter: the payload overwrites them. The
+					// other ones can change it, or they are the real payload. The latter is also possible if the payload is in a passive segment.
+					if (!segments.IsPassive && segments.Size != 0) {
+						isUnknownPayload |= payload is not null || (address is DataReader other && !IsSameData(other, segments.Address));
+						address ??= segments.Address;
+					}
 					// Mono only reads a file with two passive segments, and it only uses the start of segment 1: the payload ends at
 					// the end of the file. See mono: metadata/webcil-loader.c / webcil_in_wasm_section_visitor(), do_load_header().
 					// CoreCLR's host runs the module's code: any segment can have the payload.
@@ -67,11 +78,24 @@ namespace dnlib.PE {
 					// The end of the payload is missing if the file is truncated
 					bool canHaveMoreData = segments.Size > bytesLeft || (isMonoPayload && (ulong)segments.Offset + segments.Size != segments.SectionEnd);
 					payload = new WebcilPayload(segments.Offset, length, canHaveMoreData ? ulong.MaxValue : segments.Size, isMonoPayload);
+					isUnknownPayload |= segments.IsPassive && address is not null;
 				}
 			}
+			if (payload is WebcilPayload p && isUnknownPayload)
+				payload = new WebcilPayload(p.Offset, p.Length, p.MaxDataEnd, p.CanMonoLoadIt, canOtherSegmentsChangeIt: true);
 			return payload ?? throw new BadImageFormatException(isBundle ?
 				"It's a Webcil bundle with several assemblies, which isn't supported" :
 				"It's a WebAssembly module without a .NET module");
+		}
+
+		static bool IsSameData(DataReader a, DataReader b) {
+			if (a.Length != b.Length)
+				return false;
+			while (a.CanRead(1U)) {
+				if (a.ReadByte() != b.ReadByte())
+					return false;
+			}
+			return true;
 		}
 
 		/// <summary>
@@ -183,13 +207,18 @@ namespace dnlib.PE {
 		/// </summary>
 		public readonly bool CanMonoLoadIt;
 
-		public WebcilPayload(uint offset, uint length, ulong maxDataEnd, bool canMonoLoadIt) {
+		/// <summary>
+		/// <c>true</c> if the engine writes other data segments to memory that can change the payload, or that can be the real one
+		/// </summary>
+		public readonly bool CanOtherSegmentsChangeIt;
+
+		public WebcilPayload(uint offset, uint length, ulong maxDataEnd, bool canMonoLoadIt, bool canOtherSegmentsChangeIt = false) {
 			Offset = offset;
 			Length = length;
 			MaxDataEnd = maxDataEnd;
 			CanMonoLoadIt = canMonoLoadIt;
+			CanOtherSegmentsChangeIt = canOtherSegmentsChangeIt;
 		}
-
 	}
 
 	/// <summary>

@@ -62,6 +62,12 @@ namespace dnlib.PE {
 			public bool IsPassive { get; private set; }
 
 			/// <summary>
+			/// The address of the current segment's data: the memory index (if the segment has one) and a constant expression. It's
+			/// empty if the segment is passive.
+			/// </summary>
+			public DataReader Address { get; private set; }
+
+			/// <summary>
 			/// Position of the current segment's data, relative to the start of the module
 			/// </summary>
 			public uint Offset { get; private set; }
@@ -97,6 +103,7 @@ namespace dnlib.PE {
 				// The data of the previous segment
 				reader.Position += Math.Min(Size, reader.BytesLeft);
 				uint mode = ReadUInt32(ref reader);
+				uint addressOffset = reader.Position;
 				switch (mode) {
 				case 0: // Active, memory 0
 					SkipConstantExpression(ref reader);
@@ -114,6 +121,7 @@ namespace dnlib.PE {
 					throw new BadImageFormatException($"Invalid WebAssembly data segment: mode {mode}");
 				}
 				IsPassive = mode == 1;
+				Address = reader.Slice(addressOffset, reader.Position - addressOffset);
 				Size = ReadUInt32(ref reader);
 				Offset = reader.Position;
 				return true;
