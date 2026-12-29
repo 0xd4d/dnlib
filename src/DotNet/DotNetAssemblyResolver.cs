@@ -58,7 +58,7 @@ namespace dnlib.DotNet {
 		readonly ResolverSearchPaths postSearchPaths = [];
 		// Simple name + culture -> assembly. .NET loads one assembly with a simple name.
 		readonly Dictionary<string, AssemblyDef> cachedAssemblies = new(BinderNameComparer.Instance);
-		// Paths that aren't assemblies, they're not loaded again
+		// Paths that aren't assemblies, they're not loaded again. See GetPathKey().
 		readonly HashSet<string> failedPaths = new(StringComparer.Ordinal);
 		// Request + path of assemblies whose simple name or culture didn't match, they're only loaded again by the AppPaths (they
 		// don't check the culture of a neutral request), the TPA list (a partial match, see ResolveLocked) and the
@@ -67,7 +67,7 @@ namespace dnlib.DotNet {
 		// Simple name + culture of assemblies that weren't found (like AssemblyResolver, they're not searched again,
 		// eg. many TypeRefs to a missing assembly with PreSearchPaths, unless the search paths or the cache are changed)
 		readonly HashSet<string> notFound = new(BinderNameComparer.Instance);
-		// Directory of a Webcil file -> same as notFound, but for the references of the Webcil files in the directory
+		// Directory of a Webcil file (see GetPathKey()) -> same as notFound, but for the references of the Webcil files in the directory
 		readonly Dictionary<string, HashSet<string>> notFoundWebcil = new(pathComparer);
 		// Assemblies whose version isn't checked: a framework's that doesn't match the roll forward settings (eg. .NET 9
 		// if the app needs .NET 10) and satellite assemblies found by the runtime's fallback (it doesn't check them)
@@ -171,7 +171,8 @@ namespace dnlib.DotNet {
 		/// <br/>
 		/// <br/>
 		/// A directory's files with a fingerprint are only read once: a new file isn't found until <see cref="Clear()"/> is called
-		/// or the search paths are changed.
+		/// or the search paths are changed. An assembly that's already cached is used for all modules, also for a module with another
+		/// <see cref="ModuleCreationOptions.Runtime"/>.
 		/// </summary>
 		public bool SearchWebcilFiles {
 			get => searchWebcilFiles;
@@ -255,6 +256,8 @@ namespace dnlib.DotNet {
 
 		static string GetCultureName(UTF8String? culture) => IsNeutralCulture(culture) ? string.Empty : UTF8String.ToSystemStringOrEmpty(culture);
 		static string GetKey(string simpleName, string culture) => culture.Length == 0 ? simpleName : simpleName + "\0" + culture;
+		// An obfuscated Webcil file can fail to load with another Runtime
+		static string GetPathKey(string path, ModuleCreationOptions options) => options.SpecifiedRuntime is { } runtime ? path + "\0" + runtime : path;
 		// A .wasm file can be the file of two names: Acme.extensions.wasm is Acme.extensions or Acme with a fingerprint
 		static string GetMismatchedKey(string key, string path) => key + "\0\0" + path;
 		static string GetKey(AssemblyDef asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
@@ -306,7 +309,7 @@ namespace dnlib.DotNet {
 				}
 				// The directories aren't needed if it's cached (most calls). A cached satellite assembly's parent can be searched.
 				var webcilDirs = culture.Length == 0 && cachedAssemblies.ContainsKey(simpleName) ? null : GetWebcilDirectories(sourceModule);
-				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context, webcilDirs) ?? ownAssembly;
+				return ResolveLocked(simpleName, culture, version, WebcilFiles.CreateOptions(DefaultModuleContext ?? sourceModule?.Context, sourceModule), webcilDirs) ?? ownAssembly;
 			}
 			finally {
 				theLock.Exit();
@@ -363,17 +366,17 @@ namespace dnlib.DotNet {
 		}
 
 		// The lock is held. A Webcil file's directory is only searched for its own references.
-		HashSet<string> GetNotFound(List<string>? webcilDirs) {
+		HashSet<string> GetNotFound(ModuleCreationOptions options, List<string>? webcilDirs) {
 			if (webcilDirs is null)
 				return notFound;
-			var dir = webcilDirs.Count == 0 ? string.Empty : webcilDirs[0];
+			var dir = GetPathKey(webcilDirs.Count == 0 ? string.Empty : webcilDirs[0], options);
 			if (!notFoundWebcil.TryGetValue(dir, out var keys))
 				notFoundWebcil.Add(dir, keys = new(BinderNameComparer.Instance));
 			return keys;
 		}
 
 		// The lock is held. webcilDirs: see GetWebcilDirectories()
-		AssemblyDef? ResolveLocked(string simpleName, string culture, Version? version, ModuleContext? moduleContext, List<string>? webcilDirs) {
+		AssemblyDef? ResolveLocked(string simpleName, string culture, Version? version, ModuleCreationOptions options, List<string>? webcilDirs) {
 			var key = GetKey(simpleName, culture);
 			if (cachedAssemblies.TryGetValue(key, out var cached)) {
 				if (IsCompatibleVersion(version, cached.Version) || anyVersionAssemblies.Contains(cached))
@@ -381,14 +384,14 @@ namespace dnlib.DotNet {
 				// The runtime's satellite fallback loads the same file again (eg. it was found in a resource root and
 				// a later reference wants a higher version). Location can be any path to the file (it has a setter).
 				if (culture.Length != 0 && GetFullPath(cached.ManifestModule?.Location) is string location &&
-					GetSatelliteFallbackPaths(simpleName, culture, moduleContext, webcilDirs).Any(a => string.Equals(GetFullPath(a), location, pathComparison))) {
+					GetSatelliteFallbackPaths(simpleName, culture, options, webcilDirs).Any(a => string.Equals(GetFullPath(a), location, pathComparison))) {
 					anyVersionAssemblies.Add(cached);
 					return cached;
 				}
 				return null;
 			}
 
-			var notFound = GetNotFound(webcilDirs);
+			var notFound = GetNotFound(options, webcilDirs);
 			if (notFound.Contains(key))
 				return null;
 			// The assembly with the highest version that's too old, it's cached if no other file has a good version
@@ -400,17 +403,17 @@ namespace dnlib.DotNet {
 			string? partialTpaMatchPath = null;
 			try {
 				bool foundAppPathsCandidate = false;
-				foreach (var probe in GetPaths(simpleName, culture, moduleContext, webcilDirs)) {
+				foreach (var probe in GetPaths(simpleName, culture, options, webcilDirs)) {
 					var path = probe.Path;
 					// The runtime only uses the first assembly it finds in the AppPaths (E1.dll, else E1.exe)
 					if (probe.Kind == ProbeKind.AppPaths && foundAppPathsCandidate)
 						continue;
 					// A mismatched TPA file is loaded again, it's needed if an AppPaths file has its name and culture
-					if (failedPaths.Contains(path) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(GetMismatchedKey(key, path))))
+					if (failedPaths.Contains(GetPathKey(path, options)) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(GetMismatchedKey(key, path))))
 						continue;
-					asm = TryLoad(path, moduleContext);
+					asm = TryLoad(path, options);
 					if (asm is null) {
-						failedPaths.Add(path);
+						failedPaths.Add(GetPathKey(path, options));
 						continue;
 					}
 					if (probe.Kind == ProbeKind.AppPaths)
@@ -523,7 +526,7 @@ namespace dnlib.DotNet {
 		}
 
 		// The lock is held
-		IEnumerable<ProbePath> GetPaths(string simpleName, string culture, ModuleContext? moduleContext, List<string>? webcilDirs) {
+		IEnumerable<ProbePath> GetPaths(string simpleName, string culture, ModuleCreationOptions options, List<string>? webcilDirs) {
 			if (webcilDirs is not null) {
 				foreach (var path in GetWebcilFiles(preSearchPaths, simpleName, culture))
 					yield return new ProbePath(path, ProbeKind.Normal);
@@ -559,7 +562,7 @@ namespace dnlib.DotNet {
 					if (path is not null && File2.Exists(path))
 						yield return new ProbePath(path, ProbeKind.Normal);
 				}
-				foreach (var path in GetSatelliteFallbackPaths(simpleName, culture, moduleContext, webcilDirs))
+				foreach (var path in GetSatelliteFallbackPaths(simpleName, culture, options, webcilDirs))
 					yield return new ProbePath(path, ProbeKind.SatelliteFallback);
 			}
 			if (webcilDirs is not null) {
@@ -574,7 +577,7 @@ namespace dnlib.DotNet {
 		// read once: it's needed for every assembly that isn't in the TPA list.
 		string GetAppAssemblyName(string appPath) {
 			if (appAssemblyName is null) {
-				var asm = TryLoad(appPath, null);
+				var asm = TryLoad(appPath, new ModuleCreationOptions());
 				appAssemblyName = UTF8String.ToSystemStringOrEmpty(asm?.Name);
 				DisposeAndClear(ref asm);
 			}
@@ -586,10 +589,10 @@ namespace dnlib.DotNet {
 		// in the <culture> directory of its parent assembly <name> (a satellite assembly that the deps.json files don't
 		// have). The lowercase culture is also tried if names are case sensitive. The runtime loads the file without
 		// checking its simple name, culture or version.
-		IEnumerable<string> GetSatelliteFallbackPaths(string simpleName, string culture, ModuleContext? moduleContext, List<string>? webcilDirs) {
+		IEnumerable<string> GetSatelliteFallbackPaths(string simpleName, string culture, ModuleCreationOptions options, List<string>? webcilDirs) {
 			const string satelliteSuffix = ".resources";
 			if (simpleName.Length > satelliteSuffix.Length && simpleName.EndsWith(satelliteSuffix, StringComparison.Ordinal) &&
-				ResolveLocked(simpleName.Substring(0, simpleName.Length - satelliteSuffix.Length), string.Empty, null, moduleContext, webcilDirs) is AssemblyDef parent &&
+				ResolveLocked(simpleName.Substring(0, simpleName.Length - satelliteSuffix.Length), string.Empty, null, options, webcilDirs) is AssemblyDef parent &&
 				GetDirectoryName(parent.ManifestModule?.Location) is string parentDir) {
 				// The runtime uses AssemblyName.CultureName, the culture's name (eg. DE-de is de-DE)
 				var cultureName = GetCultureInfoName(culture);
@@ -756,13 +759,13 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		static AssemblyDef? TryLoad(string path, ModuleContext? moduleContext) {
+		static AssemblyDef? TryLoad(string path, ModuleCreationOptions options) {
 			// A FIFO (eg. a *.dll in the app's directory) or a link to a pipe would block the load
 			if (!RegularFile.HasData(path))
 				return null;
 			ModuleDefMD? module = null;
 			try {
-				module = ModuleDefMD.Load(path, moduleContext);
+				module = ModuleDefMD.Load(path, options);
 				if (module.Assembly is AssemblyDef asm) {
 					module = null;
 					return asm;

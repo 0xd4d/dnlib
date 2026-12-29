@@ -114,6 +114,63 @@ namespace dnlib.Tests.Resolving {
 
 		[Theory]
 		[MemberData(nameof(Resolvers))]
+		public void RuntimeOfTheSourceModuleIsUsed(string kind) {
+			// Mono and the CLR use different data of this file, only Mono's has an entry point
+			const string name = "TestAssembly";
+			var data = WebcilTests.CreateFileWithTwoSections(version: 0, monoHasEntryPoint: true);
+			LoadSource();
+			LoadSource("PEApp.dll");
+			File.WriteAllBytes(Path.Combine(AppDir, name + ".wasm"), data);
+			Directory.CreateDirectory(OtherDir);
+			File.WriteAllBytes(Path.Combine(OtherDir, name + ".dll"), data);
+			foreach (var file in new[] { "App.wasm", "PEApp.dll" }) {
+				foreach (var runtime in new CLRRuntimeReaderKind?[] { null, CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+					// AssemblyResolver has one method for each value
+					foreach (bool findExactMatch in new[] { false, true }) {
+						var resolver = CreateResolver(kind);
+						resolver.PostSearchPaths.Add(OtherDir);
+						var reference = new AssemblyRefUser(name, new Version(0, 0, 0, 0));
+						if (resolver is AssemblyResolver assemblyResolver) {
+							assemblyResolver.FindExactMatch = findExactMatch;
+							if (!findExactMatch)
+								reference = new AssemblyRefUser(name, new Version(1, 0, 0, 0), new PublicKeyToken("0011223344556677"));
+						}
+						var source = ModuleDefMD.Load(Path.Combine(AppDir, file), new ModuleCreationOptions { SpecifiedRuntime = runtime });
+						disposables.Add(source);
+						var assembly = resolver.Resolve(reference, source);
+						// The runtime isn't used if the source module is a PE file
+						if (runtime is null || file == "PEApp.dll")
+							Assert.Null(assembly);
+						else
+							Assert.Equal(runtime == CLRRuntimeReaderKind.Mono, assembly!.ManifestModule!.EntryPoint is not null);
+					}
+				}
+			}
+		}
+
+		[Theory]
+		[MemberData(nameof(Resolvers))]
+		public void FailedSearchWithAnotherRuntimeIsNotUsed(string kind) {
+			// It can only be loaded if the runtime is set
+			LoadSource();
+			File.WriteAllBytes(Path.Combine(AppDir, "TestAssembly.wasm"), WebcilTests.CreateFileWithTwoSections(version: 0, monoHasEntryPoint: true));
+			foreach (var runtime in new[] { CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+				var resolver = CreateResolver(kind);
+				AssemblyDef? ResolveWith(ModuleCreationOptions options) {
+					var source = ModuleDefMD.Load(Path.Combine(AppDir, "App.wasm"), options);
+					disposables.Add(source);
+					return resolver.Resolve(new AssemblyRefUser("TestAssembly", new Version(0, 0, 0, 0)), source);
+				}
+				Assert.Null(ResolveWith(new ModuleCreationOptions()));
+				var assembly = ResolveWith(new ModuleCreationOptions(runtime));
+				Assert.Equal(runtime == CLRRuntimeReaderKind.Mono, assembly!.ManifestModule!.EntryPoint is not null);
+				// It's cached now
+				Assert.Same(assembly, ResolveWith(new ModuleCreationOptions()));
+			}
+		}
+
+		[Theory]
+		[MemberData(nameof(Resolvers))]
 		public void SourceModuleWithAFingerprint(string kind) {
 			var source = LoadSource($"App.{Fingerprint2}.wasm");
 			var file = WriteApp($"{LibName}.{Fingerprint1}.wasm");

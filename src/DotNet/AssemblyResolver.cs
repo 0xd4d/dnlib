@@ -379,7 +379,8 @@ namespace dnlib.DotNet {
 		/// <br/>
 		/// <br/>
 		/// A directory's files with a fingerprint are only read once: a new file isn't found until <see cref="Clear()"/> is called
-		/// or the search paths are changed.
+		/// or the search paths are changed. An assembly that's already cached is used for all modules, also for a module with another
+		/// <see cref="ModuleCreationOptions.Runtime"/>.
 		/// </summary>
 		public bool SearchWebcilFiles {
 			get => searchWebcilFiles;
@@ -812,11 +813,12 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		// A failed search for Webcil files has its own key, another module's search doesn't find them
-		static string GetFailedWebcilKey(IAssembly assembly) => GetAssemblyNameKey(assembly) + "\0.wasm";
+		// A failed search for Webcil files has its own key, another module's search doesn't find them. An obfuscated file can
+		// fail to load with another Runtime.
+		static string GetFailedWebcilKey(IAssembly assembly, ModuleDef? sourceModule) => GetAssemblyNameKey(assembly) + "\0.wasm" + (sourceModule as ModuleDefMD)?.SpecifiedRuntime;
 
 		void AddFailedResolve(IAssembly assembly, ModuleDef? sourceModule) {
-			var key = IsWebcilSearch(sourceModule) ? GetFailedWebcilKey(assembly) : GetAssemblyNameKey(assembly);
+			var key = IsWebcilSearch(sourceModule) ? GetFailedWebcilKey(assembly, sourceModule) : GetAssemblyNameKey(assembly);
 			if (cachedAssemblies.ContainsKey(key))
 				return;
 			cachedAssemblies.Add(key, null);
@@ -916,7 +918,7 @@ namespace dnlib.DotNet {
 			bool isWebcilSearch = IsWebcilSearch(sourceModule);
 			if (cachedAssemblies.TryGetValue(GetAssemblyNameKey(assembly), out var resolvedAssembly) && (resolvedAssembly is not null || !isWebcilSearch))
 				return resolvedAssembly;
-			if (isWebcilSearch && cachedAssemblies.ContainsKey(GetFailedWebcilKey(assembly)))
+			if (isWebcilSearch && cachedAssemblies.ContainsKey(GetFailedWebcilKey(assembly, sourceModule)))
 				return null;
 
 			var moduleContext = DefaultModuleContext;
@@ -947,9 +949,9 @@ namespace dnlib.DotNet {
 
 			if (!FindExactMatch) {
 				resolvedAssembly = FindClosestAssembly(assembly);
-				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, PreFindAssemblies(assembly, sourceModule, false), moduleContext);
-				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, FindAssemblies(assembly, sourceModule, false), moduleContext);
-				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, PostFindAssemblies(assembly, sourceModule, false), moduleContext);
+				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, PreFindAssemblies(assembly, sourceModule, false), sourceModule, moduleContext);
+				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, FindAssemblies(assembly, sourceModule, false), sourceModule, moduleContext);
+				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, PostFindAssemblies(assembly, sourceModule, false), sourceModule, moduleContext);
 			}
 
 			return resolvedAssembly;
@@ -975,7 +977,7 @@ namespace dnlib.DotNet {
 					continue;
 				ModuleDefMD? mod = null;
 				try {
-					mod = ModuleDefMD.Load(path, moduleContext);
+					mod = ModuleDefMD.Load(path, WebcilFiles.CreateOptions(moduleContext, sourceModule));
 					var asm = mod.Assembly;
 					if (asm is not null && IsExactMatch(assembly, asm, sourceModule) && (architecture is null || HasProcessorArchitecture(mod, architecture))) {
 						mod = null;
@@ -1048,7 +1050,7 @@ namespace dnlib.DotNet {
 			return closest;
 		}
 
-		AssemblyDef? FindClosestAssembly(IAssembly assembly, AssemblyDef? closest, IEnumerable<string>? paths, ModuleContext? moduleContext) {
+		AssemblyDef? FindClosestAssembly(IAssembly assembly, AssemblyDef? closest, IEnumerable<string>? paths, ModuleDef? sourceModule, ModuleContext? moduleContext) {
 			if (paths is null)
 				return closest;
 			var asmComparer = AssemblyNameComparer.CompareAll;
@@ -1058,7 +1060,7 @@ namespace dnlib.DotNet {
 					continue;
 				ModuleDefMD? mod = null;
 				try {
-					mod = ModuleDefMD.Load(path, moduleContext);
+					mod = ModuleDefMD.Load(path, WebcilFiles.CreateOptions(moduleContext, sourceModule));
 					var asm = mod.Assembly;
 					if (asm is not null && asmComparer.CompareClosest(assembly, closest, asm) == 1) {
 						if (!IsCached(closest) && closest is not null) {
