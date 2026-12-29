@@ -33,7 +33,9 @@ Read a .NET module from a byte array:
     ModuleDefMD module = ModuleDefMD.Load(data, modCtx);
 ```
 
-You can also pass in a Stream instance. To read the file of a System.Reflection.Module, pass in its file name:
+You can also pass in a Stream instance. The file can also be a Webcil file, eg. an assembly of a published Blazor WebAssembly app (`.wasm`). `Write()` writes it as a normal .NET assembly.
+
+To read the file of a System.Reflection.Module, pass in its file name:
 
 ```C#
     System.Reflection.Module reflectionModule = typeof(void).Module;	// Get mscorlib.dll's module

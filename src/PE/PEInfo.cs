@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using dnlib.DotNet.MD;
 using dnlib.IO;
 
 namespace dnlib.PE {
@@ -75,6 +76,59 @@ namespace dnlib.PE {
 					endOfData = Math.Max(endOfData, (ulong)section.PointerToRawData + section.SizeOfRawData);
 			}
 		}
+
+		/// <summary>
+		/// Constructor. Reads the headers of a Webcil payload.
+		/// </summary>
+		/// <param name="reader">Reader of the whole file</param>
+		/// <param name="payloadOffset">File offset of the payload</param>
+		/// <param name="payloadLength">Length of the payload</param>
+		public PEInfo(DataReader reader, uint payloadOffset, uint payloadLength) {
+			IsWebcil = true;
+			WebcilPayloadOffset = payloadOffset;
+			WebcilPayloadLength = payloadLength;
+
+			var headerReader = reader.Slice(payloadOffset, payloadLength);
+			var header = new WebcilHeader(ref headerReader);
+			// The CLR only allows 16 sections, Mono doesn't check it
+			var sections = new List<ImageSectionHeader>(Math.Min((int)header.NumberOfSections, 0x20));
+			for (int i = 0; i < header.NumberOfSections; i++)
+				sections.Add(new ImageSectionHeader(ref headerReader, payloadOffset, payloadLength));
+			ImageSectionHeaders = [.. sections];
+
+			WebcilFile.CreatePEHeaders(header, ImageSectionHeaders, isExe: false, out var dosHeader, out var ntHeaders);
+			ImageDosHeader = dosHeader;
+			ImageNTHeaders = ntHeaders;
+			if (HasManagedEntryPoint(reader, (RVA)header.CliHeaderRva)) {
+				WebcilFile.CreatePEHeaders(header, ImageSectionHeaders, isExe: true, out dosHeader, out ntHeaders);
+				ImageDosHeader = dosHeader;
+				ImageNTHeaders = ntHeaders;
+			}
+		}
+
+		// A Webcil file has no flag that says that it's an EXE
+		bool HasManagedEntryPoint(DataReader reader, RVA cliHeaderRva) {
+			if (!TryToFileOffset(cliHeaderRva, out var offset) || (ulong)offset + 0x18 > reader.Length)
+				return false;
+			reader.Position = (uint)offset + 0x10;
+			var flags = (ComImageFlags)reader.ReadUInt32();
+			return (flags & ComImageFlags.NativeEntryPoint) == 0 && reader.ReadUInt32() != 0;
+		}
+
+		/// <summary>
+		/// <c>true</c> if it's a Webcil file. The PE headers were created by dnlib.
+		/// </summary>
+		public bool IsWebcil { get; }
+
+		/// <summary>
+		/// File offset of the Webcil payload
+		/// </summary>
+		public uint WebcilPayloadOffset { get; }
+
+		/// <summary>
+		/// Length of the Webcil payload
+		/// </summary>
+		public uint WebcilPayloadLength { get; }
 
 		// The same checks as in the CLR: the section is after the previous one, in SizeOfImage, and its data is in its memory and in
 		// the file. See coreclr: utilcode/pedecoder.cpp / PEDecoder::CheckSection()
@@ -225,7 +279,7 @@ namespace dnlib.PE {
 		/// <returns>The RVA</returns>
 		public RVA ToRVA(FileOffset offset) {
 			// In pe headers
-			if (ImageSectionHeaders.Length == 0)
+			if (ImageSectionHeaders.Length == 0 && !IsWebcil)
 				return (RVA)offset;
 
 			// In a section
@@ -235,6 +289,10 @@ namespace dnlib.PE {
 				ulong rva = (ulong)section.VirtualAddress + (uint)(offset - section.PointerToRawData);
 				return rva <= uint.MaxValue ? (RVA)rva : 0;
 			}
+
+			// The headers of a Webcil file have no RVA
+			if (IsWebcil)
+				return 0;
 
 			// In pe additional data, like digital signature, won't be loaded into memory
 			// The last section header isn't necessarily the one with the last file data (eg. it could be .bss)
@@ -276,8 +334,8 @@ namespace dnlib.PE {
 				return false;
 			}
 
-			// Check if rva is larger than memory layout size
-			if ((uint)rva >= ImageNTHeaders.OptionalHeader.SizeOfImage)
+			// Check if rva is larger than memory layout size. The headers of a Webcil file have no RVA.
+			if (IsWebcil || (uint)rva >= ImageNTHeaders.OptionalHeader.SizeOfImage)
 				return false;
 
 			// If not in any section, rva is in pe headers and don't convert it

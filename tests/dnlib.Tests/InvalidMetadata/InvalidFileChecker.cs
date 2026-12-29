@@ -6,6 +6,7 @@ using System.IO;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
+using dnlib.PE;
 using dnlib.TestUtils.Dumping;
 using Xunit;
 
@@ -125,6 +126,10 @@ namespace dnlib.Tests.InvalidMetadata {
 				catch (Exception ex) {
 					throw new InvalidOperationException($"Writing the module threw {ex.GetType().Name} ({description})", ex);
 				}
+
+				// It has no PE headers, so it can't be written with NativeModuleWriter
+				if (module.Metadata.PEImage is PEImage { IsWebcil: true })
+					return dumpLength;
 
 				// NativeModuleWriter also uses the PE headers and sections of the original file
 				try {

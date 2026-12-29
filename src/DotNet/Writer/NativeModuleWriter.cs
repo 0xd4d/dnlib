@@ -209,7 +209,11 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="module">The module</param>
 		/// <param name="options">Options or <c>null</c></param>
+		/// <exception cref="NotSupportedException">The module was read from a Webcil file (<see cref="PEImage.IsWebcil"/>), which has no
+		/// PE headers to keep. Use <see cref="ModuleWriter"/>.</exception>
 		public NativeModuleWriter(ModuleDefMD module, NativeModuleWriterOptions? options) {
+			if (module.Metadata.PEImage is PEImage { IsWebcil: true })
+				throw new NotSupportedException("The module was read from a Webcil file. Use Write() and not NativeWrite(): it writes a PE file.");
 			ModuleDefMD = module;
 			Options = options;
 			peImage = module.Metadata.PEImage;

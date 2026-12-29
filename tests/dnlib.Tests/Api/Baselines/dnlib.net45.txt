@@ -9130,6 +9130,7 @@ namespace dnlib.PE
         public dnlib.PE.ImageNTHeaders ImageNTHeaders { get; }
         public System.Collections.Generic.IList<dnlib.PE.ImageSectionHeader> ImageSectionHeaders { get; }
         public bool IsFileImageLayout { get; }
+        public bool IsWebcil { get; }
         public bool MayHaveInvalidAddresses { get; }
         public dnlib.W32Resources.Win32Resources? Win32Resources { get; set; }
         public dnlib.IO.DataReader CreateReader() { }

@@ -27,7 +27,7 @@ namespace dnlib.PE {
 	}
 
 	/// <summary>
-	/// Accesses a PE file
+	/// Accesses a PE file. It can also read a Webcil file, see <see cref="IsWebcil"/>.
 	/// </summary>
 	public sealed class PEImage : IInternalPEImage {
 		static readonly IPEType MemoryLayout = new MemoryPEType();
@@ -52,6 +52,16 @@ namespace dnlib.PE {
 
 		/// <inheritdoc/>
 		public bool MayHaveInvalidAddresses => !IsFileImageLayout;
+
+		/// <summary>
+		/// <c>true</c> if it's a Webcil file and not a PE file: eg. an assembly of a Blazor WebAssembly app (<c>.wasm</c>). It has
+		/// no PE headers, so <see cref="ImageDosHeader"/> and <see cref="ImageNTHeaders"/> were created by dnlib and their file
+		/// offsets (<see cref="IFileSection.StartOffset"/>) aren't offsets in the file. The machine is always
+		/// <see cref="Machine.I386"/>, and it's an EXE if it has an entry point. The file offsets of the sections and their data
+		/// are offsets in the <c>.wasm</c> file. A Webcil file is only detected if the image has the file layout
+		/// and if its length is known, ie. not if it's created by <see cref="LoadUnsafe(IntPtr, ImageLayout, bool)"/>.
+		/// </summary>
+		public bool IsWebcil => peInfo.IsWebcil;
 
 		/// <inheritdoc/>
 		public string? Filename => DataReaderFactory.Filename;
@@ -108,8 +118,18 @@ namespace dnlib.PE {
 				DataReaderFactory = dataReaderFactory;
 				peType = ConvertImageLayout(imageLayout);
 				var reader = dataReaderFactory.CreateReader();
+				// If the length isn't known, it's not a file
+				bool isWebcil = imageLayout == ImageLayout.File && isLengthKnown && WebcilFile.IsWebcilOrWebAssembly(reader);
 				try {
-					peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory, isLengthKnown);
+					if (isWebcil) {
+						WebcilFile.FindPayload(reader, out uint payloadOffset, out uint payloadLength);
+						peInfo = new PEInfo(reader, payloadOffset, payloadLength);
+					}
+					else
+						peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory, isLengthKnown);
+				}
+				catch (DataReaderException ex) when (isWebcil) {
+					throw new BadImageFormatException($"Invalid Webcil file: {ex.Message}", ex);
 				}
 				catch (DataReaderException ex) {
 					// Truncated or invalid PE headers

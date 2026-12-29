@@ -2682,7 +2682,7 @@ namespace dnlib.DotNet {
 			var fileOffset = peImage.ToFileOffset(rva);
 			if (rva != 0 && fileOffset == 0) {
 				// The CLR uses the RVA as the file offset if it's not in a section, also if it's past SizeOfImage
-				if (peImage is not PEImage pe2 || !pe2.IsFileImageLayout || pe2.ToImageSectionHeader(rva) is not null || (uint)rva >= peImage.DataReaderFactory.Length)
+				if (peImage is not PEImage pe2 || !pe2.IsFileImageLayout || pe2.IsWebcil || pe2.ToImageSectionHeader(rva) is not null || (uint)rva >= peImage.DataReaderFactory.Length)
 					return null;
 				fileOffset = (FileOffset)rva;
 			}
@@ -2867,6 +2867,7 @@ namespace dnlib.DotNet {
 		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
 		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
+		/// <exception cref="NotSupportedException">The module was read from a Webcil file (<see cref="PEImage.IsWebcil"/>), use <c>Write()</c></exception>
 		public void NativeWrite(string filename) => NativeWrite(filename, null);
 
 		/// <summary>
@@ -2879,6 +2880,7 @@ namespace dnlib.DotNet {
 		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		/// <param name="options">Writer options</param>
+		/// <exception cref="NotSupportedException">The module was read from a Webcil file (<see cref="PEImage.IsWebcil"/>), use <c>Write()</c></exception>
 		public void NativeWrite(string filename, DNW.NativeModuleWriterOptions? options) {
 			var writer = new DNW.NativeModuleWriter(this, options ?? new DNW.NativeModuleWriterOptions(this, optimizeImageSize: true));
 			writer.Write(filename);
@@ -2888,6 +2890,7 @@ namespace dnlib.DotNet {
 		/// Writes the mixed-mode module to a stream.
 		/// </summary>
 		/// <param name="dest">Destination stream</param>
+		/// <exception cref="NotSupportedException">The module was read from a Webcil file (<see cref="PEImage.IsWebcil"/>), use <c>Write()</c></exception>
 		public void NativeWrite(Stream dest) => NativeWrite(dest, null);
 
 		/// <summary>
@@ -2895,6 +2898,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="dest">Destination stream</param>
 		/// <param name="options">Writer options</param>
+		/// <exception cref="NotSupportedException">The module was read from a Webcil file (<see cref="PEImage.IsWebcil"/>), use <c>Write()</c></exception>
 		public void NativeWrite(Stream dest, DNW.NativeModuleWriterOptions? options) {
 			var writer = new DNW.NativeModuleWriter(this, options ?? new DNW.NativeModuleWriterOptions(this, optimizeImageSize: true));
 			writer.Write(dest);

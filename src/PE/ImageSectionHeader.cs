@@ -95,6 +95,30 @@ namespace dnlib.PE {
 			DisplayName = ToString(Name);
 		}
 
+		/// <summary>
+		/// Constructor. Reads a section header of a Webcil file.
+		/// </summary>
+		/// <param name="reader">Reader pointing to the start of this section</param>
+		/// <param name="payloadOffset">File offset of the Webcil payload</param>
+		/// <param name="payloadLength">Length of the Webcil payload</param>
+		internal ImageSectionHeader(ref DataReader reader, uint payloadOffset, uint payloadLength) {
+			SetStartOffset(ref reader);
+			Name = new byte[8];
+			DisplayName = string.Empty;
+			VirtualSize = reader.ReadUInt32();
+			VirtualAddress = (RVA)reader.ReadUInt32();
+			SizeOfRawData = reader.ReadUInt32();
+			// It's relative to the start of the payload
+			uint dataOffset = Math.Min(reader.ReadUInt32(), payloadLength);
+			PointerToRawData = payloadOffset + dataOffset;
+			SetEndoffset(ref reader);
+			// The section doesn't have the data that isn't in the payload, eg. the file is truncated
+			if (SizeOfRawData > payloadLength - dataOffset) {
+				SizeOfRawData = payloadLength - dataOffset;
+				VirtualSize = Math.Min(VirtualSize, SizeOfRawData);
+			}
+		}
+
 		static string ToString(byte[] name) {
 			var sb = new StringBuilder(name.Length);
 			foreach (var b in name) {
