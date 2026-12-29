@@ -158,6 +158,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		protected override long WriteImpl() {
+			if (module is ModuleDefMD { HasStrippedILBodies: true })
+				Warning("This is a ReadyToRun file and the IL code of compiled methods may have been removed (crossgen2 --strip-il-bodies). The written file doesn't use the native code, so methods without IL code can't be executed.");
 			bool hasCppInitializers = HasCppInitializers();
 			if (hasCppInitializers)
 				Warning("This is a C++/CLI file and its C++ initializers won't be run: the C++ startup code needs the original location of the fields with initial values. Use NativeWrite().");

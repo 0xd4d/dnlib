@@ -77,7 +77,7 @@ Use `module.Write()`. It can save the assembly to a file or a Stream.
     module.Write(@"C:\saved-assembly.dll");
 ```
 
-If it's a C++/CLI assembly, you should use `NativeWrite()`, also if it was compiled with `/clr:pure` and only has IL code: its C++ initializers don't run if it's saved with `Write()` (a warning is logged). `Write()` writes a ReadyToRun assembly (it has IL code and native code compiled from it) as an IL only assembly without the native code.
+If it's a C++/CLI assembly, you should use `NativeWrite()`, also if it was compiled with `/clr:pure` and only has IL code: its C++ initializers don't run if it's saved with `Write()` (a warning is logged). `Write()` writes a ReadyToRun assembly (it has IL code and native code compiled from it) as an IL only assembly without the native code. If the IL code of compiled methods was removed (`ModuleDefMD.HasStrippedILBodies`), those methods can't be executed in the new file (a warning is logged).
 
 ```C#
     module.NativeWrite(@"C:\saved-assembly.dll");

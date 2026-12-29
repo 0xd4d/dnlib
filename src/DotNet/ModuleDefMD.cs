@@ -864,6 +864,28 @@ namespace dnlib.DotNet {
 			}
 		}
 
+		/// <summary>
+		/// <c>true</c> if it's a ReadyToRun file with a flag that says that crossgen2 removed the IL code of methods it
+		/// compiled to native code (<c>--strip-il-bodies</c>, only used with composite images). The native code is in the
+		/// composite image, which is another file. Not all methods are changed, eg. generic methods still have their IL code,
+		/// and it's possible that no method was changed. The code of a changed method is the two bytes <c>FE 24</c>, which
+		/// isn't a valid instruction.
+		/// </summary>
+		public bool HasStrippedILBodies {
+			get {
+				var header = Metadata.ImageCor20Header.ManagedNativeHeader;
+				if (!IsReadyToRun || header.Size < 12)
+					return false;
+				// READYTORUN_HEADER: Signature, MajorVersion, MinorVersion, Flags
+				var reader = Metadata.PEImage.CreateReader(header.VirtualAddress, 12);
+				if (reader.Length != 12)
+					return false;
+				reader.Position = 8;
+				// READYTORUN_FLAG_STRIPPED_IL_BODIES
+				return (reader.ReadUInt32() & 0x00000200) != 0;
+			}
+		}
+
 		// Called once, after the constructor
 		void InitializePdb(ModuleCreationOptions options) => LoadPdb(CreateSymbolReader(options));
 
