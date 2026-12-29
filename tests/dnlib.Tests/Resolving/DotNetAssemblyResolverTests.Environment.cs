@@ -319,6 +319,11 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /usr/lib/x86_64-linux-gnu/libc.so.6", false)]
 		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /lib/ld-musl-x86_64.so.1", true)]
 		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /home/x/ld-musl-not/libc.so.6", false)]
+		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /lib/ld-musl-x86_64.so.1 (deleted)", true)]
+		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /usr/lib/libc.so", true)]
+		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /usr/lib/libc.so (deleted)", true)]
+		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /usr/lib/x86_64-linux-gnu/libc.so.6 (deleted)", false)]
+		[InlineData("7f00-7f01 r-xp 00000000 08:01 1 /usr/lib/x86_64-linux-gnu/libc-2.31.so", false)]
 		public void MuslIsTheLibcOfTheProcess(string maps, bool expected) {
 			var file = Path.Combine(temp.Path, "maps");
 			File.WriteAllText(file, "55e0-55e1 r--p 00000000 08:01 2 /usr/bin/dotnet\n" + maps + "\n");

@@ -272,9 +272,10 @@ namespace dnlib.DotNet.DotNetHost {
 				using var reader = new StreamReader(mapsFile);
 				string? line;
 				while ((line = reader.ReadLine()) is not null) {
-					// eg. "... /lib/ld-musl-x86_64.so.1"
-					int i = line.LastIndexOf('/');
-					if (i >= 0 && line.IndexOf("ld-musl-", i, StringComparison.Ordinal) == i + 1)
+					// eg. "... /lib/ld-musl-x86_64.so.1", or "... /usr/lib/libc.so" if ld-musl-*.so.1 is a symlink
+					// to it (eg. Void Linux and Chimera Linux). The glibc file is libc.so.6 or libc-2.xx.so.
+					var name = line.Substring(line.LastIndexOf('/') + 1);
+					if (name.StartsWith("ld-musl-", StringComparison.Ordinal) || name is "libc.so" or "libc.so (deleted)")
 						return true;
 				}
 			}
