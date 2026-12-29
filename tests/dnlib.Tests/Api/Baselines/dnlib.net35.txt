@@ -338,6 +338,7 @@ namespace dnlib.DotNet
         public bool? Is64BitProcess { get; set; }
         public System.Collections.Generic.IList<string> PostSearchPaths { get; }
         public System.Collections.Generic.IList<string> PreSearchPaths { get; }
+        public bool SearchWebcilFiles { get; set; }
         public bool UseGAC { get; set; }
         public bool UseTargetFrameworkForFrameworkRedirect { get; set; }
         public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm) { }
@@ -678,6 +679,7 @@ namespace dnlib.DotNet
         public System.Collections.Generic.IList<string> PreSearchPaths { get; }
         public System.Collections.Generic.IList<string> ResourceDirectories { get; }
         public string RuntimeIdentifier { get; }
+        public bool SearchWebcilFiles { get; set; }
         public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm) { }
         public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module) { }
         public void Clear() { }

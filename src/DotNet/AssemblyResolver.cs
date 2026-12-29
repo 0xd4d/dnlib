@@ -370,6 +370,33 @@ namespace dnlib.DotNet {
 		volatile bool useGAC = true;
 
 		/// <summary>
+		/// <c>true</c> (default) to also search for Webcil files (<c>.wasm</c>, eg. the assemblies of a published Blazor
+		/// WebAssembly app) if the module that needs the assembly is a Webcil file (<see cref="PE.PEImage.IsWebcil"/>). They're
+		/// searched in the same directories: in <see cref="PreSearchPaths"/> before the <c>.dll</c> and <c>.exe</c> files there, then
+		/// in the module's and the application's directories before the GAC and the <c>.dll</c> and <c>.exe</c> files there, then in
+		/// <see cref="PostSearchPaths"/> in the same way. The file name can have the .NET SDK's fingerprint, eg.
+		/// <c>System.Linq.z6qijwf690.wasm</c>. If it's another module, only the other files are searched.
+		/// <br/>
+		/// <br/>
+		/// A directory's files with a fingerprint are only read once: a new file isn't found until <see cref="Clear()"/> is called
+		/// or the search paths are changed.
+		/// </summary>
+		public bool SearchWebcilFiles {
+			get => searchWebcilFiles;
+			set {
+				if (searchWebcilFiles == value)
+					return;
+				searchWebcilFiles = value;
+				isSearchChanged = true;
+			}
+		}
+		volatile bool searchWebcilFiles = true;
+		internal readonly WebcilFiles webcilFiles = new();
+
+		// The source module is a Webcil file: more files are searched than for another module
+		bool IsWebcilSearch(ModuleDef? sourceModule) => SearchWebcilFiles && WebcilFiles.IsWebcil(sourceModule);
+
+		/// <summary>
 		/// The directory of the .NET Framework application whose assemblies are resolved (its <c>.exe</c> file's
 		/// directory), or <c>null</c> (default) if it's not known. See also <see cref="SetApplication(string)"/>.
 		/// <br/>
@@ -652,6 +679,7 @@ namespace dnlib.DotNet {
 				if (isSearchChanged | preSearchPaths.ResetIsChanged() | postSearchPaths.ResetIsChanged()) {
 					isSearchChanged = false;
 					RemoveFailedResolves();
+					webcilFiles.Clear();
 				}
 				var resolvedAssembly = Resolve2(assembly, sourceModule, architecture);
 				if (resolvedAssembly is null) {
@@ -672,7 +700,7 @@ namespace dnlib.DotNet {
 				if (resolvedAssembly is null) {
 					// Make sure we don't search for this assembly again. This speeds up callers who
 					// keep asking for this assembly when trying to resolve many different TypeRefs
-					AddFailedResolve(assembly);
+					AddFailedResolve(assembly, sourceModule);
 					// If it's an application of .NET Framework, the CLR doesn't find it either
 					if (originalAssembly is null || app is not null || ownAssembly is not null)
 						return ownAssembly;
@@ -683,7 +711,7 @@ namespace dnlib.DotNet {
 						resolvedAssembly = Resolve2(assembly, sourceModule, null);
 						if (resolvedAssembly is not null)
 							break;
-						AddFailedResolve(assembly);
+						AddFailedResolve(assembly, sourceModule);
 					}
 					if (resolvedAssembly is null)
 						return null;
@@ -706,13 +734,15 @@ namespace dnlib.DotNet {
 					}
 				}
 
+				// A null value: another module's search failed, but it didn't search for Webcil files
+				bool replaceNull = IsWebcilSearch(sourceModule);
 				bool inserted = false;
-				if (!cachedAssemblies.ContainsKey(key1)) {
-					cachedAssemblies.Add(key1, resolvedAssembly);
+				if (!cachedAssemblies.ContainsKey(key1) || (replaceNull && asm1 is null)) {
+					cachedAssemblies[key1] = resolvedAssembly;
 					inserted = true;
 				}
-				if (!cachedAssemblies.ContainsKey(key2)) {
-					cachedAssemblies.Add(key2, resolvedAssembly);
+				if (!cachedAssemblies.ContainsKey(key2) || (replaceNull && asm2 is null)) {
+					cachedAssemblies[key2] = resolvedAssembly;
 					inserted = true;
 				}
 				if (inserted || asm1 == resolvedAssembly || asm2 == resolvedAssembly)
@@ -782,8 +812,11 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		void AddFailedResolve(IAssembly assembly) {
-			var key = GetAssemblyNameKey(assembly);
+		// A failed search for Webcil files has its own key, another module's search doesn't find them
+		static string GetFailedWebcilKey(IAssembly assembly) => GetAssemblyNameKey(assembly) + "\0.wasm";
+
+		void AddFailedResolve(IAssembly assembly, ModuleDef? sourceModule) {
+			var key = IsWebcilSearch(sourceModule) ? GetFailedWebcilKey(assembly) : GetAssemblyNameKey(assembly);
 			if (cachedAssemblies.ContainsKey(key))
 				return;
 			cachedAssemblies.Add(key, null);
@@ -842,6 +875,7 @@ namespace dnlib.DotNet {
 				cachedAssemblies.Clear();
 				failedResolves.Clear();
 				moduleSearchPaths.Clear();
+				webcilFiles.Clear();
 			}
 			finally {
 				theLock.Exit();
@@ -879,8 +913,11 @@ namespace dnlib.DotNet {
 		// architecture: the processorArchitecture of the config file's <dependentAssembly> that redirected the
 		// reference, or null
 		AssemblyDef? Resolve2(IAssembly assembly, ModuleDef? sourceModule, string? architecture) {
-			if (cachedAssemblies.TryGetValue(GetAssemblyNameKey(assembly), out var resolvedAssembly))
+			bool isWebcilSearch = IsWebcilSearch(sourceModule);
+			if (cachedAssemblies.TryGetValue(GetAssemblyNameKey(assembly), out var resolvedAssembly) && (resolvedAssembly is not null || !isWebcilSearch))
 				return resolvedAssembly;
+			if (isWebcilSearch && cachedAssemblies.ContainsKey(GetFailedWebcilKey(assembly)))
+				return null;
 
 			var moduleContext = DefaultModuleContext;
 			if (moduleContext is null && sourceModule is not null)
@@ -1085,6 +1122,24 @@ namespace dnlib.DotNet {
 			}
 		}
 
+		// Only if the source module is a Webcil file, else nothing is searched
+		IEnumerable<string> FindWebcilAssemblies(IAssembly assembly, ModuleDef? sourceModule, IEnumerable<string> paths) {
+			if (assembly.IsContentTypeWindowsRuntime || !IsWebcilSearch(sourceModule))
+				yield break;
+			var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+			if (asmSimpleName.Length == 0 || !IsFileName(asmSimpleName))
+				yield break;
+			var culture = GetCultureDirectory(assembly);
+			foreach (var path in paths) {
+				if (culture is not null) {
+					foreach (var file in webcilFiles.Find(path, culture, asmSimpleName))
+						yield return file;
+				}
+				foreach (var file in webcilFiles.Find(path, string.Empty, asmSimpleName))
+					yield return file;
+			}
+		}
+
 		/// <summary>
 		/// Called before <see cref="FindAssemblies"/>
 		/// </summary>
@@ -1093,6 +1148,8 @@ namespace dnlib.DotNet {
 		/// <param name="matchExactly">We're trying to find an exact match</param>
 		/// <returns><c>null</c> or an enumerable of full paths to try</returns>
 		protected virtual IEnumerable<string>? PreFindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
+			foreach (var path in FindWebcilAssemblies(assembly, sourceModule, preSearchPaths))
+				yield return path;
 			foreach (var path in FindAssemblies2(assembly, preSearchPaths))
 				yield return path;
 		}
@@ -1105,6 +1162,8 @@ namespace dnlib.DotNet {
 		/// <param name="matchExactly">We're trying to find an exact match</param>
 		/// <returns><c>null</c> or an enumerable of full paths to try</returns>
 		protected virtual IEnumerable<string>? PostFindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
+			foreach (var path in FindWebcilAssemblies(assembly, sourceModule, postSearchPaths))
+				yield return path;
 			foreach (var path in FindAssemblies2(assembly, postSearchPaths))
 				yield return path;
 		}
@@ -1119,6 +1178,9 @@ namespace dnlib.DotNet {
 		protected virtual IEnumerable<string>? FindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
 			if (!IsFileName(UTF8String.ToSystemStringOrEmpty(assembly.Name)))
 				yield break;
+			// A WebAssembly app has its framework, the GAC's assemblies are another one's
+			foreach (var path in FindWebcilAssemblies(assembly, sourceModule, GetAllSearchPaths(sourceModule)))
+				yield return path;
 			if (assembly.IsContentTypeWindowsRuntime) {
 				string? path;
 				try {

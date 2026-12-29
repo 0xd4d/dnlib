@@ -28,6 +28,8 @@ namespace dnlib.DotNet {
 	/// <see cref="DotNetAssemblyResolverOptions.LibraryFrameworkVersion"/>, <see cref="DotNetAssemblyResolverOptions.UseReferencePacks"/>),
 	/// the assemblies in its deps.json file (if it has one) and all assemblies in its directory.
 	/// Like .NET, the directory of the module with the reference isn't searched (use <see cref="PostSearchPaths"/>).
+	/// A Webcil file (<c>.wasm</c>, eg. an assembly of a published Blazor WebAssembly app) is different: all of the app's
+	/// assemblies, also the framework's, are in its directory, so that's searched first (<see cref="SearchWebcilFiles"/>).
 	/// Create one resolver per app since each resolver reads the app's and the frameworks' files and has its own cache.
 	/// </para>
 	/// <para>
@@ -58,13 +60,15 @@ namespace dnlib.DotNet {
 		readonly Dictionary<string, AssemblyDef> cachedAssemblies = new(BinderNameComparer.Instance);
 		// Paths that aren't assemblies, they're not loaded again
 		readonly HashSet<string> failedPaths = new(StringComparer.Ordinal);
-		// Paths of assemblies whose simple name or culture didn't match, they're only loaded again by the AppPaths (they
+		// Request + path of assemblies whose simple name or culture didn't match, they're only loaded again by the AppPaths (they
 		// don't check the culture of a neutral request), the TPA list (a partial match, see ResolveLocked) and the
 		// satellite fallback (it doesn't check them)
 		readonly HashSet<string> mismatchedPaths = new(StringComparer.Ordinal);
 		// Simple name + culture of assemblies that weren't found (like AssemblyResolver, they're not searched again,
 		// eg. many TypeRefs to a missing assembly with PreSearchPaths, unless the search paths or the cache are changed)
 		readonly HashSet<string> notFound = new(BinderNameComparer.Instance);
+		// Directory of a Webcil file -> same as notFound, but for the references of the Webcil files in the directory
+		readonly Dictionary<string, HashSet<string>> notFoundWebcil = new(pathComparer);
 		// Assemblies whose version isn't checked: a framework's that doesn't match the roll forward settings (eg. .NET 9
 		// if the app needs .NET 10) and satellite assemblies found by the runtime's fallback (it doesn't check them)
 		readonly HashSet<AssemblyDef> anyVersionAssemblies = [];
@@ -159,6 +163,30 @@ namespace dnlib.DotNet {
 		public bool EnableTypeDefCache { get; set; } = true;
 
 		/// <summary>
+		/// <c>true</c> (default) to also search for Webcil files (<c>.wasm</c>, eg. the assemblies of a published Blazor
+		/// WebAssembly app) if the module that needs the assembly is a Webcil file (<see cref="PE.PEImage.IsWebcil"/>). They're
+		/// searched in <see cref="PreSearchPaths"/>, the module's directory and <see cref="AppDirectory"/> (before the app's
+		/// and the frameworks' assemblies) and <see cref="PostSearchPaths"/>. The file name can have the .NET SDK's fingerprint, eg.
+		/// <c>System.Linq.z6qijwf690.wasm</c>. If it's another module, only the other files are searched.
+		/// <br/>
+		/// <br/>
+		/// A directory's files with a fingerprint are only read once: a new file isn't found until <see cref="Clear()"/> is called
+		/// or the search paths are changed.
+		/// </summary>
+		public bool SearchWebcilFiles {
+			get => searchWebcilFiles;
+			set {
+				if (searchWebcilFiles == value)
+					return;
+				searchWebcilFiles = value;
+				isSearchChanged = true;
+			}
+		}
+		volatile bool searchWebcilFiles = true;
+		volatile bool isSearchChanged;
+		internal readonly WebcilFiles webcilFiles = new();
+
+		/// <summary>
 		/// Directories that are searched before the app's assemblies. Add them before assemblies are resolved: an
 		/// assembly that was already found isn't searched again (until <see cref="Clear()"/> is called).
 		/// </summary>
@@ -227,6 +255,8 @@ namespace dnlib.DotNet {
 
 		static string GetCultureName(UTF8String? culture) => IsNeutralCulture(culture) ? string.Empty : UTF8String.ToSystemStringOrEmpty(culture);
 		static string GetKey(string simpleName, string culture) => culture.Length == 0 ? simpleName : simpleName + "\0" + culture;
+		// A .wasm file can be the file of two names: Acme.extensions.wasm is Acme.extensions or Acme with a fingerprint
+		static string GetMismatchedKey(string key, string path) => key + "\0\0" + path;
 		static string GetKey(AssemblyDef asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
 
 		/// <inheritdoc/>
@@ -268,9 +298,15 @@ namespace dnlib.DotNet {
 			theLock.Enter();
 			try {
 				// Both lists are always checked (no ||)
-				if (preSearchPaths.ResetIsChanged() | postSearchPaths.ResetIsChanged())
+				if (isSearchChanged | preSearchPaths.ResetIsChanged() | postSearchPaths.ResetIsChanged()) {
+					isSearchChanged = false;
 					notFound.Clear();
-				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context) ?? ownAssembly;
+					notFoundWebcil.Clear();
+					webcilFiles.Clear();
+				}
+				// The directories aren't needed if it's cached (most calls). A cached satellite assembly's parent can be searched.
+				var webcilDirs = culture.Length == 0 && cachedAssemblies.ContainsKey(simpleName) ? null : GetWebcilDirectories(sourceModule);
+				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context, webcilDirs) ?? ownAssembly;
 			}
 			finally {
 				theLock.Exit();
@@ -314,8 +350,30 @@ namespace dnlib.DotNet {
 			return c;
 		}
 
-		// The lock is held
-		AssemblyDef? ResolveLocked(string simpleName, string culture, Version? version, ModuleContext? moduleContext) {
+		// The directories that are searched for Webcil files (not the search paths), or null if no Webcil files are searched
+		List<string>? GetWebcilDirectories(ModuleDef? sourceModule) {
+			if (!SearchWebcilFiles || !WebcilFiles.IsWebcil(sourceModule))
+				return null;
+			var dirs = new List<string>();
+			if (GetDirectoryName(GetFullPath(GetLocation(sourceModule!))) is string dir)
+				dirs.Add(dir);
+			if (AppDirectory is not null && !dirs.Contains(AppDirectory, pathComparer))
+				dirs.Add(AppDirectory);
+			return dirs;
+		}
+
+		// The lock is held. A Webcil file's directory is only searched for its own references.
+		HashSet<string> GetNotFound(List<string>? webcilDirs) {
+			if (webcilDirs is null)
+				return notFound;
+			var dir = webcilDirs.Count == 0 ? string.Empty : webcilDirs[0];
+			if (!notFoundWebcil.TryGetValue(dir, out var keys))
+				notFoundWebcil.Add(dir, keys = new(BinderNameComparer.Instance));
+			return keys;
+		}
+
+		// The lock is held. webcilDirs: see GetWebcilDirectories()
+		AssemblyDef? ResolveLocked(string simpleName, string culture, Version? version, ModuleContext? moduleContext, List<string>? webcilDirs) {
 			var key = GetKey(simpleName, culture);
 			if (cachedAssemblies.TryGetValue(key, out var cached)) {
 				if (IsCompatibleVersion(version, cached.Version) || anyVersionAssemblies.Contains(cached))
@@ -323,13 +381,14 @@ namespace dnlib.DotNet {
 				// The runtime's satellite fallback loads the same file again (eg. it was found in a resource root and
 				// a later reference wants a higher version). Location can be any path to the file (it has a setter).
 				if (culture.Length != 0 && GetFullPath(cached.ManifestModule?.Location) is string location &&
-					GetSatelliteFallbackPaths(simpleName, culture, moduleContext).Any(a => string.Equals(GetFullPath(a), location, pathComparison))) {
+					GetSatelliteFallbackPaths(simpleName, culture, moduleContext, webcilDirs).Any(a => string.Equals(GetFullPath(a), location, pathComparison))) {
 					anyVersionAssemblies.Add(cached);
 					return cached;
 				}
 				return null;
 			}
 
+			var notFound = GetNotFound(webcilDirs);
 			if (notFound.Contains(key))
 				return null;
 			// The assembly with the highest version that's too old, it's cached if no other file has a good version
@@ -341,13 +400,13 @@ namespace dnlib.DotNet {
 			string? partialTpaMatchPath = null;
 			try {
 				bool foundAppPathsCandidate = false;
-				foreach (var probe in GetPaths(simpleName, culture, moduleContext)) {
+				foreach (var probe in GetPaths(simpleName, culture, moduleContext, webcilDirs)) {
 					var path = probe.Path;
 					// The runtime only uses the first assembly it finds in the AppPaths (E1.dll, else E1.exe)
 					if (probe.Kind == ProbeKind.AppPaths && foundAppPathsCandidate)
 						continue;
 					// A mismatched TPA file is loaded again, it's needed if an AppPaths file has its name and culture
-					if (failedPaths.Contains(path) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(path)))
+					if (failedPaths.Contains(path) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(GetMismatchedKey(key, path))))
 						continue;
 					asm = TryLoad(path, moduleContext);
 					if (asm is null) {
@@ -365,7 +424,7 @@ namespace dnlib.DotNet {
 							asm = null;
 						}
 						else {
-							mismatchedPaths.Add(path);
+							mismatchedPaths.Add(GetMismatchedKey(key, path));
 							DisposeAndClear(ref asm);
 						}
 						continue;
@@ -464,9 +523,17 @@ namespace dnlib.DotNet {
 		}
 
 		// The lock is held
-		IEnumerable<ProbePath> GetPaths(string simpleName, string culture, ModuleContext? moduleContext) {
+		IEnumerable<ProbePath> GetPaths(string simpleName, string culture, ModuleContext? moduleContext, List<string>? webcilDirs) {
+			if (webcilDirs is not null) {
+				foreach (var path in GetWebcilFiles(preSearchPaths, simpleName, culture))
+					yield return new ProbePath(path, ProbeKind.Normal);
+			}
 			foreach (var path in GetSearchPathFiles(preSearchPaths, simpleName, culture))
 				yield return new ProbePath(path, ProbeKind.Normal);
+			if (webcilDirs is not null) {
+				foreach (var path in GetWebcilFiles(webcilDirs, simpleName, culture))
+					yield return new ProbePath(path, ProbeKind.Normal);
+			}
 			if (culture.Length == 0) {
 				bool isInTpa = tpa.TryGetValue(simpleName, out var tpaPath);
 				// The runtime has already loaded the app's main assembly, and an assembly that's loaded is found by its name.
@@ -492,8 +559,12 @@ namespace dnlib.DotNet {
 					if (path is not null && File2.Exists(path))
 						yield return new ProbePath(path, ProbeKind.Normal);
 				}
-				foreach (var path in GetSatelliteFallbackPaths(simpleName, culture, moduleContext))
+				foreach (var path in GetSatelliteFallbackPaths(simpleName, culture, moduleContext, webcilDirs))
 					yield return new ProbePath(path, ProbeKind.SatelliteFallback);
+			}
+			if (webcilDirs is not null) {
+				foreach (var path in GetWebcilFiles(postSearchPaths, simpleName, culture))
+					yield return new ProbePath(path, ProbeKind.Normal);
 			}
 			foreach (var path in GetSearchPathFiles(postSearchPaths, simpleName, culture))
 				yield return new ProbePath(path, ProbeKind.Normal);
@@ -515,10 +586,10 @@ namespace dnlib.DotNet {
 		// in the <culture> directory of its parent assembly <name> (a satellite assembly that the deps.json files don't
 		// have). The lowercase culture is also tried if names are case sensitive. The runtime loads the file without
 		// checking its simple name, culture or version.
-		IEnumerable<string> GetSatelliteFallbackPaths(string simpleName, string culture, ModuleContext? moduleContext) {
+		IEnumerable<string> GetSatelliteFallbackPaths(string simpleName, string culture, ModuleContext? moduleContext, List<string>? webcilDirs) {
 			const string satelliteSuffix = ".resources";
 			if (simpleName.Length > satelliteSuffix.Length && simpleName.EndsWith(satelliteSuffix, StringComparison.Ordinal) &&
-				ResolveLocked(simpleName.Substring(0, simpleName.Length - satelliteSuffix.Length), string.Empty, null, moduleContext) is AssemblyDef parent &&
+				ResolveLocked(simpleName.Substring(0, simpleName.Length - satelliteSuffix.Length), string.Empty, null, moduleContext, webcilDirs) is AssemblyDef parent &&
 				GetDirectoryName(parent.ManifestModule?.Location) is string parentDir) {
 				// The runtime uses AssemblyName.CultureName, the culture's name (eg. DE-de is de-DE)
 				var cultureName = GetCultureInfoName(culture);
@@ -599,6 +670,13 @@ namespace dnlib.DotNet {
 			}
 			resourceRootsByEntry = byEntry;
 			unlistedResourceRoots = unlisted;
+		}
+
+		IEnumerable<string> GetWebcilFiles(ICollection<string> dirs, string simpleName, string culture) {
+			foreach (var dir in dirs.ToArray()) {
+				foreach (var path in webcilFiles.Find(dir, culture, simpleName))
+					yield return path;
+			}
 		}
 
 		static IEnumerable<string> GetSearchPathFiles(ICollection<string> dirs, string simpleName, string culture) {
@@ -748,15 +826,21 @@ namespace dnlib.DotNet {
 				cachedAssemblies[key] = asm;
 				// Also its satellite assemblies: they can be in its directory. The other missing assemblies aren't searched for
 				// again: a tool can add many files.
-				notFound.Remove(key);
-				if (notFound.Count != 0) {
-					var satelliteKey = UTF8String.ToSystemStringOrEmpty(asm.Name) + ".resources\0";
-					notFound.RemoveWhere(a => a.Length > satelliteKey.Length && BinderNameComparer.Instance.Equals(a.Substring(0, satelliteKey.Length), satelliteKey));
-				}
+				RemoveNotFound(notFound, key, asm);
+				foreach (var keys in notFoundWebcil.Values)
+					RemoveNotFound(keys, key, asm);
 				return true;
 			}
 			finally {
 				theLock.Exit();
+			}
+		}
+
+		static void RemoveNotFound(HashSet<string> notFound, string key, AssemblyDef asm) {
+			notFound.Remove(key);
+			if (notFound.Count != 0) {
+				var satelliteKey = UTF8String.ToSystemStringOrEmpty(asm.Name) + ".resources\0";
+				notFound.RemoveWhere(a => a.Length > satelliteKey.Length && BinderNameComparer.Instance.Equals(a.Substring(0, satelliteKey.Length), satelliteKey));
 			}
 		}
 
@@ -813,9 +897,11 @@ namespace dnlib.DotNet {
 				failedPaths.Clear();
 				mismatchedPaths.Clear();
 				notFound.Clear();
+				notFoundWebcil.Clear();
 				anyVersionAssemblies.Clear();
 				resourceRootsByEntry = null;
 				unlistedResourceRoots = null;
+				webcilFiles.Clear();
 			}
 			finally {
 				theLock.Exit();

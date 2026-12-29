@@ -472,6 +472,8 @@ All assemblies that you yourself open should be added to the assembly resolver c
 
 `AssemblyResolverFactory.Create(filename)` and `CreateForApp(filename)` only differ in the app search: `Create` searches the file's directory for the app it belongs to (eg. a plugin DLL in an app's directory), `CreateForApp` uses the file itself as the app (or its app host's app).
 
+The assemblies of a published Blazor WebAssembly app are Webcil files (`.wasm`). Both resolvers also search for them, but only if the module with the reference is a Webcil file (eg. `System.Linq.z6qijwf690.wasm` in its directory, the .NET SDK adds the fingerprint). Set `SearchWebcilFiles` to `false` to disable it.
+
 A .NET Framework app can have a config file (`app.exe.config`) that redirects assembly references to other versions (`<bindingRedirect>`), tells where an assembly's file is (`<codeBase>`) and adds directories (`<probing>`). `AssemblyResolver` uses the app's directory and its config file for all references if it knows the app: `AssemblyResolverFactory` sets it if the file is a .NET Framework EXE (or with `CreateForApp`), or call `SetApplication()`:
 
 ```C#
