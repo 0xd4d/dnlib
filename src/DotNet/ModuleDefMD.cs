@@ -31,6 +31,11 @@ namespace dnlib.DotNet {
 		// that were passed to Load().
 		readonly ModuleCreationOptions otherModuleOptions;
 
+		/// <summary>
+		/// <see cref="ModuleCreationOptions.Runtime"/> or <c>null</c> if it wasn't set
+		/// </summary>
+		internal CLRRuntimeReaderKind? SpecifiedRuntime => otherModuleOptions.SpecifiedRuntime;
+
 		StrongBox<RidList>? moduleRidList;
 
 		readonly SimpleLazyList<ModuleDefMD2> listModuleDefMD;
@@ -145,7 +150,7 @@ namespace dnlib.DotNet {
 		/// <param name="fileName">File name of an existing .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.SpecifiedRuntime, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a byte[]
@@ -161,7 +166,7 @@ namespace dnlib.DotNet {
 		/// <param name="data">Contents of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.SpecifiedRuntime, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		// The callers of the LoadUnsafe() methods must make sure that the memory is readable. The methods don't need the 'unsafe'
 		// modifier in this version of C#. It makes no difference to the callers, but if this assembly is compiled with the
@@ -511,7 +516,7 @@ namespace dnlib.DotNet {
 		/// byte array.</remarks>
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr) => Load(MetadataFactory.Load(addr, null), (ModuleCreationOptions?)null);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -537,7 +542,7 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context) => Load(MetadataFactory.Load(addr, null), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -564,7 +569,7 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.SpecifiedRuntime, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -582,7 +587,7 @@ namespace dnlib.DotNet {
 		/// <param name="peImage">PE image. The new module owns it: it's disposed when the module is disposed, and
 		/// also if this method throws.</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage) => Load(LoadMetadata(peImage, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
+		public static ModuleDefMD Load(IPEImage peImage) => Load(LoadMetadata(peImage, null), (ModuleCreationOptions?)null);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
@@ -591,16 +596,16 @@ namespace dnlib.DotNet {
 		/// also if this method throws.</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleContext? context) => Load(LoadMetadata(peImage, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		public static ModuleDefMD Load(IPEImage peImage, ModuleContext? context) => Load(LoadMetadata(peImage, null), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
 		/// </summary>
 		/// <param name="peImage">PE image. The new module owns it: it's disposed when the module is disposed, and
-		/// also if this method throws.</param>
+		/// also if this method throws. Don't use it for another module or metadata with another <see cref="ModuleCreationOptions.Runtime"/>.</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.SpecifiedRuntime, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -618,7 +623,7 @@ namespace dnlib.DotNet {
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, null), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -647,7 +652,7 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.SpecifiedRuntime, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -764,7 +769,7 @@ namespace dnlib.DotNet {
 		/// Creates the metadata of a PE image of the caller. <see cref="Load(IPEImage, ModuleCreationOptions)"/>
 		/// owns the PE image from the start: it's also disposed if no metadata could be created.
 		/// </summary>
-		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
+		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			try {
 				return MetadataFactory.Load(peImage, runtime, options);
 			}
@@ -794,7 +799,7 @@ namespace dnlib.DotNet {
 			// caller can load that PDB later with LoadPdb(), and doesn't expect that the other modules have no PDB.
 			otherModuleOptions = new ModuleCreationOptions {
 				CorLibAssemblyRef = options.CorLibAssemblyRef,
-				Runtime = options.Runtime,
+				SpecifiedRuntime = options.SpecifiedRuntime,
 				MethodBodyReaderOptions = options.MethodBodyReaderOptions,
 				MetadataReaderOptions = options.MetadataReaderOptions,
 			};
@@ -1971,7 +1976,7 @@ namespace dnlib.DotNet {
 			if (offset == 0)
 				return new CilBody();
 
-			var reader = metadata.PEImage.CreateReader();
+			var reader = PEImage.CreateImageReader(metadata.PEImage);
 			// The section's raw data could extend past the end of the file
 			if ((uint)offset >= reader.Length)
 				return new CilBody();
@@ -2005,7 +2010,7 @@ namespace dnlib.DotNet {
 		// with a writable section or with ReadyToRun code.
 		byte[]? ReadSectionDataAndZeros(RVA rva, uint offset, uint padding) {
 			var peImage = metadata.PEImage;
-			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(rva) is not ImageSectionHeader section)
+			if (peImage is not PEImage pe || !pe.HasZerosAfterSectionData || pe.ToImageSectionHeader(rva) is not ImageSectionHeader section)
 				return null;
 			if (section.VirtualSize <= section.SizeOfRawData)
 				return null;
@@ -2473,7 +2478,7 @@ namespace dnlib.DotNet {
 				// an access violation.
 				if (peImage.MayHaveInvalidAddresses && !IsInOneSection(peImage, resources.VirtualAddress, resources.Size))
 					return false;
-				var fullReader = peImage.CreateReader();
+				var fullReader = PEImage.CreateImageReader(peImage);
 
 				var resourcesBaseOffs = (uint)peImage.ToFileOffset(resources.VirtualAddress);
 				if (resourcesBaseOffs == 0 || (ulong)resourcesBaseOffs + offset > uint.MaxValue)
@@ -2490,7 +2495,7 @@ namespace dnlib.DotNet {
 				if ((ulong)fullReader.Position - resourcesBaseOffs + resourceLength - 1 >= resources.Size)
 					return false;
 				// The end of the resource can be in the zeros after the section's data (Windows maps the file)
-				if (peImage is PEImage pe && pe.IsFileImageLayout && pe.ToImageSectionHeader(resources.VirtualAddress) is ImageSectionHeader section &&
+				if (peImage is PEImage pe && pe.HasZerosAfterSectionData && pe.ToImageSectionHeader(resources.VirtualAddress) is ImageSectionHeader section &&
 					resourceOffset + (ulong)resourceLength > (ulong)section.PointerToRawData + section.SizeOfRawData && resourceLength <= int.MaxValue &&
 					(ulong)(uint)resources.VirtualAddress + offset + 4 <= uint.MaxValue &&
 					ReadDataAtOnce(resources.VirtualAddress + offset + 4, (int)resourceLength) is byte[] data) {
@@ -2585,9 +2590,9 @@ namespace dnlib.DotNet {
 				return null;
 			ulong start = (uint)rva;
 			ulong end = (ulong)(uint)section.VirtualAddress + Math.Min(section.SizeOfRawData, section.LoadedVirtualSize);
-			// The rest of the section is zeros
+			// The rest of the section is zeros. A Webcil file has no zeros, but the runtimes can use data after the virtual size.
 			if (start >= end)
-				end = (ulong)(uint)section.VirtualAddress + section.LoadedVirtualSize;
+				end = (ulong)(uint)section.VirtualAddress + (Metadata.PEImage is PEImage { IsWebcil: true } ? section.SizeOfRawData : section.LoadedVirtualSize);
 			var rvas = itemRvas ??= GetItemRvas();
 			int index = Array.BinarySearch(rvas, (uint)rva);
 			// Several things can have the same address
@@ -2650,6 +2655,11 @@ namespace dnlib.DotNet {
 			if (size < 0)
 				return null;
 			var peImage = Metadata.PEImage;
+			// It isn't mapped: the next bytes of the file, and not zeros, are after the data of a section
+			if (peImage is PEImage { IsWebcil: true }) {
+				var webcilReader = peImage.CreateReader(rva, (uint)size);
+				return webcilReader.Length == (uint)size ? webcilReader.ReadBytes(size) : null;
+			}
 			// Data past a section's raw data but inside its virtual size (eg. .bss) isn't in the file and is
 			// zero-initialized when the image is mapped. ToFileOffset() returns 0 for such RVAs.
 			if (peImage is PEImage pe && pe.IsFileImageLayout && pe.ToImageSectionHeader(rva) is ImageSectionHeader section) {
@@ -2682,7 +2692,7 @@ namespace dnlib.DotNet {
 			var fileOffset = peImage.ToFileOffset(rva);
 			if (rva != 0 && fileOffset == 0) {
 				// The CLR uses the RVA as the file offset if it's not in a section, also if it's past SizeOfImage
-				if (peImage is not PEImage pe2 || !pe2.IsFileImageLayout || pe2.IsWebcil || pe2.ToImageSectionHeader(rva) is not null || (uint)rva >= peImage.DataReaderFactory.Length)
+				if (peImage is not PEImage pe2 || !pe2.IsFileImageLayout || pe2.ToImageSectionHeader(rva) is not null || (uint)rva >= peImage.DataReaderFactory.Length)
 					return null;
 				fileOffset = (FileOffset)rva;
 			}

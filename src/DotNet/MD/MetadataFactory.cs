@@ -16,7 +16,7 @@ namespace dnlib.DotNet.MD {
 			ENC,        // #- (edit and continue)
 		}
 
-		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
+		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
 				return Load(peImage = new PEImage(fileName), runtime, options);
@@ -27,7 +27,7 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
+		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
 				return Load(peImage = new PEImage(data), runtime, options);
@@ -38,13 +38,13 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
+		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			// We don't know what layout it is. Don't try the other one if it fails: the RVAs of an image with the file layout can be
 			// after its end, the file offsets of a loaded image can be in pages without memory, and an access violation can't be caught.
 			return Load(addr, ModuleDefMD.GetImageLayout(addr, canHaveHoles: true), runtime, options);
 		}
 
-		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
+		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
 				return Load(peImage = PEImage.LoadUnsafe(addr, imageLayout, true), runtime, options);
@@ -55,14 +55,14 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IPEImage peImage, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) => Create(peImage, runtime, true, options);
+		internal static MetadataBase Load(IPEImage peImage, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) => Create(peImage, runtime, true, options);
 
 		/// <summary>
 		/// Create a <see cref="Metadata"/> instance
 		/// </summary>
 		/// <param name="peImage">The PE image</param>
 		/// <returns>A new <see cref="Metadata"/> instance</returns>
-		public static Metadata CreateMetadata(IPEImage peImage) => CreateMetadata(peImage, CLRRuntimeReaderKind.CLR);
+		public static Metadata CreateMetadata(IPEImage peImage) => Create(peImage, null, true);
 
 		/// <summary>
 		/// Create a <see cref="Metadata"/> instance
@@ -78,7 +78,7 @@ namespace dnlib.DotNet.MD {
 		/// <param name="peImage">The PE image</param>
 		/// <param name="verify"><c>true</c> if we should verify that it's a .NET PE file</param>
 		/// <returns>A new <see cref="Metadata"/> instance</returns>
-		public static Metadata CreateMetadata(IPEImage peImage, bool verify) => CreateMetadata(peImage, CLRRuntimeReaderKind.CLR, verify);
+		public static Metadata CreateMetadata(IPEImage peImage, bool verify) => Create(peImage, null, verify);
 
 		/// <summary>
 		/// Create a <see cref="Metadata"/> instance
@@ -93,11 +93,15 @@ namespace dnlib.DotNet.MD {
 		/// Create a <see cref="MetadataBase"/> instance
 		/// </summary>
 		/// <param name="peImage">The PE image</param>
-		/// <param name="runtime">Runtime reader kind</param>
+		/// <param name="specifiedRuntime">Runtime reader kind or <c>null</c> if the caller didn't specify it, see <see cref="ModuleCreationOptions.Runtime"/></param>
 		/// <param name="verify"><c>true</c> if we should verify that it's a .NET PE file</param>
 		/// <param name="options">Metadata reader options</param>
 		/// <returns>A new <see cref="MetadataBase"/> instance</returns>
-		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
+		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind? specifiedRuntime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
+			var runtime = specifiedRuntime ?? CLRRuntimeReaderKind.CLR;
+			// It must be called before any data is read
+			if (peImage is PEImage { IsWebcil: true } webcilPEImage)
+				webcilPEImage.InitializeWebcilRuntime(specifiedRuntime);
 			if (runtime == CLRRuntimeReaderKind.CLR && peImage is PEImage { HasSectionDataOutsideMemory: true } filePEImage)
 				InitializeIgnoreSectionDataOutsideMemory(filePEImage);
 			MetadataBase? md = null;
@@ -188,7 +192,7 @@ namespace dnlib.DotNet.MD {
 		// (Windows maps a file). Returns the file up to the end of the section's data and the zeros, or null if all of the
 		// metadata is in the file. The file offsets don't change.
 		static ByteArrayDataReaderFactory? CreateReaderFactoryWithZeros(IPEImage peImage, ImageDataDirectory directory) {
-			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(directory.VirtualAddress) is not ImageSectionHeader section)
+			if (peImage is not PEImage pe || !pe.HasZerosAfterSectionData || pe.ToImageSectionHeader(directory.VirtualAddress) is not ImageSectionHeader section)
 				return null;
 			ulong end = (ulong)(directory.VirtualAddress - section.VirtualAddress) + directory.Size;
 			if (end <= section.SizeOfRawData || end > section.VirtualSize)

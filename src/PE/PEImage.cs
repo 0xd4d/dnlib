@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using dnlib.DotNet;
 using dnlib.IO;
 using dnlib.Utils;
 using dnlib.W32Resources;
@@ -62,6 +63,12 @@ namespace dnlib.PE {
 		/// and if its length is known, ie. not if it's created by <see cref="LoadUnsafe(IntPtr, ImageLayout, bool)"/>.
 		/// </summary>
 		public bool IsWebcil => peInfo.IsWebcil;
+
+		/// <summary>
+		/// <c>true</c> if it's a file that a runtime maps: zeros follow the data of a section up to its virtual size. A Webcil file
+		/// isn't mapped.
+		/// </summary>
+		internal bool HasZerosAfterSectionData => IsFileImageLayout && !IsWebcil;
 
 		/// <inheritdoc/>
 		public string? Filename => DataReaderFactory.Filename;
@@ -121,10 +128,8 @@ namespace dnlib.PE {
 				// If the length isn't known, it's not a file
 				bool isWebcil = imageLayout == ImageLayout.File && isLengthKnown && WebcilFile.IsWebcilOrWebAssembly(reader);
 				try {
-					if (isWebcil) {
-						WebcilFile.FindPayload(reader, out uint payloadOffset, out uint payloadLength);
-						peInfo = new PEInfo(reader, payloadOffset, payloadLength);
-					}
+					if (isWebcil)
+						peInfo = new PEInfo(reader, WebcilFile.FindPayload(reader));
 					else
 						peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory, isLengthKnown);
 				}
@@ -367,6 +372,13 @@ namespace dnlib.PE {
 		/// </summary>
 		internal ImageSectionHeader? ToImageSectionHeader(RVA rva) => peInfo.ToImageSectionHeader(rva);
 
+		/// <inheritdoc cref="PEInfo.InitializeWebcilRuntime(CLRRuntimeReaderKind?, DataReader)"/>
+		internal void InitializeWebcilRuntime(CLRRuntimeReaderKind? runtime) {
+			peInfo.InitializeWebcilRuntime(runtime, DataReaderFactory.CreateReader());
+			// The other rule could've been used
+			imageDebugDirectories = null;
+		}
+
 		/// <inheritdoc cref="PEInfo.HasSectionDataOutsideMemory"/>
 		internal bool HasSectionDataOutsideMemory => IsFileImageLayout && peInfo.HasSectionDataOutsideMemory;
 
@@ -425,7 +437,7 @@ namespace dnlib.PE {
 		bool EndsInZeros(RVA rva, uint size, out uint fileOffset, out uint rawLength) {
 			fileOffset = 0;
 			rawLength = 0;
-			if (!IsFileImageLayout || ToImageSectionHeader(rva) is not ImageSectionHeader section)
+			if (!HasZerosAfterSectionData || ToImageSectionHeader(rva) is not ImageSectionHeader section)
 				return false;
 			uint offset = rva - section.VirtualAddress;
 			uint rawSize = section.SizeOfRawData;
@@ -484,13 +496,22 @@ namespace dnlib.PE {
 			if (!IsFileImageLayout)
 				return CreateReader(ToFileOffset(rva), length);
 			// ToFileOffset() returns 0 if there's no data in the file, but that's also the offset of the DOS header
-			if (!peInfo.TryToFileOffset(rva, out var offset) && rva != 0)
+			if (!peInfo.TryToFileOffset(rva, out var offset) && (rva != 0 || IsWebcil))
 				return CreateReader((FileOffset)DataReaderFactory.Length, 0);
+			if (IsWebcil)
+				length = Math.Min(length, peInfo.WebcilPayloadOffset + peInfo.WebcilPayloadLength - (uint)offset);
 			return CreateReader(offset, length);
 		}
 
 		/// <inheritdoc/>
 		public DataReader CreateReader() => DataReaderFactory.CreateReader();
+
+		/// <summary>
+		/// Creates a reader that starts at file offset 0 and ends at the end of the data that the runtime loads: a Webcil payload
+		/// can be followed by other data
+		/// </summary>
+		internal static DataReader CreateImageReader(IPEImage peImage) =>
+			peImage is PEImage { IsWebcil: true } pe ? pe.DataReaderFactory.CreateReader(0U, pe.peInfo.WebcilPayloadOffset + pe.peInfo.WebcilPayloadLength) : peImage.CreateReader();
 
 		void IInternalPEImage.UnsafeDisableMemoryMappedIO() {
 			if (DataReaderFactory is MemoryMappedDataReaderFactory creator)
@@ -508,7 +529,7 @@ namespace dnlib.PE {
 				if (count == 0 || !CanRead(this, dataDir.VirtualAddress, dataDir.Size))
 					return Array2.Empty<ImageDebugDirectory>();
 				if (!TryCreateReaderWithZeros(dataDir.VirtualAddress, dataDir.Size, keepFileOffset: true, out var reader)) {
-					reader = DataReaderFactory.CreateReader();
+					reader = CreateImageReader(this);
 					if (dataDir.Size > reader.Length)
 						return Array2.Empty<ImageDebugDirectory>();
 					// ToFileOffset() returns 0 if the RVA is invalid (it's not 0)

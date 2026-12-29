@@ -16,16 +16,13 @@ namespace dnlib.PE {
 		const byte DataSectionId = 11;
 
 		/// <summary>
-		/// Finds the data of a data segment. It can be a passive or an active segment.
+		/// Finds the data section
 		/// </summary>
 		/// <param name="reader">Reader of the whole module</param>
-		/// <param name="index">Index of the segment</param>
-		/// <param name="offset">Updated with the position of the data, relative to the start of <paramref name="reader"/></param>
-		/// <param name="length">Updated with the length of the data that is in the file</param>
-		/// <returns><c>false</c> if the module has no such segment</returns>
-		public static bool TryFindDataSegment(DataReader reader, uint index, out uint offset, out uint length) {
-			offset = 0;
-			length = 0;
+		/// <param name="segments">Updated with the data segments</param>
+		/// <returns><c>false</c> if the module has no data section</returns>
+		public static bool TryFindDataSegments(DataReader reader, out DataSegments segments) {
+			segments = default;
 			reader.Position = 0;
 			if (reader.ReadUInt32() != Magic)
 				return false;
@@ -36,20 +33,69 @@ namespace dnlib.PE {
 			while (reader.CanRead(1U)) {
 				byte id = reader.ReadByte();
 				uint sectionSize = ReadUInt32(ref reader);
-				if (id == DataSectionId)
-					return TryFindDataSegmentInSection(ref reader, index, out offset, out length);
-				Skip(ref reader, sectionSize);
+				if (id == DataSectionId) {
+					segments = new DataSegments(reader, (ulong)reader.Position + sectionSize);
+					return true;
+				}
+				if (sectionSize > reader.BytesLeft)
+					throw new BadImageFormatException("Invalid WebAssembly module: the data ends after the end of the file");
+				reader.Position += sectionSize;
 			}
 			return false;
 		}
 
-		static bool TryFindDataSegmentInSection(ref DataReader reader, uint index, out uint offset, out uint length) {
-			offset = 0;
-			length = 0;
-			uint count = ReadUInt32(ref reader);
-			if (index >= count)
-				return false;
-			for (uint i = 0; ; i++) {
+		/// <summary>
+		/// Reads the data segments, one after the other
+		/// </summary>
+		public struct DataSegments {
+			DataReader reader;
+			uint index;
+
+			/// <summary>
+			/// Number of segments
+			/// </summary>
+			public readonly uint Count;
+
+			/// <summary>
+			/// <c>true</c> if the current segment is passive, <c>false</c> if it's active
+			/// </summary>
+			public bool IsPassive { get; private set; }
+
+			/// <summary>
+			/// Position of the current segment's data, relative to the start of the module
+			/// </summary>
+			public uint Offset { get; private set; }
+
+			/// <summary>
+			/// Size of the current segment's data. The end of it can be after the end of the file.
+			/// </summary>
+			public uint Size { get; private set; }
+
+			/// <summary>
+			/// Position of the end of the data section. An engine (but not Mono, which doesn't use an engine to load the file) only
+			/// accepts the module if the last segment ends there.
+			/// </summary>
+			public readonly ulong SectionEnd;
+
+			internal DataSegments(DataReader reader, ulong sectionEnd) {
+				this = default;
+				SectionEnd = sectionEnd;
+				Count = ReadUInt32(ref reader);
+				this.reader = reader;
+			}
+
+			/// <summary>
+			/// Reads the next segment
+			/// </summary>
+			/// <returns><c>false</c> if there are no more segments</returns>
+			/// <exception cref="DataReaderException">The file ends before the segment's data</exception>
+			/// <exception cref="BadImageFormatException">It's an invalid segment</exception>
+			public bool MoveNext() {
+				if (index >= Count)
+					return false;
+				index++;
+				// The data of the previous segment
+				reader.Position += Math.Min(Size, reader.BytesLeft);
 				uint mode = ReadUInt32(ref reader);
 				switch (mode) {
 				case 0: // Active, memory 0
@@ -67,15 +113,10 @@ namespace dnlib.PE {
 				default:
 					throw new BadImageFormatException($"Invalid WebAssembly data segment: mode {mode}");
 				}
-
-				uint size = ReadUInt32(ref reader);
-				if (i == index) {
-					offset = reader.Position;
-					// The end of a truncated file is missing. It's not an error, like in a PE file.
-					length = Math.Min(size, reader.BytesLeft);
-					return true;
-				}
-				Skip(ref reader, size);
+				IsPassive = mode == 1;
+				Size = ReadUInt32(ref reader);
+				Offset = reader.Position;
+				return true;
 			}
 		}
 
@@ -109,20 +150,10 @@ namespace dnlib.PE {
 			}
 		}
 
-		static void Skip(ref DataReader reader, uint size) {
-			if (size > reader.BytesLeft)
-				throw new BadImageFormatException("Invalid WebAssembly module: the data ends after the end of the file");
-			reader.Position += size;
-		}
+		// Mono ignores the bits of the 5th byte that don't fit in 32 bits, see mono: utils/wasm-module-reader.c / bc_read_uleb128()
+		static uint ReadUInt32(ref DataReader reader) => unchecked((uint)ReadLeb128(ref reader, 5));
 
-		static uint ReadUInt32(ref DataReader reader) {
-			ulong value = ReadLeb128(ref reader, 5);
-			if (value > uint.MaxValue)
-				throw new BadImageFormatException("Invalid WebAssembly integer");
-			return (uint)value;
-		}
-
-		// Unsigned LEB128. The bits that don't fit in 64 bits are ignored: that's only possible if the value isn't used.
+		// Unsigned LEB128. The bits that don't fit in 64 bits are ignored.
 		static ulong ReadLeb128(ref DataReader reader, int maxBytes) {
 			ulong value = 0;
 			for (int i = 0; i < maxBytes; i++) {

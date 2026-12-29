@@ -20,8 +20,6 @@ namespace dnlib.PE {
 		const uint PayloadMagic = 0x4C496257;
 		// "WbIB": a file with several assemblies (.NET 12)
 		const uint BundleMagic = 0x42496257;
-		// Data segment 0 has the size of the payload
-		const uint PayloadSegmentIndex = 1;
 
 		/// <summary>
 		/// Checks if it's a Webcil payload or a WebAssembly module, which can have a Webcil payload
@@ -30,27 +28,50 @@ namespace dnlib.PE {
 			reader.CanRead(4U) && reader.ReadUInt32() is PayloadMagic or WebAssemblyModule.Magic;
 
 		/// <summary>
-		/// Finds the Webcil payload. Throws if there's none.
+		/// Finds the Webcil payload. Throws if there's none, or if there's more than one: it's not known which one is used.
 		/// </summary>
 		/// <param name="reader">Reader of the whole file</param>
-		/// <param name="offset">Updated with the file offset of the payload</param>
-		/// <param name="length">Updated with the length of the payload</param>
-		public static void FindPayload(DataReader reader, out uint offset, out uint length) {
-			if (reader.ReadUInt32() == PayloadMagic) {
-				offset = 0;
-				length = reader.Length;
-				return;
-			}
+		public static WebcilPayload FindPayload(DataReader reader) {
+			if (reader.ReadUInt32() == PayloadMagic)
+				return new WebcilPayload(0, reader.Length, ulong.MaxValue, canMonoLoadIt: true);
 
-			if (WebAssemblyModule.TryFindDataSegment(reader, PayloadSegmentIndex, out offset, out length) && length >= 4) {
-				reader.Position = offset;
-				uint magic = reader.ReadUInt32();
-				if (magic == PayloadMagic)
-					return;
-				if (magic == BundleMagic)
-					throw new BadImageFormatException("It's a Webcil bundle with several assemblies, which isn't supported");
+			WebcilPayload? payload = null;
+			bool isBundle = false;
+			if (WebAssemblyModule.TryFindDataSegments(reader, out var segments)) {
+				bool isMonoLayout = segments.Count == 2;
+				for (uint i = 0; ; i++) {
+					try {
+						if (!segments.MoveNext())
+							break;
+					}
+					// The other segments of a truncated file are missing. Mono always uses segment 1.
+					catch (DataReaderException) when (payload is not null && !isMonoLayout) {
+						break;
+					}
+					isMonoLayout &= segments.IsPassive;
+					// Mono only reads a file with two passive segments, and it only uses the start of segment 1: the payload ends at
+					// the end of the file. See mono: metadata/webcil-loader.c / webcil_in_wasm_section_visitor(), do_load_header().
+					// CoreCLR's host runs the module's code: any segment can have the payload.
+					bool isMonoPayload = isMonoLayout && i == 1;
+					uint bytesLeft = reader.Length - segments.Offset;
+					uint length = isMonoPayload ? bytesLeft : Math.Min(segments.Size, bytesLeft);
+					if (length < 4)
+						continue;
+					reader.Position = segments.Offset;
+					uint magic = reader.ReadUInt32();
+					isBundle |= magic == BundleMagic;
+					if (magic != PayloadMagic)
+						continue;
+					if (payload is not null)
+						throw new BadImageFormatException("It's a WebAssembly module with more than one Webcil payload: it's not known which one is used. Remove the other ones or load a memory dump of the payload.");
+					// The end of the payload is missing if the file is truncated
+					bool canHaveMoreData = segments.Size > bytesLeft || (isMonoPayload && (ulong)segments.Offset + segments.Size != segments.SectionEnd);
+					payload = new WebcilPayload(segments.Offset, length, canHaveMoreData ? ulong.MaxValue : segments.Size, isMonoPayload);
+				}
 			}
-			throw new BadImageFormatException("It's a WebAssembly module without a .NET module");
+			return payload ?? throw new BadImageFormatException(isBundle ?
+				"It's a Webcil bundle with several assemblies, which isn't supported" :
+				"It's a WebAssembly module without a .NET module");
 		}
 
 		/// <summary>
@@ -135,6 +156,40 @@ namespace dnlib.PE {
 			reader.Position = ntHeadersOffset;
 			ntHeaders = new ImageNTHeaders(ref reader, verify: true);
 		}
+	}
+
+	/// <summary>
+	/// The location of a Webcil payload
+	/// </summary>
+	readonly struct WebcilPayload {
+		/// <summary>
+		/// File offset of the payload
+		/// </summary>
+		public readonly uint Offset;
+
+		/// <summary>
+		/// Length of the payload
+		/// </summary>
+		public readonly uint Length;
+
+		/// <summary>
+		/// If a section's data ends after it, the payload isn't complete: the module's code creates it, or only Mono can load it.
+		/// It's relative to the start of the payload.
+		/// </summary>
+		public readonly ulong MaxDataEnd;
+
+		/// <summary>
+		/// <c>false</c> if only CoreCLR can load the file
+		/// </summary>
+		public readonly bool CanMonoLoadIt;
+
+		public WebcilPayload(uint offset, uint length, ulong maxDataEnd, bool canMonoLoadIt) {
+			Offset = offset;
+			Length = length;
+			MaxDataEnd = maxDataEnd;
+			CanMonoLoadIt = canMonoLoadIt;
+		}
+
 	}
 
 	/// <summary>

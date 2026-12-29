@@ -50,8 +50,21 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Runtime reader kind, default is <see cref="CLRRuntimeReaderKind.CLR"/>. It should be
 		/// set to <see cref="CLRRuntimeReaderKind.Mono"/> if it's an obfuscated Mono/Unity assembly.
+		/// <br/>
+		/// <br/>
+		/// If it's an obfuscated Webcil file (<c>.wasm</c>), CoreCLR and Mono can use different data of the same file. An exception
+		/// is thrown if this property or the constructor's <c>runtime</c> parameter wasn't set, else the data that this runtime
+		/// uses is read. Set it to the runtime that the app uses.
 		/// </summary>
-		public CLRRuntimeReaderKind Runtime { get; set; } = CLRRuntimeReaderKind.CLR;
+		public CLRRuntimeReaderKind Runtime {
+			get => SpecifiedRuntime ?? CLRRuntimeReaderKind.CLR;
+			set => SpecifiedRuntime = value;
+		}
+
+		/// <summary>
+		/// <see cref="Runtime"/> or <c>null</c> if it wasn't set
+		/// </summary>
+		internal CLRRuntimeReaderKind? SpecifiedRuntime { get; set; }
 
 		/// <summary>
 		/// Method body reader options, default is <see cref="MethodBodyReaderOptions.None"/> (all method

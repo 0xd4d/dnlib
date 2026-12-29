@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -300,9 +301,8 @@ public static class Program {
 				[2, 0, 0x41, 0],
 				// The integer of the address has more than 10 bytes
 				[2, 0, 0x42, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0, 0x0B, 0, 1, 0],
-				// The size of segment 0 is too big, and it has too many bits or bytes
+				// The size of segment 0 is too big, and it has too many bytes
 				[2, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 1, 0],
-				[2, 1, 0x80, 0x80, 0x80, 0x80, 0x10, 1, 0],
 				[2, 1, 0x80, 0x80, 0x80, 0x80, 0x80, 0, 1, 0],
 				// Many segments
 				[0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 1, 0],
@@ -342,41 +342,486 @@ public static class Program {
 			}
 		}
 
+		static byte[] PassiveSegment(byte[] data) => [1, .. WebcilBuilder.GetLeb128((uint)data.Length), .. data];
+		// The address is global.get 0 + offset
+		static byte[] ActiveSegment(byte[] data, byte offset = 0) => [0, 0x23, 0, 0x41, offset, 0x6A, 0x0B, .. WebcilBuilder.GetLeb128((uint)data.Length), .. data];
+		static byte[] CreateSegments(params byte[][] segments) => CreateWasmModule([(byte)segments.Length, .. segments.SelectMany(a => a)]);
+
+		static void CheckSmallModule(byte[] file, CLRRuntimeReaderKind? runtime = null) {
+			using var original = ModuleDefMD.Load(smallImage);
+			using var module = ModuleDefMD.Load(file, new ModuleCreationOptions { SpecifiedRuntime = runtime });
+			CopyPEHeaderValues(original, module);
+			ModuleComparer.AssertEqual(original, module);
+		}
+
+		static readonly byte[] payload0 = WebcilBuilder.CreatePayload(smallImage, version: 0);
+		static readonly byte[] payload1 = WebcilBuilder.CreatePayload(smallImage, version: 1);
+		static readonly byte[] sizeData = [1, 2, 3, 4];
+
 		[Fact]
-		public void SectionWithDataAfterThePayloadIsCut() {
-			var payload = WebcilBuilder.CreatePayload(smallImage, version: 0);
+		public void IntegerWithTooManyBits() {
+			// Mono ignores the bits that don't fit in 32 bits
+			var size = WebcilBuilder.GetLeb128((uint)payload0.Length, 5);
+			size[4] |= 0x70;
+			CheckSmallModule(CreateWasmModule([2, .. PassiveSegment(sizeData), 1, .. size, .. payload0]));
+			CheckSmallModule(CreateWasmModule([0x82, 0x80, 0x80, 0x80, 0x10, .. PassiveSegment(sizeData), .. PassiveSegment(payload0)]));
+			// Mono doesn't allow 6 bytes
+			GetError(CreateWasmModule([2, .. PassiveSegment(sizeData), 1, 0x80, 0x80, 0x80, 0x80, 0x80, 0, .. payload0]));
+		}
+
+		[Theory]
+		[InlineData(0U)]
+		[InlineData(3U)]
+		[InlineData(100U)]
+		[InlineData(0x7FFFFFFFU)]
+		[InlineData(0xFFFFFFFFU)]
+		public void MonoIgnoresTheSizeOfTheSegment(uint size) {
+			CheckSmallModule(CreateWasmModule([2, .. PassiveSegment(sizeData), 1, .. WebcilBuilder.GetLeb128(size), .. payload0]));
+			// The size of the data section
+			CheckSmallModule([.. wasmHeader, 11, 0, 2, .. PassiveSegment(sizeData), 1, .. WebcilBuilder.GetLeb128(size), .. payload0]);
+		}
+
+		[Fact]
+		public void MonoReadsSectionDataAfterTheSegment() {
+			int headerSize = 28 + payload0[8] * 16;
+			byte[] headers = [.. payload0.Take(headerSize)];
+			byte[] middle = [0, .. WebcilBuilder.GetLeb128((uint)(payload0.Length - headerSize + 2), 5), 1, (byte)'a'];
+			for (int i = 28 + 12; i < headerSize; i += 16)
+				LittleEndian.GetBytes(LittleEndian.ToInt32(headers, i) + middle.Length).CopyTo(headers, i);
+			// The data is in a custom section after the data section. CoreCLR's module could copy anything.
+			byte[] file = [.. CreateSegments(PassiveSegment(sizeData), PassiveSegment(headers)), .. middle, .. payload0.Skip(headerSize)];
+			CheckSplitError(file, canMonoLoadIt: true);
+			CheckSmallModule(file, CLRRuntimeReaderKind.Mono);
+		}
+
+		[Fact]
+		public void PayloadIsInAnySegment() {
+			foreach (var payload in new[] { payload0, payload1 }) {
+				foreach (var create in new Func<byte[], byte[]>[] { PassiveSegment, a => ActiveSegment(a) }) {
+					CheckSmallModule(CreateSegments(create(payload)));
+					CheckSmallModule(CreateSegments(create(payload), create(sizeData)));
+					CheckSmallModule(CreateSegments(create(sizeData), create(payload)));
+					CheckSmallModule(CreateSegments(create(sizeData), create([]), create(payload), create(sizeData)));
+				}
+			}
+			var bundle = WebcilBuilder.CreateBundlePayload(new KeyValuePair<string, byte[]>("a.dll", payload1));
+			Assert.Contains("bundle", GetError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(sizeData), PassiveSegment(bundle))), StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public void MoreThanOnePayloadIsAnError() {
+			const string message = "more than one Webcil payload";
+			byte[] fake = [.. payload1.Take(4)];
+			var bundle = WebcilBuilder.CreateBundlePayload(new KeyValuePair<string, byte[]>("a.dll", payload1));
+			foreach (var create in new Func<byte[], byte[]>[] { PassiveSegment, a => ActiveSegment(a) }) {
+				// A bundle isn't used if there's a payload
+				CheckSmallModule(CreateSegments(create(bundle), create(payload0)));
+				CheckSmallModule(CreateSegments(create(payload0), create(sizeData), create(bundle)));
+				foreach (var other in new[] { fake, payload0 }) {
+					Assert.Contains(message, GetError(CreateSegments(create(other), create(payload0))), StringComparison.Ordinal);
+					Assert.Contains(message, GetError(CreateSegments(create(payload0), create(other))), StringComparison.Ordinal);
+					Assert.Contains(message, GetError(CreateSegments(create(sizeData), create(payload0), create(sizeData), create(other))), StringComparison.Ordinal);
+				}
+			}
+			// Mono ignores the size of segment 1
+			Assert.Contains(message, GetError(CreateWasmModule([2, .. PassiveSegment(fake), 1, 0, .. payload0])), StringComparison.Ordinal);
+			// It has no payload if it's not segment 1 of Mono's layout
+			CheckSmallModule(CreateWasmModule([3, .. PassiveSegment(payload0), 1, 0, .. PassiveSegment([.. fake.Take(3)])]));
+			// The size of segment 0 is wrong: Mono adds it to a 32-bit address and finds segment 1 somewhere else
+			foreach (uint size in new[] { 0x7FFFFFFFU, 0xFFFFF000 })
+				GetError(CreateWasmModule([2, 1, .. WebcilBuilder.GetLeb128(size), .. payload0, .. PassiveSegment(payload0)]));
+			// It's not known what's in an invalid segment
+			GetError(CreateWasmModule([3, .. PassiveSegment(sizeData), .. PassiveSegment(payload0), 3, .. payload0]));
+			// But the other segments of a truncated file are missing
+			CheckSmallModule(CreateWasmModule([3, .. PassiveSegment(sizeData), .. PassiveSegment(payload0)]));
+		}
+
+		static void CheckSplitError(byte[] file, bool canMonoLoadIt) {
+			new PEImage(file).Dispose();
+			foreach (var runtime in new CLRRuntimeReaderKind?[] { null, CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+				if (canMonoLoadIt && runtime == CLRRuntimeReaderKind.Mono)
+					continue;
+				var message = Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(file, new ModuleCreationOptions { SpecifiedRuntime = runtime })).Message;
+				Assert.Contains("payload isn't complete", message, StringComparison.Ordinal);
+				Assert.Equal(canMonoLoadIt, message.Contains("set ModuleCreationOptions.Runtime to CLRRuntimeReaderKind.Mono"));
+			}
+		}
+
+		[Fact]
+		public void SplitPayloadIsAnError() {
+			foreach (var payload in new[] { payload0, payload1 }) {
+				foreach (int length in new[] { 100, 1000, payload.Length - 1 }) {
+					byte[] start = [.. payload.Take(length)], end = [.. payload.Skip(length)];
+					CheckSplitError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(start), PassiveSegment(end)), canMonoLoadIt: false);
+					CheckSplitError(CreateSegments(ActiveSegment(sizeData), ActiveSegment(start), ActiveSegment(end, 100)), canMonoLoadIt: false);
+					CheckSplitError(CreateSegments(ActiveSegment(start), ActiveSegment(end, 100)), canMonoLoadIt: false);
+					CheckSplitError(CreateSegments(PassiveSegment(start), PassiveSegment(end)), canMonoLoadIt: false);
+					// Mono only reads the file if both segments are passive
+					CheckSplitError(CreateSegments(ActiveSegment(sizeData), ActiveSegment(start)), canMonoLoadIt: false);
+					CheckSplitError(CreateSegments(ActiveSegment(sizeData), PassiveSegment(start)), canMonoLoadIt: false);
+					CheckSplitError(CreateSegments(PassiveSegment(sizeData), ActiveSegment(start)), canMonoLoadIt: false);
+
+					// Mono reads the bytes after segment 1. The other bytes can be in segment 0 and its size doesn't matter.
+					foreach (var segment0 in new[] { sizeData, end, [.. end.Skip(1)], new byte[payload.Length * 2] }) {
+						byte[] file = [.. CreateSegments(PassiveSegment(segment0), PassiveSegment(start)), .. end];
+						CheckSplitError(file, canMonoLoadIt: true);
+						CheckSmallModule(file, CLRRuntimeReaderKind.Mono);
+						// An engine doesn't load the file if the last segment doesn't end at the end of the data section
+						CheckSmallModule(CreateWasmModule([2, .. PassiveSegment(segment0), 1, .. WebcilBuilder.GetLeb128((uint)length), .. payload]));
+					}
+				}
+
+				// A section without data in the file that is bigger than segment 0
+				var bigPayload = AddSections(payload, [[0, 0x900000, 0x100000, 0x80000]]);
+				CheckSplitError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(bigPayload)), canMonoLoadIt: true);
+				CheckSmallModule(CreateSegments(PassiveSegment(sizeData), PassiveSegment(bigPayload)), CLRRuntimeReaderKind.Mono);
+			}
+			// A section with data that ends after 4 GB
+			var bigSection = (byte[])payload1.Clone();
+			LittleEndian.GetBytes(0xFFFFFFF0).CopyTo(bigSection, 32 + (bigSection[8] - 1) * 16 + 8);
+			CheckSplitError(CreateSegments(ActiveSegment(bigSection)), canMonoLoadIt: false);
+			// The file is truncated: it's not known if there was more data
+			byte[] truncated = CreateSegments(PassiveSegment(sizeData), PassiveSegment(sizeData), PassiveSegment(bigSection));
+			LittleEndian.GetBytes(0x1000).CopyTo(truncated, truncated.Length - bigSection.Length + 32 + (bigSection[8] - 1) * 16 + 8);
+			CheckSmallModule([.. truncated.Take(truncated.Length - 1)]);
+			// A section without data
+			var noData = WebcilBuilder.CreatePayload(smallImage, version: 1, addRelocations: true);
+			int lastSection = 32 + (noData[8] - 1) * 16;
+			LittleEndian.GetBytes(0).CopyTo(noData, lastSection + 8);
+			LittleEndian.GetBytes(0xFFFFFFFF).CopyTo(noData, lastSection + 12);
+			CheckSmallModule(CreateSegments(ActiveSegment(noData)));
+		}
+
+		[Fact]
+		public void SectionWithDataAfterTheFileIsCut() {
+			var payload = (byte[])payload0.Clone();
 			// SizeOfRawData of the last section
 			int lastSection = 28 + (payload[8] - 1) * 16;
 			LittleEndian.GetBytes(0xFFFFFFFF).CopyTo(payload, lastSection + 8);
-			using (var peImage = new PEImage(WebcilBuilder.Wrap(payload, WebcilWrapper.Version0))) {
+			foreach (var wrapper in new[] { WebcilWrapper.None, WebcilWrapper.Version0 }) {
+				var file = WebcilBuilder.Wrap(payload, wrapper);
+				using var peImage = new PEImage(file);
 				var section = peImage.ImageSectionHeaders[peImage.ImageSectionHeaders.Count - 1];
-				Assert.Equal((uint)payload.Length - LittleEndian.ToUInt32(payload, lastSection + 12), section.SizeOfRawData);
+				Assert.Equal((uint)file.Length - section.PointerToRawData, section.SizeOfRawData);
 			}
 			// PointerToRawData
-			LittleEndian.GetBytes(0xFFFFFFFF).CopyTo(payload, lastSection + 12);
+			LittleEndian.GetBytes(0x10000000).CopyTo(payload, lastSection + 8);
+			LittleEndian.GetBytes(0x10000000).CopyTo(payload, lastSection + 12);
 			using (var peImage = new PEImage(WebcilBuilder.Wrap(payload, WebcilWrapper.Version0))) {
 				var section = peImage.ImageSectionHeaders[peImage.ImageSectionHeaders.Count - 1];
 				Assert.Equal(0U, section.SizeOfRawData);
-				Assert.Equal(0U, section.VirtualSize);
 				Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress));
+			}
+		}
+
+		[Fact]
+		public void SectionDataBeforeThePayloadIsAnError() {
+			// Mono adds the 32-bit integers, and the address of the data can be before the payload
+			const string message = "address of a section's data";
+			foreach (var (rawSize, rawPointer) in new[] { (0x200U, 0xFFFFFF00U), (0x200U, 0x80000000U), (0x70000000U, 0x70000000U), (0xF0000000U, 0U) }) {
+				foreach (var payload in new[] { payload0, payload1 }) {
+					var file = AddSections(payload, [[0x100, 0x1000, rawSize, rawPointer]]);
+					Assert.Contains(message, GetError(file), StringComparison.Ordinal);
+					Assert.Contains(message, GetError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(file))), StringComparison.Ordinal);
+				}
+			}
+			CheckSmallModule(AddSections(payload0, [[0x100, 0x1000, 0, 0xFFFFFF00]]));
+		}
+
+		// Adds sections before the other sections: VirtualSize, VirtualAddress, SizeOfRawData, PointerToRawData
+		static byte[] AddSections(byte[] payload, uint[][] sections) {
+			int headerSize = payload[4] == 0 ? 28 : 32;
+			int count = payload[8], extraSize = sections.Length * 16;
+			byte[] newPayload = [
+				.. payload.Take(headerSize), .. sections.SelectMany(a => a.SelectMany(b => LittleEndian.GetBytes(b))), .. payload.Skip(headerSize),
+			];
+			LittleEndian.GetBytes((ushort)(count + sections.Length)).CopyTo(newPayload, 8);
+			for (int i = 0; i < count; i++) {
+				int offset = headerSize + extraSize + i * 16 + 12;
+				LittleEndian.GetBytes(LittleEndian.ToInt32(newPayload, offset) + extraSize).CopyTo(newPayload, offset);
+			}
+			return newPayload;
+		}
+
+		// The PE image can be created: the runtime is only known when the metadata is created
+		static void CheckOverlapError(byte[] file) {
+			new PEImage(file).Dispose();
+			var message = Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(file)).Message;
+			Assert.Contains("Mono don't use the same data", message, StringComparison.Ordinal);
+			Assert.Contains("ModuleCreationOptions.Runtime", message, StringComparison.Ordinal);
+			Assert.Contains("CLRRuntimeReaderKind.CLR", message, StringComparison.Ordinal);
+			Assert.Contains("CLRRuntimeReaderKind.Mono", message, StringComparison.Ordinal);
+		}
+
+		// Two sections have the same RVA: Mono uses the first one and the CLR the second one. Only one of them has an entry point,
+		// and the timestamp of its first debug directory entry is 1.
+		internal static byte[] CreateFileWithTwoSections(int version, bool monoHasEntryPoint) {
+			var payload = WebcilBuilder.CreatePayload(smallExeImage, version);
+			int section = version == 0 ? 28 : 32;
+			uint virtualSize = LittleEndian.ToUInt32(payload, section), rva = LittleEndian.ToUInt32(payload, section + 4);
+			uint size = LittleEndian.ToUInt32(payload, section + 8), offset = LittleEndian.ToUInt32(payload, section + 12);
+			byte[] data = [.. payload.Skip((int)offset).Take((int)size)];
+			var otherData = (byte[])data.Clone();
+			LittleEndian.GetBytes(1).CopyTo(data, (int)(LittleEndian.ToUInt32(payload, 20) - rva) + 4);
+			LittleEndian.GetBytes(0).CopyTo(otherData, (int)(LittleEndian.ToUInt32(payload, 12) - rva) + 20);
+			uint end = (uint)payload.Length + 32;
+			// Offset 0 of the first section must be the same: it has a virtual size of 1
+			uint[] first = [1, rva, size, monoHasEntryPoint ? end : end + size], second = [virtualSize, rva, size, monoHasEntryPoint ? end + size : end];
+			return [.. AddSections(payload, [first, second]), .. data, .. otherData];
+		}
+
+		[Fact]
+		public void RuntimeSelectsTheSection() {
+			foreach (int version in new[] { 0, 1 }) {
+				foreach (bool monoHasEntryPoint in new[] { false, true }) {
+					var file = CreateFileWithTwoSections(version, monoHasEntryPoint);
+					CheckOverlapError(file);
+					CheckOverlapError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(file)));
+					Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(new PEImage(file)));
+					Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(file, new ModuleCreationOptions(new ModuleContext())));
+					using (var peImage = new PEImage(file)) {
+						Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage));
+						Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, verify: false));
+					}
+
+					using var directory = new TempDirectory();
+					var path = directory.GetPath("Test.wasm");
+					File.WriteAllBytes(path, file);
+					foreach (var runtime in new[] { CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+						bool hasEntryPoint = runtime == CLRRuntimeReaderKind.Mono == monoHasEntryPoint;
+						void Check(ModuleDefMD module) {
+							Assert.Equal(hasEntryPoint ? ModuleKind.Console : ModuleKind.Dll, module.Kind);
+							Assert.Equal(hasEntryPoint, module.EntryPoint is not null);
+							Assert.Equal(hasEntryPoint, module.Metadata.PEImage.ImageDebugDirectories[0].TimeDateStamp == 1);
+							Assert.NotEmpty(module.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body!.Instructions);
+							module.Dispose();
+						}
+						Check(ModuleDefMD.Load(file, new ModuleCreationOptions(runtime)));
+						Check(ModuleDefMD.Load(path, new ModuleCreationOptions { Runtime = runtime }));
+						Check(ModuleDefMD.Load(CreateSegments(PassiveSegment(sizeData), PassiveSegment(file)), new ModuleCreationOptions(null, runtime)));
+						// The CLR's rule is used before the runtime is known
+						var peImage = new PEImage(file);
+						Assert.Equal(!monoHasEntryPoint, peImage.ImageDebugDirectories[0].TimeDateStamp == 1);
+						Assert.Equal(!monoHasEntryPoint, (peImage.ImageNTHeaders.FileHeader.Characteristics & Characteristics.Dll) == 0);
+						Check(ModuleDefMD.Load(peImage, new ModuleCreationOptions(runtime)));
+
+						foreach (bool verify in new[] { false, true }) {
+							using var metadata = MetadataFactory.CreateMetadata(new PEImage(file), runtime, verify);
+							Assert.Equal(hasEntryPoint, metadata.ImageCor20Header.EntryPointToken_or_RVA != 0);
+						}
+						using (var metadata = MetadataFactory.CreateMetadata(new PEImage(file), runtime))
+							Assert.Equal(hasEntryPoint, metadata.ImageCor20Header.EntryPointToken_or_RVA != 0);
+					}
+				}
+			}
+		}
+
+		[Fact]
+		public void RuntimeIsOnlySetIfTheCallerSetsIt() {
+			var options = new ModuleCreationOptions(new ModuleContext());
+			Assert.Equal(CLRRuntimeReaderKind.CLR, options.Runtime);
+			Assert.Null(options.SpecifiedRuntime);
+			// The other modules of an assembly
+			using (var module = ModuleDefMD.Load(payload0, options))
+				Assert.Null(module.SpecifiedRuntime);
+			options.Runtime = CLRRuntimeReaderKind.CLR;
+			Assert.Equal(CLRRuntimeReaderKind.CLR, options.SpecifiedRuntime);
+			using (var module = ModuleDefMD.Load(payload0, options))
+				Assert.Equal(CLRRuntimeReaderKind.CLR, module.SpecifiedRuntime);
+		}
+
+		[Theory]
+		[InlineData(1)]
+		[InlineData(40)]
+		// Mono has no limit, the CLR has (16)
+		[InlineData(65000)]
+		public void OverlappingSections(int count) {
+			foreach (var payload in new[] { payload0, payload1 }) {
+				int version = payload[4];
+				// They have the RVAs of the first section
+				uint rva = LittleEndian.ToUInt32(payload, (version == 0 ? 28 : 32) + 4);
+				uint[][] Create(uint virtualSize, uint rawSize) => [.. Enumerable.Repeat(new[] { virtualSize, rva, rawSize, 0U }, count)];
+
+				// The runtimes find no data in these sections: no data, and Mono's 32-bit addition wraps around
+				CheckSmallModule(AddSections(payload, Create(0x2000, 0)));
+				CheckSmallModule(AddSections(payload, Create(0, 0xFFFFFFFF)));
+				CheckSmallModule(AddSections(payload, Create(0, 0U - rva)));
+				foreach (uint rawSize in new[] { 0xFFFFFFFF, 0U - rva }) {
+					using var module = ModuleDefMD.Load(AddSections(payload, Create(0x2000, rawSize)), new ModuleCreationOptions(CLRRuntimeReaderKind.Mono));
+					Assert.Equal("TestAssembly", module.Assembly!.Name);
+				}
+
+				// Only Mono uses the data that isn't in the section's virtual size
+				foreach (uint virtualSize in new uint[] { 0, 1 }) {
+					foreach (uint rawSize in new[] { 0x400U, 0x70000000U }) {
+						var file = AddSections(payload, Create(virtualSize, rawSize));
+						CheckOverlapError(file);
+						if (rawSize != 0x400)
+							continue;
+						CheckOverlapError(CreateSegments(PassiveSegment(sizeData), PassiveSegment(file)));
+						// It has too many segments for Mono
+						CheckSmallModule(CreateSegments(PassiveSegment(sizeData), PassiveSegment(sizeData), PassiveSegment(file)));
+					}
+				}
+				// The rest of the section is somewhere else: the result only changes after the virtual size
+				uint sectionData = LittleEndian.ToUInt32(payload, (version == 0 ? 28 : 32) + 12) + (uint)count * 16;
+				CheckOverlapError(AddSections(payload, [[0x10, rva, 0x10, sectionData], .. Create(1, 0x400)]));
+				// It only changes at the start of the real section
+				CheckOverlapError(AddSections(payload, [[1, rva - 0x100, 0x500, 0]]));
+				// It only changes after the raw data of the first section
+				CheckOverlapError(AddSections(payload, [[1, rva, 0x10, LittleEndian.ToUInt32(payload, (version == 0 ? 28 : 32) + 12) + 32], [1, rva, 0x400, 0]]));
+				// Both find the same data
+				CheckSmallModule(AddSections(payload, [.. Create(1, 0x400).Select(a => new[] { a[0], a[1], a[2], sectionData })]));
+				// Both use the first section
+				using (var peImage = new PEImage(AddSections(payload, Create(0x400, 0x400))))
+					Assert.Equal((FileOffset)8, peImage.ToFileOffset((RVA)rva + 8));
+				// It has the RVA but the data isn't in the file: the data of the other section isn't used
+				using (var peImage = new PEImage(AddSections(payload, [.. Create(0x400, 0x400).Select(a => new[] { a[0], a[1], a[2], 0x10000000U })])))
+					Assert.Equal((FileOffset)0, peImage.ToFileOffset((RVA)rva + 8));
+			}
+		}
+
+		[Fact]
+		public void EverythingCanContinueAfterTheDataOfASection() {
+			using var original = new PEImage(smallImage);
+			foreach (var payload in new[] { payload0, payload1 }) {
+				int section = payload[4] == 0 ? 28 : 32;
+				uint rva = LittleEndian.ToUInt32(payload, section + 4), size = LittleEndian.ToUInt32(payload, section + 8), data = LittleEndian.ToUInt32(payload, section + 12);
+				// The first section only has the first bytes but it has a bigger virtual size. The .NET header, a method, the metadata
+				// or a resource can start there, and the rest of it is the next bytes of the file.
+				for (uint rawSize = 4; rawSize < size; rawSize += 4) {
+					var file = AddSections(payload, [[size, rva, rawSize, data + 16]]);
+					CheckSmallModule(file);
+					using var peImage = new PEImage(file);
+					Assert.Equal(original.ImageDebugDirectories.Count, peImage.ImageDebugDirectories.Count);
+				}
+			}
+		}
+
+		[Fact]
+		public void DataContinuesInTheFileAndNotInTheNextSection() {
+			foreach (var payload in new[] { payload0, payload1 }) {
+				int section = payload[4] == 0 ? 28 : 32;
+				uint rva = LittleEndian.ToUInt32(payload, section + 4), data = LittleEndian.ToUInt32(payload, section + 12);
+				using var original = ModuleDefMD.Load(payload);
+				uint resource = (uint)original.Metadata.ImageCor20Header.Resources.VirtualAddress - rva;
+				uint field = (uint)original.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA).RVA - rva;
+				// The data of the first section ends after the size of the resource or after the first bytes of the field. The next
+				// section has other data.
+				foreach (uint size in new[] { resource + 4, field + 4 }) {
+					using var module = ModuleDefMD.Load(AddSections(payload, [[size, rva, size, data + 32], [8, rva + size, 8, 0]]));
+					Assert.Equal(resourceData, module.Resources.FindEmbeddedResource("Resource")!.CreateReader().ToArray());
+					Assert.Equal(Enumerable.Range(1, 17).Select(a => (byte)a), module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA).InitialValue);
+				}
+			}
+		}
+
+		[Fact]
+		public void OnlyMonoReadsTheBytesAfterTheSegment() {
+			foreach (var payload in new[] { payload0, payload1 }) {
+				int section = payload[4] == 0 ? 28 : 32;
+				uint rva = LittleEndian.ToUInt32(payload, section + 4), data = LittleEndian.ToUInt32(payload, section + 12);
+				uint fieldRva, methodRva, resourceRva;
+				using (var original = ModuleDefMD.Load(payload)) {
+					fieldRva = (uint)original.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA).RVA;
+					methodRva = (uint)original.Find("Program", isReflectionName: true)!.FindMethod("Main")!.RVA;
+					resourceRva = (uint)original.Metadata.ImageCor20Header.Resources.VirtualAddress;
+				}
+				// The first bytes of something are the last bytes of the segment. No section has data after the segment.
+				byte[] Create(uint itemRva, uint size) {
+					var item = payload.Skip((int)(data + itemRva - rva)).ToArray();
+					byte[] newPayload = [.. AddSections(payload, [[size, itemRva, size, (uint)payload.Length + 16]]), .. item.Take((int)size)];
+					return [.. CreateSegments(PassiveSegment(sizeData), PassiveSegment(newPayload)), .. item.Skip((int)size)];
+				}
+				foreach (var runtime in new CLRRuntimeReaderKind?[] { null, CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+					bool isMono = runtime == CLRRuntimeReaderKind.Mono;
+					var options = new ModuleCreationOptions { SpecifiedRuntime = runtime };
+					using (var module = ModuleDefMD.Load(Create(fieldRva, 4), options)) {
+						var field = module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA);
+						Assert.Equal(isMono ? Enumerable.Range(1, 17).Select(a => (byte)a) : null, field.InitialValue);
+						if (!isMono)
+							Assert.Equal(4U, module.Metadata.PEImage.CreateReader(field.RVA).Length);
+					}
+					using (var module = ModuleDefMD.Load(Create(methodRva, 13), options))
+						Assert.Equal(isMono, module.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body!.Instructions.Count > 1);
+					using (var module = ModuleDefMD.Load(Create(resourceRva, 4), options))
+						Assert.Equal(isMono, module.Resources.FindEmbeddedResource("Resource")!.CreateReader().Length == resourceData.Length);
+				}
+				// The section headers
+				byte[] file = [.. CreateSegments(PassiveSegment(sizeData), PassiveSegment([.. payload.Take(section + 16)])), .. payload.Skip(section + 16)];
+				CheckSplitError(file, canMonoLoadIt: true);
+			}
+		}
+
+		[Fact]
+		public void NoZerosAfterTheDataOfASection() {
+			foreach (var original in new[] { payload0, payload1 }) {
+				var payload = original;
+				int sections = payload[4] == 0 ? 28 : 32;
+				uint rva, data;
+				using (var module = ModuleDefMD.Load(payload)) {
+					rva = (uint)module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA).RVA;
+					data = rva - LittleEndian.ToUInt32(payload, sections + 4);
+				}
+				// A new first section ends 4 bytes after the start of the field's data, but its virtual size is bigger
+				uint oldData = LittleEndian.ToUInt32(payload, sections + 12);
+				var newFile = AddSections(original, [[0x800, rva - data, data + 4, oldData + 16]]);
+				using (var module = ModuleDefMD.Load(newFile)) {
+					var field = module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA);
+					Assert.Equal(Enumerable.Range(1, 17).Select(a => (byte)a), field.InitialValue);
+				}
+				// Nothing is after the data of the last section
+				var last = AddSections(original, []);
+				int lastSection = sections + (last[8] - 1) * 16;
+				LittleEndian.GetBytes(0x10000).CopyTo(last, lastSection);
+				uint end = LittleEndian.ToUInt32(last, lastSection + 4) + LittleEndian.ToUInt32(last, lastSection + 8);
+				using (var module = ModuleDefMD.Load(last)) {
+					Assert.NotNull(module.ReadDataAt((RVA)end - 4, 4));
+					Assert.Null(module.ReadDataAt((RVA)end - 4, 5));
+					Assert.Null(module.ReadDataAt((RVA)end, 1));
+					Assert.Null(module.ReadDataAt(0, 1));
+					Assert.Null(module.ReadDataUpToNextItem((RVA)end));
+				}
+				// The code of a method ends after the end of the file
+				using (var module = ModuleDefMD.Load(original)) {
+					var method = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
+					Assert.NotEmpty(method.Body!.Instructions);
+					int offset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
+					byte[] cutMethod = [.. AddSections(original, [[0x1000, (uint)method.RVA, 16, (uint)original.Length + 16]]), .. original.Skip(offset).Take(16)];
+					using var cutModule = ModuleDefMD.Load(cutMethod);
+					Assert.Empty(cutModule.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body!.Instructions);
+				}
+				// It's not the data of the next segment
+				using (var module = ModuleDefMD.Load(CreateSegments(ActiveSegment(last), ActiveSegment(new byte[100]))))
+					Assert.Null(module.ReadDataAt((RVA)end - 4, 5));
+			}
+		}
+
+		[Fact]
+		public void VirtualSizeIsTooSmall() {
+			// Mono ignores it
+			foreach (uint virtualSize in new uint[] { 0, 1 }) {
+				foreach (var original in new[] { payload0, payload1 }) {
+					var payload = (byte[])original.Clone();
+					for (int i = 0; i < payload[8]; i++)
+						LittleEndian.GetBytes(virtualSize).CopyTo(payload, (payload[4] == 0 ? 28 : 32) + i * 16);
+					CheckSmallModule(payload);
+					using var module = ModuleDefMD.Load(payload);
+					var field = module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA);
+					Assert.Equal((byte)1, module.ReadDataUpToNextItem(field.RVA)![0]);
+					// The CLR doesn't, and Mono can't load a file with 3 segments
+					Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(CreateSegments(PassiveSegment(sizeData), PassiveSegment(sizeData), PassiveSegment(payload))));
+				}
 			}
 		}
 
 		[Fact]
 		public void MoreThan16SectionsCanBeRead() {
 			// The CLR has a limit, Mono doesn't
-			var payload = WebcilBuilder.CreatePayload(smallImage, version: 0);
-			int count = payload[8];
-			const int extraSections = 40;
-			var newPayload = payload.Take(28 + count * 16).Concat(new byte[extraSections * 16]).Concat(payload.Skip(28 + count * 16)).ToArray();
-			newPayload[8] = (byte)(count + extraSections);
-			for (int i = 0; i < count; i++) {
-				int offset = 28 + i * 16 + 12;
-				LittleEndian.GetBytes(LittleEndian.ToInt32(newPayload, offset) + extraSections * 16).CopyTo(newPayload, offset);
-			}
-			using var original = ModuleDefMD.Load(payload);
-			using var module = ModuleDefMD.Load(newPayload);
-			ModuleComparer.AssertEqual(original, module);
+			var sections = new uint[40][];
+			for (int i = 0; i < sections.Length; i++)
+				sections[i] = new uint[4];
+			CheckSmallModule(AddSections(payload0, sections));
 		}
 
 		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]

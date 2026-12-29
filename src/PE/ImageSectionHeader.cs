@@ -96,6 +96,22 @@ namespace dnlib.PE {
 		}
 
 		/// <summary>
+		/// <see cref="SizeOfRawData"/> in a Webcil file. It can be bigger than the data that is in the file.
+		/// </summary>
+		internal readonly uint WebcilSizeOfRawData;
+
+		/// <summary>
+		/// End of the section's data in a Webcil file, relative to the start of the payload. It's 0 if it has no data.
+		/// </summary>
+		internal readonly ulong WebcilDataEnd;
+
+		/// <summary>
+		/// <c>true</c> if Mono never finds the section: it adds the address and the size (32 bits) and the result wraps around.
+		/// See mono: metadata/image.c / mono_cli_rva_image_map()
+		/// </summary>
+		internal bool IsIgnoredByMono => (ulong)VirtualAddress + WebcilSizeOfRawData > uint.MaxValue;
+
+		/// <summary>
 		/// Constructor. Reads a section header of a Webcil file.
 		/// </summary>
 		/// <param name="reader">Reader pointing to the start of this section</param>
@@ -107,16 +123,15 @@ namespace dnlib.PE {
 			DisplayName = string.Empty;
 			VirtualSize = reader.ReadUInt32();
 			VirtualAddress = (RVA)reader.ReadUInt32();
-			SizeOfRawData = reader.ReadUInt32();
-			// It's relative to the start of the payload
-			uint dataOffset = Math.Min(reader.ReadUInt32(), payloadLength);
-			PointerToRawData = payloadOffset + dataOffset;
+			WebcilSizeOfRawData = reader.ReadUInt32();
+			uint dataOffset = reader.ReadUInt32();
 			SetEndoffset(ref reader);
-			// The section doesn't have the data that isn't in the payload, eg. the file is truncated
-			if (SizeOfRawData > payloadLength - dataOffset) {
-				SizeOfRawData = payloadLength - dataOffset;
-				VirtualSize = Math.Min(VirtualSize, SizeOfRawData);
-			}
+			WebcilDataEnd = WebcilSizeOfRawData == 0 ? 0 : (ulong)dataOffset + WebcilSizeOfRawData;
+			// It's relative to the start of the payload. The section doesn't have the data that isn't in the payload, eg. the
+			// file is truncated.
+			dataOffset = Math.Min(dataOffset, payloadLength);
+			PointerToRawData = payloadOffset + dataOffset;
+			SizeOfRawData = Math.Min(WebcilSizeOfRawData, payloadLength - dataOffset);
 		}
 
 		static string ToString(byte[] name) {

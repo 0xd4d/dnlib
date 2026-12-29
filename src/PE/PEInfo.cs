@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.IO;
 
@@ -13,12 +15,12 @@ namespace dnlib.PE {
 		/// <summary>
 		/// Returns the DOS header
 		/// </summary>
-		public ImageDosHeader ImageDosHeader { get; }
+		public ImageDosHeader ImageDosHeader { get; private set; }
 
 		/// <summary>
 		/// Returns the NT headers
 		/// </summary>
-		public ImageNTHeaders ImageNTHeaders { get; }
+		public ImageNTHeaders ImageNTHeaders { get; private set; }
 
 		/// <summary>
 		/// Returns the section headers
@@ -81,29 +83,37 @@ namespace dnlib.PE {
 		/// Constructor. Reads the headers of a Webcil payload.
 		/// </summary>
 		/// <param name="reader">Reader of the whole file</param>
-		/// <param name="payloadOffset">File offset of the payload</param>
-		/// <param name="payloadLength">Length of the payload</param>
-		public PEInfo(DataReader reader, uint payloadOffset, uint payloadLength) {
+		/// <param name="payload">The payload</param>
+		public PEInfo(DataReader reader, WebcilPayload payload) {
 			IsWebcil = true;
-			WebcilPayloadOffset = payloadOffset;
-			WebcilPayloadLength = payloadLength;
+			WebcilPayloadOffset = payload.Offset;
+			webcilPayload = payload;
+			InitializeWebcilPayloadLength();
 
-			var headerReader = reader.Slice(payloadOffset, payloadLength);
-			var header = new WebcilHeader(ref headerReader);
+			var headerReader = reader.Slice(payload.Offset, payload.Length);
+			webcilHeader = new WebcilHeader(ref headerReader);
 			// The CLR only allows 16 sections, Mono doesn't check it
-			var sections = new List<ImageSectionHeader>(Math.Min((int)header.NumberOfSections, 0x20));
-			for (int i = 0; i < header.NumberOfSections; i++)
-				sections.Add(new ImageSectionHeader(ref headerReader, payloadOffset, payloadLength));
+			var sections = new List<ImageSectionHeader>(Math.Min((int)webcilHeader.NumberOfSections, 0x20));
+			for (int i = 0; i < webcilHeader.NumberOfSections; i++)
+				sections.Add(new ImageSectionHeader(ref headerReader, payload.Offset, payload.Length));
 			ImageSectionHeaders = [.. sections];
+			webcilClrSections = new SectionMap(CreateRanges(a => (uint)a.VirtualAddress, a => Math.Min(a.VirtualSize, a.WebcilSizeOfRawData)));
+			webcilMonoSections = new SectionMap(CreateRanges(a => (uint)a.VirtualAddress, a => a.IsIgnoredByMono ? 0 : a.WebcilSizeOfRawData));
+			canMonoLoadWebcil = payload.CanMonoLoadIt;
+			foreach (var section in ImageSectionHeaders) {
+				isWebcilIncomplete |= section.WebcilDataEnd > payload.MaxDataEnd;
+				// The address of the data wraps around (32 bits) and is before the payload
+				if (section.WebcilDataEnd > int.MaxValue && !section.IsIgnoredByMono)
+					throw new BadImageFormatException("Invalid Webcil file: invalid address of a section's data");
+			}
+			CreateWebcilPEHeaders(reader);
+		}
 
-			WebcilFile.CreatePEHeaders(header, ImageSectionHeaders, isExe: false, out var dosHeader, out var ntHeaders);
+		[MemberNotNull(nameof(ImageDosHeader), nameof(ImageNTHeaders))]
+		void CreateWebcilPEHeaders(DataReader reader) {
+			WebcilFile.CreatePEHeaders(webcilHeader, ImageSectionHeaders, HasManagedEntryPoint(reader, (RVA)webcilHeader.CliHeaderRva), out var dosHeader, out var ntHeaders);
 			ImageDosHeader = dosHeader;
 			ImageNTHeaders = ntHeaders;
-			if (HasManagedEntryPoint(reader, (RVA)header.CliHeaderRva)) {
-				WebcilFile.CreatePEHeaders(header, ImageSectionHeaders, isExe: true, out dosHeader, out ntHeaders);
-				ImageDosHeader = dosHeader;
-				ImageNTHeaders = ntHeaders;
-			}
 		}
 
 		// A Webcil file has no flag that says that it's an EXE
@@ -128,7 +138,11 @@ namespace dnlib.PE {
 		/// <summary>
 		/// Length of the Webcil payload
 		/// </summary>
-		public uint WebcilPayloadLength { get; }
+		public uint WebcilPayloadLength { get; private set; }
+
+		// Only Mono uses the bytes after the segment
+		void InitializeWebcilPayloadLength() =>
+			WebcilPayloadLength = useMonoSections ? webcilPayload.Length : (uint)Math.Min(webcilPayload.Length, webcilPayload.MaxDataEnd);
 
 		// The same checks as in the CLR: the section is after the previous one, in SizeOfImage, and its data is in its memory and in
 		// the file. See coreclr: utilcode/pedecoder.cpp / PEDecoder::CheckSection()
@@ -173,6 +187,8 @@ namespace dnlib.PE {
 		/// <param name="rva">The RVA</param>
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(RVA rva) {
+			if (IsWebcil)
+				return ToWebcilSectionHeader(rva);
 			var section = FindSectionInMemory(rva);
 			if (section is not null && rva - section.VirtualAddress < section.SizeOfRawData)
 				return section;
@@ -181,6 +197,65 @@ namespace dnlib.PE {
 			// a section's raw data isn't in its aligned VirtualSize, so nothing is found here if the CLR can load the file.
 			// See mono: metadata/image.c / mono_cli_rva_image_map()
 			return (IgnoreSectionDataOutsideMemory ? null : FindSectionWithRawData(rva)) ?? section;
+		}
+
+		// The file isn't mapped: there are no zeros after the data of a section
+		ImageSectionHeader? ToWebcilSectionHeader(RVA rva) {
+			int index = useMonoSections ? -1 : webcilClrSections!.GetSectionIndex((uint)rva);
+			// Mono ignores the virtual size
+			if (index < 0 && (useMonoSections || canMonoLoadWebcil))
+				index = webcilMonoSections!.GetSectionIndex((uint)rva);
+			return index < 0 ? null : ImageSectionHeaders[index];
+		}
+
+		readonly WebcilPayload webcilPayload;
+		readonly WebcilHeader webcilHeader;
+		// The first section with the RVA is used if they overlap.
+		// See coreclr: utilcode/webcildecoder.cpp / WebcilDecoder::RvaToSection()
+		readonly SectionMap? webcilClrSections;
+		// See mono: metadata/image.c / mono_cli_rva_image_map()
+		readonly SectionMap? webcilMonoSections;
+		// false if only CoreCLR can load the file
+		readonly bool canMonoLoadWebcil;
+		// true if a section has data after the end of the payload
+		readonly bool isWebcilIncomplete;
+		bool useMonoSections;
+
+		/// <summary>
+		/// Sets the runtime whose rule is used to find the section of an RVA in a Webcil file. By default, it's the CLR's rule.
+		/// It's better to throw than to read other data than the runtime.
+		/// </summary>
+		/// <param name="runtime">The runtime or <c>null</c> if it's not known. It throws if both can load the file but use different data.</param>
+		/// <param name="reader">Reader of the whole file</param>
+		/// <exception cref="BadImageFormatException">It's not known which data is used</exception>
+		internal void InitializeWebcilRuntime(CLRRuntimeReaderKind? runtime, DataReader reader) {
+			const string runtimeProperty = nameof(ModuleCreationOptions) + "." + nameof(ModuleCreationOptions.Runtime);
+			const string monoRuntime = nameof(CLRRuntimeReaderKind) + "." + nameof(CLRRuntimeReaderKind.Mono);
+			// Mono reads the bytes after the segment, but CoreCLR's host runs the module's code
+			if (isWebcilIncomplete && !(canMonoLoadWebcil && runtime == CLRRuntimeReaderKind.Mono))
+				throw new BadImageFormatException("The Webcil payload isn't complete: it's split, or the WebAssembly module's code creates it. Fix the file or load a memory dump of the payload" +
+					(canMonoLoadWebcil ? $", or set {runtimeProperty} to {monoRuntime} if the app uses Mono." : "."));
+			if (runtime is null && canMonoLoadWebcil) {
+				// The result of a rule only changes at these addresses
+				foreach (var section in ImageSectionHeaders) {
+					if (UseSameWebcilData((uint)section.VirtualAddress) && UseSameWebcilData((ulong)section.VirtualAddress + section.VirtualSize) && UseSameWebcilData((ulong)section.VirtualAddress + section.WebcilSizeOfRawData))
+						continue;
+					throw new BadImageFormatException($"The sections of the Webcil file overlap, and CoreCLR and Mono don't use the same data. Set {runtimeProperty} to {nameof(CLRRuntimeReaderKind)}.{nameof(CLRRuntimeReaderKind.CLR)} or {monoRuntime}: the runtime that the app uses.");
+				}
+			}
+			useMonoSections = runtime == CLRRuntimeReaderKind.Mono;
+			InitializeWebcilPayloadLength();
+			CreateWebcilPEHeaders(reader);
+		}
+
+		bool UseSameWebcilData(ulong rva) {
+			if (rva > uint.MaxValue)
+				return true;
+			int clrIndex = webcilClrSections!.GetSectionIndex((uint)rva), monoIndex = webcilMonoSections!.GetSectionIndex((uint)rva);
+			if (clrIndex < 0 || monoIndex < 0 || clrIndex == monoIndex)
+				return true;
+			ImageSectionHeader clrSection = ImageSectionHeaders[clrIndex], monoSection = ImageSectionHeaders[monoIndex];
+			return (long)clrSection.PointerToRawData - (uint)clrSection.VirtualAddress == (long)monoSection.PointerToRawData - (uint)monoSection.VirtualAddress;
 		}
 
 		/// <summary>
@@ -235,11 +310,13 @@ namespace dnlib.PE {
 		volatile SectionMap? sectionFileOffsetMap;
 		volatile SectionRangeFinder? rawDataFinder;
 
-		SectionRange[] CreateRawDataRanges(Func<ImageSectionHeader, uint> getStart) {
+		SectionRange[] CreateRawDataRanges(Func<ImageSectionHeader, uint> getStart) => CreateRanges(getStart, a => a.SizeOfRawData);
+
+		SectionRange[] CreateRanges(Func<ImageSectionHeader, uint> getStart, Func<ImageSectionHeader, uint> getSize) {
 			var ranges = new SectionRange[ImageSectionHeaders.Length];
 			for (int i = 0; i < ranges.Length; i++) {
 				ulong start = getStart(ImageSectionHeaders[i]);
-				ranges[i] = new(start, start + ImageSectionHeaders[i].SizeOfRawData);
+				ranges[i] = new(start, start + getSize(ImageSectionHeaders[i]));
 			}
 			return ranges;
 		}
