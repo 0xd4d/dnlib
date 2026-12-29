@@ -2886,6 +2886,7 @@ namespace dnlib.DotNet
     {
         public dnlib.DotNet.MD.BlobStream BlobStream { get; }
         public dnlib.DotNet.MD.GuidStream GuidStream { get; }
+        public bool HasStrippedILBodies { get; }
         public dnlib.DotNet.MD.Metadata Metadata { get; }
         public dnlib.DotNet.IMethodDecrypter? MethodDecrypter { get; set; }
         public dnlib.DotNet.IStringDecrypter? StringDecrypter { get; set; }
