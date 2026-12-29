@@ -1497,7 +1497,7 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Finds an assembly reference by name. If there's more than one, pick the one with
-		/// the greatest version number.
+		/// the greatest version number. The first one is used if they have the same version number.
 		/// </summary>
 		/// <param name="simpleName">Simple name of assembly (eg. "mscorlib")</param>
 		/// <returns>The found <see cref="AssemblyRef"/> or <c>null</c> if there's no such
@@ -1530,9 +1530,10 @@ namespace dnlib.DotNet {
 				return true;
 			if (newVer is null)
 				return false;
-			Utils.GetRequestedVersionRange(foundVer, out foundVer, out _);
-			Utils.GetRequestedVersionRange(newVer, out newVer, out _);
-			return newVer >= foundVer;
+			Utils.GetRequestedVersionRange(foundVer, out foundVer, out var foundHighest);
+			Utils.GetRequestedVersionRange(newVer, out newVer, out var newHighest);
+			// If they're equal, a version whose numbers all have a value is better, else the first reference is used
+			return newVer != foundVer ? newVer > foundVer : newHighest < foundHighest;
 		}
 
 		ITypeDefOrRef? ISignatureReaderHelper.ResolveTypeDefOrRef(uint codedToken, GenericParamContext gpContext) {

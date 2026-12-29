@@ -68,6 +68,24 @@ namespace dnlib.Tests.Loading {
 			Assert.Equal("System.Runtime 8.0.0.0", GetCoreLibrary(module));
 		}
 
+		// The writer writes the core library reference first. If the last one were used, it'd be another one after every write.
+		[Fact]
+		public void FirstOfTwoReferencesWithTheSameVersionIsUsed() {
+			PublicKeyToken first = contractsToken, second = new("0102030405060708");
+			var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("System.Runtime", "6.0.0.0", second), Reference("System.Runtime", "8.0.0.0", first), Reference("System.Runtime", "8.0.0.0", second));
+			for (int i = 0; i < 3; i++) {
+				Assert.Equal("System.Runtime 8.0.0.0", GetCoreLibrary(module));
+				Assert.Equal(first, module.CorLibTypes.AssemblyRef.PublicKeyOrToken);
+				Assert.Same(module.CorLibTypes.AssemblyRef, module.GetAssemblyRef("System.Runtime"));
+				var stream = new MemoryStream();
+				module.Write(stream);
+				module.Dispose();
+				module = ModuleDefMD.Load(stream.ToArray());
+			}
+			module.Dispose();
+		}
+
 		// Found by mutation testing: a netstandard reference comes before an mscorlib that isn't a known one
 		[Fact]
 		public void NetstandardIsPreferredToAnUnknownMscorlib() {
