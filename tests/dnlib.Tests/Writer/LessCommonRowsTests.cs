@@ -543,6 +543,36 @@ namespace dnlib.Tests.Writer {
 			Assert.All(attributes, a => Assert.StartsWith("System.", a, StringComparison.Ordinal));
 		}
 
+		// Another module's row was added to the Module table if the logger doesn't throw, or if it was only a warning
+		[Fact]
+		public void AFileOnlyHasOneModuleRow() {
+			var otherModule = new ModuleDefUser("Other.netmodule");
+
+			// The attribute isn't written, but its type is
+			const string source = "[assembly: System.Reflection.AssemblyProduct(\"Product\")] class C { }";
+			using var netModule = ModuleDefMD.Load(CSharpCompiler.Compile(source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
+			var ctor = new MemberRefUser(netModule, ".ctor", MethodSig.CreateInstance(netModule.CorLibTypes.Void), new TypeRefUser(netModule, "Ns", "OtherAttribute", otherModule));
+			netModule.GetTypeRefs().First(a => a.HasCustomAttributes).CustomAttributes.Add(new CustomAttribute(ctor));
+			var stream = new MemoryStream();
+			netModule.Write(stream);
+			using (var written = ModuleDefMD.Load(stream.ToArray())) {
+				Assert.Equal(1U, written.TablesStream.ModuleTable.Rows);
+				Assert.DoesNotContain("Ns.OtherAttribute", written.GetTypeRefs().SelectMany(a => a.CustomAttributes).Select(a => a.TypeFullName));
+				written.Write(new MemoryStream());
+				written.NativeWrite(new MemoryStream());
+			}
+
+			var created = new CreatedModule();
+			created.AddField("Field", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other", otherModule)));
+			var logger = new CollectingLogger();
+			stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger, MetadataLogger = logger });
+			Assert.Contains(logger.Messages, a => a.Contains("must be referenced with a ModuleRef", StringComparison.Ordinal));
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(1U, module.TablesStream.ModuleTable.Rows);
+			Assert.Same(module, module.GetTypeRefs().Single(a => a.Name == "Other").ResolutionScope);
+		}
+
 		// .NET Framework can't load the type if the module has no File row
 		[Fact]
 		public void ANewModuleRefThatIsTheScopeOfATypeHasAFileRow() {

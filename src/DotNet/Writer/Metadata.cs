@@ -3007,8 +3007,11 @@ namespace dnlib.DotNet.Writer {
 				Error("Module is null");
 				return 0;
 			}
-			if (this.module != module)
+			if (this.module != module) {
 				Error("Module '{0}' must be referenced with a ModuleRef, not a ModuleDef.", module);
+				// A file only has one row: this module's. It's also the module that the runtime uses if a TypeRef's scope is a Module row.
+				return 1;
+			}
 			if (moduleDefInfos.TryGetRid(module, out uint rid))
 				return rid;
 			var row = new RawModuleRow(module.Generation,
