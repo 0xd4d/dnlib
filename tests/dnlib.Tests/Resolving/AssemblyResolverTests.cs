@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using dnlib.DotNet;
 using dnlib.TestUtils;
 using Xunit;
@@ -919,6 +920,91 @@ namespace dnlib.Tests.Resolving {
 			var resolver = CreateResolver(libraryDirectory);
 
 			Assert.Null(resolver.Resolve(CreateReference("DnlibTestNotAnAssembly", "1.0.0.0"), sourceModule: null));
+		}
+
+		// Counts how often the search paths of a module are read, they should be cached
+		sealed class CountingResolver : AssemblyResolver {
+			public readonly List<ModuleDef?> Modules = [];
+			public bool KeepModules = true;
+
+			protected override IEnumerable<string> GetModuleSearchPaths(ModuleDef? module) {
+				Modules.Add(KeepModules ? module : null);
+				return base.GetModuleSearchPaths(module);
+			}
+		}
+
+		int ReadCount(CountingResolver resolver, ModuleDef? module) {
+			resolver.Modules.Clear();
+			for (int i = 0; i < 2; i++)
+				Assert.Null(resolver.Resolve(CreateReference("Missing" + (missingIndex++).ToString(System.Globalization.CultureInfo.InvariantCulture), "1.0.0.0"), module));
+			Assert.All(resolver.Modules, a => Assert.Same(module, a));
+			return resolver.Modules.Count;
+		}
+		int missingIndex;
+
+		[Fact]
+		public void SearchPathsOfAModuleAreReadAgainAfterTheResolverWasChanged() {
+			using var module = ModuleDefMD.Load(WriteLibrary("a", LibraryName, "1.0.0.0"));
+			var resolver = new CountingResolver { UseGAC = false };
+			var otherResolver = new CountingResolver { UseGAC = false };
+			foreach (var sourceModule in new[] { module, null }) {
+				Assert.Equal(1, ReadCount(resolver, sourceModule));
+				Assert.Equal(0, ReadCount(resolver, sourceModule));
+
+				resolver.Clear();
+				Assert.Equal(1, ReadCount(resolver, sourceModule));
+				resolver.AddToCache(module);
+				Assert.Equal(0, ReadCount(resolver, sourceModule));
+				resolver.Remove(module);
+				Assert.Equal(1, ReadCount(resolver, sourceModule));
+				resolver.ApplicationBase = directory.GetPath("a");
+				Assert.Equal(1, ReadCount(resolver, sourceModule));
+				resolver.ApplicationBase = null;
+				Assert.Equal(1, ReadCount(resolver, sourceModule));
+				Assert.Equal(0, ReadCount(resolver, sourceModule));
+
+				// Another resolver can have other paths
+				Assert.Equal(1, ReadCount(otherResolver, sourceModule));
+				Assert.Equal(0, ReadCount(otherResolver, sourceModule));
+			}
+		}
+
+		// The resolver kept every module alive that needed a reference, until Clear() was called (or Remove(), but only if it's a
+		// manifest module)
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ModuleWithAReferenceIsNotKeptAlive(bool isNetModule) {
+			var main = new ModuleDefUser("Main.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Main", new Version(1, 0, 0, 0)).Modules.Add(main);
+			var other = new ModuleDefUser("Other.netmodule") { Kind = ModuleKind.NetModule };
+			other.Write(directory.GetPath("Other.netmodule"));
+			main.ExportedTypes.Add(new ExportedTypeUser(main, 0, "Ns", "Type", TypeAttributes.Public, new FileDefUser("Other.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, null)));
+			var fileName = directory.GetPath("Main.dll");
+			main.Write(fileName);
+
+			var resolver = new CountingResolver { UseGAC = false, KeepModules = false };
+			var weakRef = UseResolver(resolver, fileName, isNetModule);
+			for (int i = 0; i < 3; i++) {
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+			}
+			// Mono's GC can find an old reference on the stack
+			if (!TestRuntime.IsMono)
+				Assert.False(weakRef.IsAlive);
+			GC.KeepAlive(resolver);
+		}
+
+		// Not inlined: no reference to the module may be left on the stack of the caller
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static WeakReference UseResolver(CountingResolver resolver, string fileName, bool isNetModule) {
+			using var mainModule = ModuleDefMD.Load(fileName, new ModuleContext(resolver));
+			using var otherModule = mainModule.Assembly!.Modules[1];
+			var module = isNetModule ? otherModule : mainModule;
+			Assert.Equal(isNetModule ? "Other.netmodule" : "Main.dll", module.Name.String);
+			Assert.Null(resolver.Resolve(CreateReference("Missing", "1.0.0.0"), module));
+			Assert.Single(resolver.Modules);
+			return new WeakReference(module);
 		}
 
 		sealed class PrivatePathsResolver : AssemblyResolver {

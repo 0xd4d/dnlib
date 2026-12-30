@@ -187,6 +187,11 @@ namespace dnlib.DotNet {
 		protected AssemblyDef? assembly;
 
 		/// <summary>
+		/// Only used by <see cref="AssemblyResolver"/>
+		/// </summary>
+		internal AssemblyResolver.CachedModuleSearchPaths? CachedSearchPaths;
+
+		/// <summary>
 		/// Gets a list of all non-nested <see cref="TypeDef"/>s. See also <see cref="GetTypes()"/>
 		/// </summary>
 		public IList<TypeDef> Types {

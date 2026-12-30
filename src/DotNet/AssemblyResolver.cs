@@ -15,8 +15,6 @@ namespace dnlib.DotNet {
 	/// Resolves assemblies
 	/// </summary>
 	public class AssemblyResolver : ICachingAssemblyResolver {
-		static readonly ModuleDef nullModule = new ModuleDefUser();
-
 		// DLL files are searched before EXE files
 		static readonly string[] assemblyExtensions = [".dll", ".exe"];
 		static readonly string[] winMDAssemblyExtensions = [".winmd"];
@@ -31,7 +29,11 @@ namespace dnlib.DotNet {
 			"3.5", "3.5-api", "3.0", "3.0-api", "2.0", "2.0-api",
 			"1.1", "1.0",
 		];
-		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = [];
+		// The module has its search paths (ModuleDef.CachedSearchPaths), so this resolver doesn't keep it alive. They're only
+		// valid if they have this token.
+		object searchPathsToken = new();
+		// The search paths if there's no module
+		List<string>? noModuleSearchPaths;
 		// An assembly that wasn't found is a null value: it's not searched for again (see RemoveFailedResolves())
 		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new(StringComparer.OrdinalIgnoreCase);
 		// Simple name -> keys of the null values in cachedAssemblies
@@ -581,7 +583,7 @@ namespace dnlib.DotNet {
 			try {
 				application = baseDirectory is null && configurationFile is null ? null : new Application(baseDirectory, configurationFile, runtimeVersion);
 				// They can have the paths of the old application
-				moduleSearchPaths.Clear();
+				ClearModuleSearchPaths();
 				RemoveFailedResolves();
 			}
 			finally {
@@ -849,8 +851,7 @@ namespace dnlib.DotNet {
 			var asmKey = GetAssemblyNameKey(asm);
 			theLock.Enter();
 			try {
-				if (asm.ManifestModule is { } module)
-					moduleSearchPaths.Remove(module);
+				ClearModuleSearchPaths();
 				// It can also be the assembly of references with other versions (a version number without a value, or a
 				// reference without a public key token)
 				string[] keys = [.. cachedAssemblies.Where(x => x.Value == asm).Select(x => x.Key)];
@@ -876,7 +877,7 @@ namespace dnlib.DotNet {
 				asms = [.. cachedAssemblies.Values];
 				cachedAssemblies.Clear();
 				failedResolves.Clear();
-				moduleSearchPaths.Clear();
+				ClearModuleSearchPaths();
 				webcilFiles.Clear();
 			}
 			finally {
@@ -1519,12 +1520,34 @@ namespace dnlib.DotNet {
 		/// <param name="module">The module or <c>null</c> if unknown</param>
 		/// <returns>A list of all search paths to use for this module</returns>
 		List<string> GetSearchPaths(ModuleDef? module) {
-			var keyModule = module;
-			keyModule ??= nullModule;
-			if (moduleSearchPaths.TryGetValue(keyModule, out var searchPaths))
-				return searchPaths;
-			moduleSearchPaths[keyModule] = searchPaths = [.. GetModuleSearchPaths(module)];
+			if (module is null)
+				return noModuleSearchPaths ??= [.. GetModuleSearchPaths(null)];
+			if (module.CachedSearchPaths is { } cached && cached.Token == searchPathsToken)
+				return cached.Paths;
+			List<string> searchPaths = [.. GetModuleSearchPaths(module)];
+			module.CachedSearchPaths = new CachedModuleSearchPaths(searchPathsToken, searchPaths);
 			return searchPaths;
+		}
+
+		// The lock is held
+		void ClearModuleSearchPaths() {
+			searchPathsToken = new();
+			noModuleSearchPaths = null;
+		}
+
+		/// <summary>
+		/// The search paths of a module. It never changes: two resolvers can use the module at the same time.
+		/// </summary>
+		internal sealed class CachedModuleSearchPaths(object token, List<string> paths) {
+			/// <summary>
+			/// Token of the resolver that created it. It's not the resolver: the module would keep it and its assemblies alive.
+			/// </summary>
+			public object Token { get; } = token;
+
+			/// <summary>
+			/// The search paths
+			/// </summary>
+			public List<string> Paths { get; } = paths;
 		}
 
 		/// <summary>
