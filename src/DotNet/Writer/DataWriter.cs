@@ -15,7 +15,7 @@ namespace dnlib.DotNet.Writer {
 		internal Stream InternalStream { get; }
 
 		/// <summary>
-		/// Gets/sets the position
+		/// Gets/sets the position of the stream. The stream must be seekable.
 		/// </summary>
 		public long Position {
 			get => InternalStream.Position;
@@ -25,7 +25,11 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		/// <param name="stream">Destination stream</param>
+		/// <param name="stream">Destination stream. It must be writable. It must also be seekable (<see cref="Stream.CanSeek"/>) if
+		/// <see cref="Position"/> is used. A lot of code that gets a <see cref="DataWriter"/> uses it, eg.
+		/// <see cref="IChunk.WriteTo(DataWriter)"/>. The stream isn't read, and it doesn't have to be at position 0: data is
+		/// written at its current position. This class has no buffer, and it never flushes or closes the stream.</param>
+		/// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c></exception>
 		public DataWriter(Stream stream) {
 			if (stream is null)
 				ThrowArgumentNullException(nameof(stream));
