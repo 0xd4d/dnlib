@@ -85,7 +85,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (this.checkSum.Length == 0 && checkSum.Length != 0) {
 				this.checkSum = checkSum;
 				checkSumAlgorithmId = checkSumType switch {
-					1 => HashMD5,
+					1 => PdbDocumentConstants.HashMD5,
 					2 => PdbDocumentConstants.HashSHA1,
 					// The native reader returns an empty GUID, it doesn't know this type
 					3 => PdbDocumentConstants.HashSHA256,
@@ -93,7 +93,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 				};
 			}
 		}
-		static readonly Guid HashMD5 = new("406EA660-64CF-4C82-B6F0-42D48172A799");
 
 		public void Read(ref DataReader reader) {
 			hasStream = true;

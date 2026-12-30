@@ -117,14 +117,14 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// The GUIDs are in corsym.h.
 		static Guid GetLanguage(byte language) =>
 			language switch {
-				0 => new Guid("63A08714-FC37-11D2-904C-00C04FA302A1"),// C
-				4 => new Guid("AF046CD2-D0E1-11D2-977C-00A0C9B4D50C"),// Pascal
-				6 => new Guid("AF046CD1-D0E1-11D2-977C-00A0C9B4D50C"),// Cobol
+				0 => PdbDocumentConstants.LanguageC,
+				4 => PdbDocumentConstants.LanguagePascal,
+				6 => PdbDocumentConstants.LanguageCobol,
 				10 => PdbDocumentConstants.LanguageCSharp,
 				11 => PdbDocumentConstants.LanguageVisualBasic,
-				12 => new Guid("AF046CD3-D0E1-11D2-977C-00A0C9B4D50C"),// IL
-				13 => new Guid("3A12D0B4-C26C-11D0-B442-00A0244A1DD2"),// Java
-				14 => new Guid("3A12D0B6-C26C-11D0-B442-00A0244A1DD2"),// JScript
+				12 => PdbDocumentConstants.LanguageIL,
+				13 => PdbDocumentConstants.LanguageJava,
+				14 => PdbDocumentConstants.LanguageJScript,
 				_ => PdbDocumentConstants.LanguageCPlusPlus,
 			};
 
