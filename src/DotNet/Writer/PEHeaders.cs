@@ -459,7 +459,7 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteDataDirectory(null);    // Exception table
 			writer.WriteDataDirectory(null);    // Certificate table
 			writer.WriteDataDirectory(RelocDirectory);
-			writer.WriteDebugDirectory(DebugDirectory);
+			DebugDirectory.WriteDataDirectory(writer, DebugDirectory);
 			writer.WriteDataDirectory(null);    // Architecture-specific data
 			writer.WriteDataDirectory(null);    // Global pointer register RVA
 			writer.WriteDataDirectory(TlsDirectory);

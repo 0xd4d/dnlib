@@ -97,12 +97,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 					childEnd = reader.ReadUInt32();
 					var len = reader.ReadUInt32();
 					var addr = PdbAddress.ReadAddress(ref reader);
-					name = PdbReader.ReadCString(ref reader, end);
+					name = CStringReader.Read(ref reader, end);
 					child = new DbiScope(method, this, name, addr.Offset, len);
 					break;
 				}
 				case SymbolType.S_UNAMESPACE:
-					namespacesList.Add(new DbiNamespace(PdbReader.ReadCString(ref reader, end)));
+					namespacesList.Add(new DbiNamespace(CStringReader.Read(ref reader, end)));
 					break;
 				case SymbolType.S_MANSLOT: {
 					var variable = new DbiVariable();
@@ -131,7 +131,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					object? value;
 					if (!NumericReader.TryReadNumeric(ref reader, end, out value))
 						break;
-					name = PdbReader.ReadCString(ref reader, end);
+					name = CStringReader.Read(ref reader, end);
 					constants ??= [];
 					constants.Add(new ConstantInfo(name, signatureToken, value));
 					break;

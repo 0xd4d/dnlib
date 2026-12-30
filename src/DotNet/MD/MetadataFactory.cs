@@ -41,7 +41,7 @@ namespace dnlib.DotNet.MD {
 		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			// We don't know what layout it is. Don't try the other one if it fails: the RVAs of an image with the file layout can be
 			// after its end, the file offsets of a loaded image can be in pages without memory, and an access violation can't be caught.
-			return Load(addr, ModuleDefMD.GetImageLayout(addr, canHaveHoles: true), runtime, options);
+			return Load(addr, ImageLayoutDetector.GetImageLayout(addr, canHaveHoles: true), runtime, options);
 		}
 
 		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind? runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {

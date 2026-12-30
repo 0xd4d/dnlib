@@ -62,7 +62,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (String2.IsNullOrEmpty(path) || !RegularFile.HasData(path))
 				return null;
 			try {
-				return ModuleDefMD.Load(path, AssemblyResolverFactory.NoPdbOptions);
+				return ModuleDefMD.Load(path, ModuleCreationOptions.NoPdbOptions);
 			}
 			catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
 				return null;
@@ -97,7 +97,7 @@ namespace dnlib.DotNet.DotNetHost {
 				return null;
 			try {
 				var dir = Path.GetDirectoryName(appPath);
-				return String2.IsNullOrEmpty(dir) ? GetAppBaseName(appPath) + ".dll" : Path.Combine(dir, GetAppBaseName(appPath) + ".dll");
+				return String2.IsNullOrEmpty(dir) ? AppHost.GetAppBaseName(appPath) + ".dll" : Path.Combine(dir, AppHost.GetAppBaseName(appPath) + ".dll");
 			}
 			catch (Exception ex) when (ex is ArgumentException or PathTooLongException) {
 				return null;
@@ -123,22 +123,11 @@ namespace dnlib.DotNet.DotNetHost {
 		internal static bool HasRuntimeConfig(string path) {
 			try {
 				var dir = Path.GetDirectoryName(Path.GetFullPath(path));
-				return !String2.IsNullOrEmpty(dir) && File2.Exists(Path.Combine(dir, GetAppBaseName(path) + ".runtimeconfig.json"));
+				return !String2.IsNullOrEmpty(dir) && File2.Exists(Path.Combine(dir, AppHost.GetAppBaseName(path) + ".runtimeconfig.json"));
 			}
 			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
-		}
-
-		/// <summary>
-		/// The name of an app's runtimeconfig.json and deps.json files without the extension: the file name without
-		/// <c>.dll</c> or <c>.exe</c>. A Linux/macOS app host has no extension (<c>My.App</c> is <c>My.App.dll</c>'s app host).
-		/// </summary>
-		internal static string GetAppBaseName(string path) {
-			var name = Path.GetFileName(path);
-			if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-				return name.Substring(0, name.Length - 4);
-			return name;
 		}
 
 		/// <summary>
@@ -183,7 +172,7 @@ namespace dnlib.DotNet.DotNetHost {
 			}
 			if (String2.IsNullOrEmpty(dir))
 				yield break;
-			var baseName = GetAppBaseName(appPath);
+			var baseName = AppHost.GetAppBaseName(appPath);
 			foreach (var name in new[] { baseName + ".exe", baseName }) {
 				var path = Path.Combine(dir, name);
 				if (File2.Exists(path))
@@ -205,7 +194,7 @@ namespace dnlib.DotNet.DotNetHost {
 				// An app host next to its app: the app's main assembly
 				ctx.AppPath = GetAppDllPath(fullAppPath) is string dllPath && File2.Exists(dllPath) ? dllPath : fullAppPath;
 				appDir = Path.GetDirectoryName(fullAppPath);
-				var baseName = GetAppBaseName(fullAppPath);
+				var baseName = AppHost.GetAppBaseName(fullAppPath);
 				if (!String2.IsNullOrEmpty(appDir)) {
 					configPath = Path.Combine(appDir, baseName + ".runtimeconfig.json");
 					devConfigPath = Path.Combine(appDir, baseName + ".runtimeconfig.dev.json");

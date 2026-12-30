@@ -525,7 +525,7 @@ namespace dnlib.DotNet {
 			string? runtimeVersion = null;
 			try {
 				if (File2.Exists(appFilename) && RegularFile.HasData(appFilename)) {
-					using var module = ModuleDefMD.Load(appFilename, AssemblyResolverFactory.NoPdbOptions);
+					using var module = ModuleDefMD.Load(appFilename, ModuleCreationOptions.NoPdbOptions);
 					is64Bit = IsStartedAs64BitProcess(module);
 					runtimeVersion = module.RuntimeVersion;
 				}

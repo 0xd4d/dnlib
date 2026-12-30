@@ -9,14 +9,6 @@ using System.Runtime.InteropServices;
 using dnlib.IO;
 
 namespace dnlib.DotNet.DotNetHost {
-	enum HostOS {
-		Windows,
-		MacOS,
-		Linux,
-		FreeBSD,
-		Other,
-	}
-
 	/// <summary>
 	/// A runtime identifier split into OS and architecture, and the RIDs the host uses to select RID-specific assets
 	/// </summary>
@@ -125,27 +117,8 @@ namespace dnlib.DotNet.DotNetHost {
 		public override string ToString() => Rid;
 	}
 
-	/// <summary>
-	/// Tests only: replaces what <see cref="HostEnvironment"/> reads from this computer
-	/// </summary>
-	sealed class HostTestHooks {
-		public HostOS? OS;
-		public string? OSArchitecture;
-		public string? ProcessArchitecture;
-		// Replaces /etc/dotnet
-		public string? InstallLocationDirectory;
-		// Replaces the registry: arch -> InstallLocation
-		public Func<string, string?>? RegistryInstallLocation;
-		// Replaces /etc/os-release
-		public string? OSReleaseFile;
-		// Replaces the environment variables that aren't the host's (PATH, ProgramFiles, ...)
-		public Func<string, string?>? SystemEnvironmentVariables;
-		// Replaces the frameworks' JSON byte budget
-		public long? FrameworkJsonBytes;
-	}
-
 	static class HostEnvironment {
-		public static HostOS GetOS(HostSettings? settings) => settings?.TestHooks?.OS ?? CurrentOS;
+		public static HostOS GetOS(HostSettings? settings) => settings?.TestHooks?.OS ?? HostOSUtils.CurrentOS;
 
 		public static string GetOSArchitecture(HostSettings? settings) => settings?.TestHooks?.OSArchitecture ?? CurrentOSArchitecture;
 
@@ -228,32 +201,6 @@ namespace dnlib.DotNet.DotNetHost {
 			return GetEnvironmentVariable(name);
 		}
 
-		static HostOS CurrentOS {
-			get {
-#if NETSTANDARD || NETCOREAPP
-				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-					return HostOS.Windows;
-				if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-					return HostOS.MacOS;
-				if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-					return HostOS.Linux;
-				// OSPlatform.FreeBSD is .NET Core 3.0 and later
-				if (RuntimeInformation.IsOSPlatform(OSPlatform.Create("FREEBSD")))
-					return HostOS.FreeBSD;
-				return HostOS.Other;
-#else
-				if (Path.DirectorySeparatorChar == '\\')
-					return HostOS.Windows;
-				// Mono on macOS says it's Unix
-				if (Directory.Exists("/System/Library/CoreServices"))
-					return HostOS.MacOS;
-				if (Directory.Exists("/proc"))
-					return HostOS.Linux;
-				return HostOS.Other;
-#endif
-			}
-		}
-
 		// The libc of this process: a glibc distro can have the musl package (ld-musl-*.so.1) too
 		static bool IsMusl() {
 			int value = isMusl;
@@ -294,7 +241,7 @@ namespace dnlib.DotNet.DotNetHost {
 				if (GetArchitectureName(RuntimeInformation.OSArchitecture) is string name)
 					return name;
 #else
-				if (CurrentOS == HostOS.Windows) {
+				if (HostOSUtils.CurrentOS == HostOS.Windows) {
 					// An x64 process on ARM64 Windows (emulated) gets AMD64 from PROCESSOR_ARCHITECTURE
 					if (GetWindowsNativeArchitecture() is string native)
 						return native;

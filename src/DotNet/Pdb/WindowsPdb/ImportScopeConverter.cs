@@ -200,8 +200,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("Import contains a NUL char: {0}", s.Replace("\0", "\\0"));
 						continue;
 					}
-					if (WindowsPdbWriter.IsTooLongForWindowsPdb(s, out int size)) {
-						Error("Import is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}: {2}", size, WindowsPdbWriter.MaxNameSize, s);
+					if (WindowsPdbLimits.IsTooLong(s, out int size)) {
+						Error("Import is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}: {2}", size, WindowsPdbLimits.MaxNameSize, s);
 						continue;
 					}
 					if (count == ushort.MaxValue) {

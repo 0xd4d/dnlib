@@ -163,7 +163,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (method.Body?.PdbMethod?.Scope is PdbScope scope) {
 				foreach (var ns in getNamespaces(scope)) {
 					// It's an error if it's written
-					if (!WindowsPdbWriter.IsValidNamespace(ns))
+					if (!WindowsPdbLimits.IsValidNamespace(ns))
 						continue;
 					if (IsAlias(ns))
 						imports.Aliases.Add(ns);

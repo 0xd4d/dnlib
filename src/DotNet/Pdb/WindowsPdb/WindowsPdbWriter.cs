@@ -1159,15 +1159,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.CloseScope((int)info.BodySize);
 		}
 
-		// Microsoft.DiaSymReader.Native needs about 1.5 KB of native stack for each nested scope and crashes the
-		// process (stack overflow) at about 680 levels on a 1.5 MB thread stack. The F# compiler's PDBs have up to 278 levels.
-		internal const int MaxScopeDepth = 350;
-
 		// namespaces: the namespaces of the top-level scope, null if it's not the top-level scope
 		// namespacesScope: the scope whose namespaces are already in the top-level scope
 		bool WriteScope(ref CurrentMethod info, PdbScope scope, int recursionCounter, int parentStartOffset, int parentEndOffset, bool isRoot = false,
 			List<string>? importStrings = null, IList<string>? namespaces = null, PdbScope? namespacesScope = null, VisualBasicHoistedLocals? hoistedLocals = null) {
-			if (recursionCounter >= MaxScopeDepth) {
+			if (recursionCounter >= WindowsPdbLimits.MaxScopeDepth) {
 				Error("Too many PdbScopes");
 				return false;
 			}
@@ -1227,13 +1223,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("PDB constant is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
 						continue;
 					}
-					if (HasNulChar(constant.Name)) {
+					if (WindowsPdbLimits.HasNulChar(constant.Name)) {
 						Error("Constant name contains a NUL char: {0}. Method {1} ({2:X8})", constant.Name.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw);
 						continue;
 					}
-					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
+					if (WindowsPdbLimits.IsTooLong(constant.Name, out int nameSize)) {
 						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+							nameSize, WindowsPdbLimits.MaxNameSize, info.Method, info.Method.MDToken.Raw);
 						continue;
 					}
 					// A Windows PDB constant's signature token can be 0 (eg. Pdb2Pdb if there's no StandAloneSig
@@ -1337,24 +1333,19 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return result;
 		}
 
-		/// <summary>
-		/// Returns <c>false</c> if it's an error to write it, see WriteNamespace()
-		/// </summary>
-		internal static bool IsValidNamespace([NotNullWhen(true)] string? ns) => ns is not null && !HasNulChar(ns) && !IsTooLongForWindowsPdb(ns, out _);
-
 		void WriteNamespace(ref CurrentMethod info, string ns, Action<string, object?[]> report) {
 			if (ns is null) {
 				report("Namespace (using) is null. Method {0} ({1:X8})", [info.Method, info.Method.MDToken.Raw]);
 				return;
 			}
-			if (HasNulChar(ns)) {
+			if (WindowsPdbLimits.HasNulChar(ns)) {
 				report("Namespace (using) contains a NUL char: {0}. Method {1} ({2:X8})", [ns.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw]);
 				return;
 			}
 			// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
-			if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
+			if (WindowsPdbLimits.IsTooLong(ns, out int nsSize)) {
 				report("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-					[nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw]);
+					[nsSize, WindowsPdbLimits.MaxNameSize, info.Method, info.Method.MDToken.Raw]);
 				return;
 			}
 			writer.UsingNamespace(ns);
@@ -1432,13 +1423,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		static readonly object boxedZeroInt32 = 0;
 		// The size of the longest string constant (UTF-8 with the terminating NUL) the native writer can store (Roslyn's limit)
 		const int MaxStringConstantSize = 2032;
-		// The size of the longest name (UTF-8) of a local or a constant (or a namespace of a scope) that the native writer
-		// can store. A longer name can make it throw (an OutOfMemoryException from 2047 chars). Roslyn's limit
-		// (MetadataWriter.PdbLengthLimit).
-		internal const int MaxNameSize = 2046;
-
-		// A name is a zero terminated string in the PDB: it would end at the NUL char
-		static bool HasNulChar(string? name) => name is not null && name.IndexOf('\0') >= 0;
 
 		// The native writer or .NET's COM marshaler throws if it's another type
 		static bool IsSupportedConstant(object value) =>
@@ -1450,15 +1434,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			UIntPtr u => u.ToUInt64() <= uint.MaxValue,
 			_ => true,
 		};
-
-		internal static bool IsTooLongForWindowsPdb(string? name, out int size) {
-			size = 0;
-			// UTF-8 uses at most 3 bytes per char
-			if (name is null || name.Length <= MaxNameSize / 3)
-				return false;
-			size = Encoding.UTF8.GetByteCount(name);
-			return size > MaxNameSize;
-		}
 
 		// The native writer stores a string constant as UTF-8, and an unpaired surrogate is written as invalid UTF-8:
 		// the managed reader reads U+FFFD for each of its bytes, the native reader the surrogate, and a high surrogate
@@ -1517,13 +1492,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		static bool IsValidLocalName(MethodDef method, string name, Action<string, object?[]> report) {
-			if (HasNulChar(name)) {
+			if (WindowsPdbLimits.HasNulChar(name)) {
 				report("Local name contains a NUL char: {0}. Method {1} ({2:X8})", [name.Replace("\0", "\\0"), method, method.MDToken.Raw]);
 				return false;
 			}
-			if (IsTooLongForWindowsPdb(name, out int size)) {
+			if (WindowsPdbLimits.IsTooLong(name, out int size)) {
 				report("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-					[size, MaxNameSize, method, method.MDToken.Raw]);
+					[size, WindowsPdbLimits.MaxNameSize, method, method.MDToken.Raw]);
 				return false;
 			}
 			return true;

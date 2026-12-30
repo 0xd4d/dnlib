@@ -30,7 +30,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			token = reader.ReadInt32();
 			Address = PdbAddress.ReadAddress(ref reader);
 			reader.Position += 1 + 2;
-			Name = PdbReader.ReadCString(ref reader, recEnd);
+			Name = CStringReader.Read(ref reader, recEnd);
 
 			reader.Position = recEnd;
 			Size = len;

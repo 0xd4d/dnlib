@@ -405,7 +405,7 @@ namespace dnlib.Tests.Loading {
 				var memory = Marshal.AllocHGlobal(image.Length);
 				try {
 					Marshal.Copy(image, 0, memory, image.Length);
-					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
+					Assert.Equal(layout, ImageLayoutDetector.GetImageLayout(memory, canHaveHoles));
 				}
 				finally {
 					Marshal.FreeHGlobal(memory);
@@ -431,7 +431,7 @@ namespace dnlib.Tests.Loading {
 				var memory = Marshal.AllocHGlobal(image.Length);
 				try {
 					Marshal.Copy(image, 0, memory, image.Length);
-					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
+					Assert.Equal(layout, ImageLayoutDetector.GetImageLayout(memory, canHaveHoles));
 					using var module = ModuleDefMD.LoadUnsafe(memory);
 					AssertIsTheExpectedModule(module);
 				}
@@ -501,7 +501,7 @@ namespace dnlib.Tests.Loading {
 			var memory = Marshal.AllocHGlobal(image.Length);
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
-				Assert.Equal(ImageLayout.Memory, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
+				Assert.Equal(ImageLayout.Memory, ImageLayoutDetector.GetImageLayout(memory, canHaveHoles));
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -585,7 +585,7 @@ namespace dnlib.Tests.Loading {
 				var memory = Marshal.AllocHGlobal(data.Length);
 				try {
 					Marshal.Copy(data, 0, memory, data.Length);
-					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles: true));
+					Assert.Equal(layout, ImageLayoutDetector.GetImageLayout(memory, canHaveHoles: true));
 					using var module = ModuleDefMD.LoadUnsafe(memory, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono });
 					AssertIsTheExpectedModule(module);
 				}

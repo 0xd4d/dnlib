@@ -2213,7 +2213,7 @@ exit:;
 			bool result = UTF8String.CaseInsensitiveEquals(a.Name, b.Name) &&
 				(!CompareAssemblyPublicKeyToken || PublicKeyBase.TokenEquals(a.PublicKeyOrToken, b.PublicKeyOrToken)) &&
 				(!CompareAssemblyVersion || Utils.Equals(a.Version, b.Version)) &&
-				(!CompareAssemblyLocale || Utils.LocaleEquals(a.Culture, b.Culture));
+				(!CompareAssemblyLocale || LocaleUtils.Equals(a.Culture, b.Culture));
 
 			recursionCounter.Decrement();
 			return result;
@@ -4567,11 +4567,11 @@ exit:;
 
 			// A module ref uses b's file name, or if b is the manifest module, the name in its metadata (b.ScopeName).
 			// A module's name is the name in its metadata so compare it with b.ScopeName.
-			var bName = a is ModuleRef ? ModuleDefMD.GetModuleRefName(b) : b.ScopeName;
+			var bName = a is ModuleRef ? ReflectionModuleUtils.GetModuleRefName(b) : b.ScopeName;
 			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bName, StringComparison.OrdinalIgnoreCase);
 		}
 
-		static string GetFileName(Module b) => ModuleDefMD.GetFileName(b);
+		static string GetFileName(Module b) => ReflectionModuleUtils.GetFileName(b);
 
 		/// <summary>
 		/// Compares assemblies
@@ -4593,7 +4593,7 @@ exit:;
 			bool result = UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bAsmName.Name, StringComparison.OrdinalIgnoreCase) &&
 				(!CompareAssemblyPublicKeyToken || PublicKeyBase.TokenEquals(a.PublicKeyOrToken, new PublicKeyToken(bAsmName.GetPublicKeyToken()))) &&
 				(!CompareAssemblyVersion || Utils.Equals(a.Version, bAsmName.Version ?? Utils.ZeroVersion)) &&
-				(!CompareAssemblyLocale || Utils.LocaleEquals(a.Culture, bAsmName.CultureInfo!.Name));
+				(!CompareAssemblyLocale || LocaleUtils.Equals(a.Culture, bAsmName.CultureInfo!.Name));
 
 			recursionCounter.Decrement();
 			return result;

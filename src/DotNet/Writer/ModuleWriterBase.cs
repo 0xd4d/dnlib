@@ -554,7 +554,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>Default alignment of the .NET metadata</summary>
 		protected const uint DEFAULT_METADATA_ALIGNMENT = 4;
 		/// <summary>Default Win32 resources alignment</summary>
-		protected internal const uint DEFAULT_WIN32_RESOURCES_ALIGNMENT = 8;
+		protected internal const uint DEFAULT_WIN32_RESOURCES_ALIGNMENT = Win32ResourcesChunk.DefaultAlignment;
 		/// <summary>Default strong name signature alignment</summary>
 		protected const uint DEFAULT_STRONGNAMESIG_ALIGNMENT = 4;
 		/// <summary>Default COR20 header alignment</summary>

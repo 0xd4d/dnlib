@@ -133,10 +133,6 @@ namespace dnlib.DotNet {
 			return resolver;
 		}
 
-		// A module that's only loaded to read its target framework, machine and references doesn't need its PDB (a
-		// hostile file's embedded PDB can be hundreds of MiB). A new instance each time, the options are mutable.
-		internal static ModuleCreationOptions NoPdbOptions => new() { TryToLoadPdbFromDisk = false };
-
 		// The deps.json bytes that one app search reads (the files of up to MaxApps apps): a hostile directory's apps can
 		// have 16 MiB deps.json files (eg. links to one file)
 		const long MaxAppSearchJsonBytes = 32 * 1024 * 1024;
@@ -151,7 +147,7 @@ namespace dnlib.DotNet {
 				ModuleDef? GetModule() {
 					if (module is null && filename is not null) {
 						try {
-							module = loaded = ModuleDefMD.Load(filename, NoPdbOptions);
+							module = loaded = ModuleDefMD.Load(filename, ModuleCreationOptions.NoPdbOptions);
 						}
 						catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
 						}
@@ -204,7 +200,7 @@ namespace dnlib.DotNet {
 			try {
 				fullPath = Path.GetFullPath(filename);
 				appDir = Path.GetDirectoryName(Path.GetFullPath(app))!;
-				depsPath = Path.Combine(appDir, AppContextBuilder.GetAppBaseName(app) + ".deps.json");
+				depsPath = Path.Combine(appDir, AppHost.GetAppBaseName(app) + ".deps.json");
 			}
 			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;

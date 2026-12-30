@@ -42,8 +42,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (unchecked((int)cbLines) < 0)
 				cbLines = 0;
 
-			ModuleName = PdbReader.ReadCString(ref reader);
-			ObjectName = PdbReader.ReadCString(ref reader);
+			ModuleName = CStringReader.Read(ref reader);
+			ObjectName = CStringReader.Read(ref reader);
 
 			reader.Position = (reader.Position + 3) & (~3U);
 		}

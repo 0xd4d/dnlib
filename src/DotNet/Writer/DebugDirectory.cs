@@ -168,5 +168,14 @@ namespace dnlib.DotNet.Writer {
 			offs += align;
 			writer.WriteZeros((int)align);
 		}
+
+		internal static void WriteDataDirectory(DataWriter writer, DebugDirectory? chunk) {
+			if (chunk is null || chunk.GetVirtualSize() == 0)
+				writer.WriteUInt64(0);
+			else {
+				writer.WriteUInt32((uint)chunk.RVA);
+				writer.WriteUInt32((uint)(chunk.Count * HEADER_SIZE));
+			}
+		}
 	}
 }

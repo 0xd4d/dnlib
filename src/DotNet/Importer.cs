@@ -567,7 +567,7 @@ namespace dnlib.DotNet {
 					if (UTF8String.ToSystemStringOrEmpty(module.Name).Equals(type.Module.ScopeName, StringComparison.OrdinalIgnoreCase))
 						return module;
 					// A module ref has a file name, or if it refers to the manifest module, the name in its metadata
-					return module.UpdateRowId(new ModuleRefUser(module, ModuleDefMD.GetModuleRefName(type.Module)));
+					return module.UpdateRowId(new ModuleRefUser(module, ReflectionModuleUtils.GetModuleRefName(type.Module)));
 				}
 			}
 			var pkt = asmName.GetPublicKeyToken();
@@ -803,7 +803,7 @@ namespace dnlib.DotNet {
 			if (!IsThisAssembly(module2))
 				return null;
 			// A module ref has a file name, or if it refers to the manifest module, the name in its metadata
-			return CreateGlobalTypeReference(ModuleDefMD.GetModuleRefName(module2), module.Assembly);
+			return CreateGlobalTypeReference(ReflectionModuleUtils.GetModuleRefName(module2), module.Assembly);
 		}
 
 		readonly bool IsThisAssembly(Module module2) {

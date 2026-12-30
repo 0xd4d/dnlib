@@ -25,6 +25,17 @@ namespace dnlib.DotNet.DotNetHost {
 		static readonly byte[] dllSuffix = Encoding.ASCII.GetBytes(".dll");
 
 		/// <summary>
+		/// The name of an app's runtimeconfig.json and deps.json files without the extension: the file name without
+		/// <c>.dll</c> or <c>.exe</c>. A Linux/macOS app host has no extension (<c>My.App</c> is <c>My.App.dll</c>'s app host).
+		/// </summary>
+		internal static string GetAppBaseName(string path) {
+			var name = Path.GetFileName(path);
+			if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+				return name.Substring(0, name.Length - 4);
+			return name;
+		}
+
+		/// <summary>
 		/// Returns the full path of the app of an app host or <c>null</c> if it's not an app host
 		/// </summary>
 		/// <param name="appHostPath">The app host</param>
@@ -47,7 +58,7 @@ namespace dnlib.DotNet.DotNetHost {
 				return null;
 
 			// The SDK writes <app host name>.dll, check those first (in file order), then the others
-			var ownName = AppContextBuilder.GetAppBaseName(fullPath) + ".dll";
+			var ownName = GetAppBaseName(fullPath) + ".dll";
 			var candidates = new List<string>();
 			var others = new List<string>();
 			// Every ".dll" counts, also one that isn't a path (eg. a hostile file with millions of invalid UTF-8 strings)
@@ -243,7 +254,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var appPath = Path.Combine(dir, string.Join(Path.DirectorySeparatorChar.ToString(), parts));
 				if (!File2.Exists(appPath))
 					return null;
-				var config = Path.Combine(Path.GetDirectoryName(appPath)!, AppContextBuilder.GetAppBaseName(appPath) + ".runtimeconfig.json");
+				var config = Path.Combine(Path.GetDirectoryName(appPath)!, GetAppBaseName(appPath) + ".runtimeconfig.json");
 				return File2.Exists(config) ? appPath : null;
 			}
 			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {

@@ -102,14 +102,5 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(chunk.GetVirtualSize());
 			}
 		}
-
-		internal static void WriteDebugDirectory(this DataWriter writer, DebugDirectory? chunk) {
-			if (chunk is null || chunk.GetVirtualSize() == 0)
-				writer.WriteUInt64(0);
-			else {
-				writer.WriteUInt32((uint)chunk.RVA);
-				writer.WriteUInt32((uint)(chunk.Count * DebugDirectory.HEADER_SIZE));
-			}
-		}
 	}
 }

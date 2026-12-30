@@ -1,7 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet.DotNetHost;
@@ -15,7 +14,7 @@ namespace dnlib.IO {
 		/// <c>true</c> if the names of files usually have no case: Windows and macOS (the runtime's
 		/// <c>PathInternal.IsCaseSensitive</c>). A directory can still be case sensitive.
 		/// </summary>
-		public static readonly bool IsCaseInsensitive = HostEnvironment.GetOS(null) is HostOS.Windows or HostOS.MacOS;
+		public static readonly bool IsCaseInsensitive = HostOSUtils.CurrentOS is HostOS.Windows or HostOS.MacOS;
 
 		// The fields below must be after IsCaseInsensitive: static fields are initialized in the order they're declared
 

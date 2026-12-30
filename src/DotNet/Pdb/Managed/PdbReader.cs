@@ -459,7 +459,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (nameId == 0 || nameId >= stringData.Length || stringsAreTooBig)
 				return false;
 			stringData.Position = nameId;
-			var s = ReadCString(ref stringData);
+			var s = CStringReader.Read(ref stringData);
 			uint size = stringData.Position - nameId;
 			if (size > stringData.Length - totalStringSize) {
 				stringsAreTooBig = true;
@@ -475,7 +475,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// use many GBs since every string could be a suffix of the same big string.
 		static string ReadCString(ref DataReader table, uint pos, ref uint totalSize) {
 			table.Position = pos;
-			var s = ReadCString(ref table);
+			var s = CStringReader.Read(ref table);
 			totalSize += table.Position - pos;
 			if (totalSize > table.Length)
 				throw new PdbException("Strings are bigger than the string table");
@@ -715,7 +715,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					continue;
 				uint end = reader.Position;
 				reader.Position = start;
-				var s = ReadCString(ref reader);
+				var s = CStringReader.Read(ref reader);
 				reader.Position = end;
 				if (s.Length <= MaxDocumentStreamNameLength)
 					continue;
@@ -740,7 +740,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					reader.Position += 4;
 					var offset = reader.ReadUInt32();
 					reader.Position += 2;
-					var name = ReadCString(ref reader, end);
+					var name = CStringReader.Read(ref reader, end);
 
 					// If the entry point was set more than once (JScript's compiler does it), the native writer appends a record and
 					// only the last one is in the hash table of the public symbols
@@ -784,25 +784,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 		bool IsMapped(uint token) {
 			uint rid = token & 0x00ffffff;
 			return ridMap is not null && rid < (uint)ridMap.Length && ridMap[rid] != 0;
-		}
-
-		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates() ?? string.Empty;
-
-		// Reads a name that must end before 'end', the end of its symbol record, so it can't come from later records
-		internal static string ReadCString(ref DataReader reader, uint end) {
-			var pos = reader.Position;
-			if (end > reader.Length)
-				end = reader.Length;
-			if (pos >= end)
-				return string.Empty;
-			var nameReader = reader.Slice(pos, end - pos);
-			var name = nameReader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
-			if (name is null) {
-				reader.Position = end;
-				return string.Empty;
-			}
-			reader.Position = pos + nameReader.Position;
-			return name;
 		}
 
 		public override SymbolMethod? GetMethod(MethodDef method, int version) {

@@ -1240,7 +1240,7 @@ namespace dnlib.DotNet.Writer {
 
 			// Write a new debug directory
 			writer.Position = dataDirOffset + 6 * 8;
-			writer.WriteDebugDirectory(debugDirectory);
+			DebugDirectory.WriteDataDirectory(writer, debugDirectory);
 
 			// The bound import directory follows the section headers. Clear it if the new section headers overwrite it. It has
 			// the addresses of the imported functions if all DLLs have the expected versions, and Windows doesn't need it.

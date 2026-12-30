@@ -22,7 +22,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			reader.Position += 10;
 			ushort flags = reader.ReadUInt16();
 			attributes = GetAttributes(flags);
-			name = PdbReader.ReadCString(ref reader, end);
+			name = CStringReader.Read(ref reader, end);
 
 			const int fIsParam = 1;
 			return (flags & fIsParam) == 0;

@@ -66,6 +66,10 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal CLRRuntimeReaderKind? SpecifiedRuntime { get; set; }
 
+		// A module that's only loaded to read its target framework, machine and references doesn't need its PDB (a
+		// hostile file's embedded PDB can be hundreds of MiB). A new instance each time, the options are mutable.
+		internal static ModuleCreationOptions NoPdbOptions => new() { TryToLoadPdbFromDisk = false };
+
 		/// <summary>
 		/// Method body reader options, default is <see cref="MethodBodyReaderOptions.None"/> (all method
 		/// bodies that v4.5.0 could read are read). <see cref="MethodBodyReaderOptions.NoPrefixHasNoOperand"/> is

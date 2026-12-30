@@ -270,148 +270,12 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles]
 		static ImageLayout GetImageLayout(System.Reflection.Module mod) {
 			var addr = GetModuleHandle(mod);
-			if (!HasImage(addr) || !HasNoFile(mod))
+			if (!HasImage(addr) || !ReflectionModuleUtils.HasNoFile(mod))
 				return ImageLayout.Memory;
-			return GetImageLayout(addr, canHaveHoles: false);
+			return ImageLayoutDetector.GetImageLayout(addr, canHaveHoles: false);
 		}
 
 		static bool HasImage(IntPtr moduleHandle) => moduleHandle != IntPtr.Zero && moduleHandle != new IntPtr(-1);
-
-		/// <summary>
-		/// Gets the layout of a .NET image in memory: <see cref="ImageLayout.File"/> if its .NET header and metadata
-		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. The memory is read with a pointer and an
-		/// access violation can't be caught, so it only reads what's in the image whatever its layout is: usually the file
-		/// offsets are (in the file, and before the RVA if it's loaded), but the RVA of an image with the file layout can be
-		/// after its end.
-		/// </summary>
-		/// <param name="addr">Address of the image</param>
-		/// <param name="canHaveHoles"><c>true</c> if the image could've been loaded by the OS loader: there can be pages without
-		/// memory between the headers and the sections. If nothing can be read safely, the result is
-		/// <see cref="ImageLayout.Memory"/>. <c>false</c> if all memory up to the image's size (or the file's size if it has the
-		/// file layout) is readable.</param>
-		internal static ImageLayout GetImageLayout(IntPtr addr, bool canHaveHoles) {
-			try {
-				using var peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, verify: true);
-				var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
-				if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
-					return ImageLayout.Memory;
-				const uint headerSize = 0x48;
-				var cor20Rva = dataDirs[14].VirtualAddress;
-				var cor20Offset = peImage.ToFileOffset(cor20Rva);
-				if (cor20Offset == 0)
-					return ImageLayout.Memory;
-
-				if (canHaveHoles && !peImage.IsInLoadedImage((uint)cor20Offset, headerSize)) {
-					// It's only in memory if it's the file layout. Check if it's at the RVA.
-					if (!peImage.IsInFile((uint)cor20Rva, headerSize))
-						return ImageLayout.Memory;
-					return IsDotNetHeader(peImage, (FileOffset)(uint)cor20Rva) ? ImageLayout.Memory : ImageLayout.File;
-				}
-
-				var reader = peImage.CreateReader(cor20Offset, headerSize);
-				// Its size field isn't checked, Mono ignores it
-				reader.Position = 8;
-				var metadataRva = (RVA)reader.ReadUInt32();
-				var metadataOffset = peImage.ToFileOffset(metadataRva);
-				if (metadataOffset == 0)
-					return ImageLayout.Memory;
-				// The same positions in both layouts. The sections after them can still have different positions (C++/CLI files).
-				if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
-					return GetImageLayoutFromNativeData(peImage, canHaveHoles);
-				if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4)) {
-					// It's only in memory if it's the file layout. Check which header is valid.
-					if ((uint)cor20Offset == (uint)cor20Rva)
-						return ImageLayout.Memory;
-					bool isFile = IsDotNetHeader(peImage, cor20Offset) ||
-							(peImage.IsInFile((uint)cor20Rva, headerSize) && !HasMetadataAddress(peImage, (FileOffset)(uint)cor20Rva));
-					return isFile ? ImageLayout.File : ImageLayout.Memory;
-				}
-				// "BSJB"
-				return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
-			}
-			catch (Exception ex) when (ex is BadImageFormatException or IOException or ArgumentException) {
-				// Not valid at the file offsets
-				return ImageLayout.Memory;
-			}
-		}
-
-		// Checks where the Win32 resources or the relocations are
-		static ImageLayout GetImageLayoutFromNativeData(PEImage peImage, bool canHaveHoles) {
-			const int resourceDirectory = 2, relocationDirectory = 5;
-			var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
-			foreach (int index in new[] { resourceDirectory, relocationDirectory }) {
-				var rva = dataDirs[index].VirtualAddress;
-				var offset = peImage.ToFileOffset(rva);
-				uint size = index == resourceDirectory ? 0x18U : 8;
-				if (rva == 0 || offset == 0 || (uint)offset == (uint)rva)
-					continue;
-				bool IsValid(uint position) => index == resourceDirectory ? IsResourceDirectory(peImage, position, size) : IsRelocationBlock(peImage, position, size);
-				// Only read what's in the image whatever its layout is
-				if (peImage.IsInFile((uint)offset, size) && (!canHaveHoles || peImage.IsInLoadedImage((uint)offset, size)) && IsValid((uint)offset))
-					return ImageLayout.File;
-				if (peImage.IsInFile((uint)rva, size) && IsValid((uint)rva))
-					return ImageLayout.Memory;
-			}
-			return ImageLayout.Memory;
-		}
-
-		// The root directory: at least one entry, and the first one is a type whose directory is after the root directory
-		static bool IsResourceDirectory(PEImage peImage, uint position, uint size) {
-			var reader = peImage.CreateReader((FileOffset)position, size);
-			reader.Position = 12;
-			int count = reader.ReadUInt16() + reader.ReadUInt16();
-			reader.Position += 4;
-			uint directory = reader.ReadUInt32();
-			return count != 0 && (directory & 0x80000000) != 0 && (directory & 0x7FFFFFFF) >= 16 + (uint)count * 8 &&
-				(directory & 0x7FFFFFFF) < peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
-		}
-
-		static bool IsRelocationBlock(PEImage peImage, uint position, uint size) {
-			var reader = peImage.CreateReader((FileOffset)position, size);
-			uint page = reader.ReadUInt32(), blockSize = reader.ReadUInt32();
-			uint imageSize = peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
-			return page != 0 && (page & 0xFFF) == 0 && page < imageSize && blockSize > 8 && (blockSize & 3) == 0 && blockSize <= 8 + 0x1000 * 2;
-		}
-
-		static bool IsDotNetHeader(PEImage peImage, FileOffset offset) {
-			var reader = peImage.CreateReader(offset, 0x48);
-			return reader.ReadUInt32() == 0x48 && HasMetadataAddress(peImage, offset);
-		}
-
-		static bool HasMetadataAddress(PEImage peImage, FileOffset offset) {
-			var reader = peImage.CreateReader(offset, 0x48);
-			reader.Position = 8;
-			return peImage.ToFileOffset((RVA)reader.ReadUInt32()) != 0;
-		}
-
-		// A dynamic module or a module that was loaded from a byte array: there's no file to read. A dynamic module's
-		// name is "<In Memory Module>" (.NET Framework) or "RefEmit_InMemoryManifestModule" (.NET, it's a
-		// ModuleBuilder), the name of a module from a byte array is "<Unknown>" (Mono: "data-0x" and its address).
-		// The name of a module from a file is its full path.
-		[RequiresAssemblyFiles]
-		internal static bool HasNoFile(System.Reflection.Module mod) {
-			var location = mod.FullyQualifiedName;
-			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
-				return true;
-			try {
-				return !Path.IsPathRooted(location);
-			}
-			catch (ArgumentException) {
-				// Invalid path chars (.NET Framework)
-				return true;
-			}
-		}
-
-		// The file name w/o path of a reflection module, which is what File rows and ModuleRefs refer to. If there's
-		// no file (eg. it was loaded from a byte array), it's the name in its metadata, like ModuleDef.GetFileName()
-		// uses Name if there's no Location.
-		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "Modules in a single-file bundle have no file " +
-			"(FullyQualifiedName is \"<Unknown>\"), so the name in the metadata is used.")]
-		internal static string GetFileName(System.Reflection.Module mod) => HasNoFile(mod) ? mod.ScopeName : mod.Name;
-
-		// The name that a ModuleRef uses to refer to a reflection module, see ModuleDef.GetModuleRefName()
-		internal static string GetModuleRefName(System.Reflection.Module mod) =>
-			mod.Assembly.ManifestModule == mod ? mod.ScopeName : GetFileName(mod);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -480,7 +344,7 @@ namespace dnlib.DotNet {
 			try {
 				addr = GetModuleHandle(mod);
 				hasImage = HasImage(addr);
-				if (!hasImage && HasNoFile(mod))
+				if (!hasImage && ReflectionModuleUtils.HasNoFile(mod))
 					throw new InvalidOperationException($"Module {mod} has no HINSTANCE");
 			}
 			catch {

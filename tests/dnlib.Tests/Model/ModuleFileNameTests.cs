@@ -177,12 +177,12 @@ namespace dnlib.Tests.Model {
 
 			var fromFile = System.Reflection.Assembly.LoadFile(mainFile).ManifestModule;
 			Assert.Equal("MainMeta.dll", fromFile.ScopeName);
-			Assert.Equal("Main.dll", ModuleDefMD.GetFileName(fromFile));
+			Assert.Equal("Main.dll", ReflectionModuleUtils.GetFileName(fromFile));
 
 			using var loaded = new LoadedAssembly(File.ReadAllBytes(mainFile));
 			var fromBytes = loaded.Assembly.ManifestModule;
 			Assert.NotEqual("MainMeta.dll", fromBytes.Name);
-			Assert.Equal("MainMeta.dll", ModuleDefMD.GetFileName(fromBytes));
+			Assert.Equal("MainMeta.dll", ReflectionModuleUtils.GetFileName(fromBytes));
 		}
 	}
 

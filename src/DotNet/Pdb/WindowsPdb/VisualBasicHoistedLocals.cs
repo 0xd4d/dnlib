@@ -254,7 +254,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The locals and constants are shared, only the scopes are new
 			public bool TryClone(PdbScope scope, int depth, [NotNullWhen(true)] out PdbScope? newScope) {
 				newScope = null;
-				if (scope is null || depth >= WindowsPdbWriter.MaxScopeDepth || !visited.Add(scope))
+				if (scope is null || depth >= WindowsPdbLimits.MaxScopeDepth || !visited.Add(scope))
 					return false;
 				Range range;
 				// The root scope is the whole method, see WindowsPdbWriter

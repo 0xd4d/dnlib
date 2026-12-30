@@ -119,7 +119,7 @@ namespace dnlib.DotNet {
 				return v;
 			if (ComparePublicKeyToken && (v = PublicKeyBase.TokenCompareTo(a.PublicKeyOrToken, b.PublicKeyOrToken)) != 0)
 				return v;
-			if (CompareCulture && (v = Utils.LocaleCompareTo(a.Culture, b.Culture)) != 0)
+			if (CompareCulture && (v = LocaleUtils.CompareTo(a.Culture, b.Culture)) != 0)
 				return v;
 			if (CompareContentType && (v = a.ContentType.CompareTo(b.ContentType)) != 0)
 				return v;
@@ -221,8 +221,8 @@ namespace dnlib.DotNet {
 			}
 
 			if (CompareCulture) {
-				bool la = Utils.LocaleEquals(requested.Culture, a.Culture);
-				bool lb = Utils.LocaleEquals(requested.Culture, b.Culture);
+				bool la = LocaleUtils.Equals(requested.Culture, a.Culture);
+				bool lb = LocaleUtils.Equals(requested.Culture, b.Culture);
 				if (la && !lb)
 					return 0;
 				if (!la && lb)
@@ -261,7 +261,7 @@ namespace dnlib.DotNet {
 				if (ComparePublicKeyToken)
 					hash += PublicKeyBase.GetHashCodeToken(a.PublicKeyOrToken);
 				if (CompareCulture)
-					hash += Utils.GetHashCodeLocale(a.Culture);
+					hash += LocaleUtils.GetHashCode(a.Culture);
 				if (CompareContentType)
 					hash += (int)a.ContentType;
 			}

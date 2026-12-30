@@ -677,7 +677,7 @@ namespace dnlib.DotNet {
 
 		static bool TryApplyFrameworkRedirect(IAssembly assembly, Dictionary<string, FrameworkRedirectInfo> frmRedir, [NotNullWhen(true)] out IAssembly? redirectedAssembly) {
 			redirectedAssembly = null;
-			if (!Utils.LocaleEquals(assembly.Culture, ""))
+			if (!LocaleUtils.Equals(assembly.Culture, ""))
 				return false;
 			if (!frmRedir.TryGetValue(assembly.Name, out var redirect))
 				return false;

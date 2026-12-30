@@ -280,6 +280,8 @@ namespace dnlib.DotNet.Writer {
 			return length <= origSize;
 		}
 
+		internal const uint DefaultAlignment = 8;
+
 		internal static bool CheckValidRva(RVA rva) {
 			GetMaxAlignment(rva, out var error);
 			return error is null;
@@ -296,8 +298,8 @@ namespace dnlib.DotNet.Writer {
 			maxAlignment = Math.Max(maxAlignment, RESOURCE_DATA_ALIGNMENT);
 			if (((uint)rva & (maxAlignment - 1)) != 0)
 				error = $"Win32 resources section isn't {maxAlignment}-byte aligned";
-			else if (maxAlignment > ModuleWriterBase.DEFAULT_WIN32_RESOURCES_ALIGNMENT)
-				error = "maxAlignment > DEFAULT_WIN32_RESOURCES_ALIGNMENT";
+			else if (maxAlignment > DefaultAlignment)
+				error = "maxAlignment > DefaultAlignment";
 			return maxAlignment;
 		}
 
