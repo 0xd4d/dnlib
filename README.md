@@ -104,7 +104,7 @@ PDB files
 
 PDB files are read from disk by default. You can change this behaviour by creating a `ModuleCreationOptions` and passing it in to the code that creates a module.
 
-To save a PDB file, create a `ModuleWriterOptions` / `NativeModuleWriterOptions` and set its `WritePdb` property to `true`. By default, it will create a PDB file with the same name as the output assembly but with a `.pdb` extension. You can override this by writing the PDB file name to `PdbFileName` or writing your own stream to `PdbStream`. If `PdbStream` is initialized, `PdbFileName` should also be initialized because the name of the PDB file will be written to the PE file.
+To save a PDB file, create a `ModuleWriterOptions` / `NativeModuleWriterOptions` and set its `WritePdb` property to `true`. You must also write the PDB file name to `PdbFileName` or your own stream to `PdbStream`, unless the PDB is embedded in the module. dnlib doesn't guess the name of the PDB file. If `PdbStream` is initialized, `PdbFileName` should also be initialized because the name of the PDB file will be written to the PE file.
 
 ```C#
     // Create a default assembly resolver and type resolver
@@ -113,7 +113,7 @@ To save a PDB file, create a `ModuleWriterOptions` / `NativeModuleWriterOptions`
     // ...
     var wopts = new dnlib.DotNet.Writer.ModuleWriterOptions(mod);
     wopts.WritePdb = true;
-    // wopts.PdbFileName = @"C:\out2.pdb";	// Set other file name
+    wopts.PdbFileName = @"C:\out.pdb";
     mod.Write(@"C:\out.dll", wopts);
 ```
 

@@ -453,10 +453,10 @@ public static class Program {
 		}
 
 		[Fact]
-		public void WriterCreatesThePdbFileNextToTheWrittenFile() {
+		public void APdbFileNextToTheWrittenFileIsLoaded() {
 			string writtenPath = PathOf("Written.exe");
 			using (var module = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb!))
-				module.Write(writtenPath, new ModuleWriterOptions(module) { WritePdb = true });
+				module.Write(writtenPath, new ModuleWriterOptions(module) { WritePdb = true, PdbFileName = PathOf("Written.pdb") });
 
 			Assert.True(File.Exists(PathOf("Written.pdb")));
 			Assert.Equal(PathOf("Written.pdb"), GetPdbNameInTheDebugDirectory(File.ReadAllBytes(writtenPath)));

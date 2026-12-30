@@ -295,7 +295,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>
 		/// Set it to <c>true</c> to enable writing a PDB file. Default is <c>false</c> (a PDB file
-		/// won't be written to disk).
+		/// won't be written to disk). If it's <c>true</c>, <see cref="PdbFileName"/> or <see cref="PdbStream"/> must be set
+		/// unless the PDB is embedded (<see cref="PdbFileKind.EmbeddedPortablePDB"/>) or the module has no debug info.
 		/// </summary>
 		public bool WritePdb { get; set; }
 
@@ -305,9 +306,13 @@ namespace dnlib.DotNet.Writer {
 		public PdbWriterOptions PdbOptions { get; set; }
 
 		/// <summary>
-		/// PDB file name. If it's <c>null</c> a PDB file with the same name as the output assembly
-		/// will be created but with a PDB extension. <see cref="WritePdb"/> must be <c>true</c> or
-		/// this property is ignored.
+		/// PDB file name. If the file exists, it will be overwritten. <see cref="WritePdb"/> must be <c>true</c> or this
+		/// property is ignored.
+		/// <br/>
+		/// <br/>
+		/// There's no default name: an <see cref="InvalidOperationException"/> is thrown before anything is written if
+		/// <see cref="WritePdb"/> is <c>true</c> and neither this property nor <see cref="PdbStream"/> is set, unless the PDB
+		/// is embedded or the module has no debug info.
 		/// </summary>
 		public string? PdbFileName { get; set; }
 
@@ -678,11 +683,14 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="fileName">File name. The file will be truncated if it exists.</param>
 		/// <exception cref="IOException">The module was memory mapped from <paramref name="fileName"/></exception>
-		/// <exception cref="InvalidOperationException">This writer has already been used to write the module</exception>
+		/// <exception cref="InvalidOperationException">This writer has already been used to write the module, or
+		/// <see cref="ModuleWriterOptionsBase.WritePdb"/> is <c>true</c> and there's no PDB file name or stream (see
+		/// <see cref="ModuleWriterOptionsBase.PdbFileName"/>)</exception>
 		public void Write(string fileName) {
 			// A second write throws before the file is truncated. The writer is only used up once the file is
 			// opened, so it can still write to another file if this one can't be written (eg. it's memory mapped).
 			ThrowIfWritten();
+			ThrowIfNoPdbFileNameOrStream();
 			ThrowIfModuleIsMemoryMappedFrom(fileName);
 			using var dest = new FileStream(fileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
 			SetWritten();
@@ -775,10 +783,22 @@ namespace dnlib.DotNet.Writer {
 		/// Writes the module to a <see cref="Stream"/>
 		/// </summary>
 		/// <param name="dest">Destination stream</param>
-		/// <exception cref="InvalidOperationException">This writer has already been used to write the module</exception>
+		/// <exception cref="InvalidOperationException">This writer has already been used to write the module, or
+		/// <see cref="ModuleWriterOptionsBase.WritePdb"/> is <c>true</c> and there's no PDB file name or stream (see
+		/// <see cref="ModuleWriterOptionsBase.PdbFileName"/>)</exception>
 		public void Write(Stream dest) {
+			ThrowIfWritten();
+			ThrowIfNoPdbFileNameOrStream();
 			SetWritten();
 			WriteCore(dest);
+		}
+
+		// dnlib doesn't guess the name of a PDB file, it could overwrite a file that the user wants to keep. It's always an
+		// exception: a logger could ignore an error. It's checked before the module's file is opened (and truncated).
+		void ThrowIfNoPdbFileNameOrStream() {
+			if (TheOptions.WritePdb && Module.PdbState is { PdbFileKind: PdbFileKind.PortablePDB or PdbFileKind.WindowsPDB } &&
+				TheOptions.PdbStream is null && String2.IsNullOrEmpty(TheOptions.PdbFileName))
+				throw new InvalidOperationException("WritePdb is true but there's no PDB file name or stream. Set PdbFileName or PdbStream.");
 		}
 
 		/// <summary>
@@ -1160,8 +1180,11 @@ namespace dnlib.DotNet.Writer {
 				name = TheOptions.PdbFileNameInDebugDirectory ?? NullIfEmpty(TheOptions.PdbFileName) ??
 					GetStreamName(TheOptions.PdbStream) ?? TryGetDefaultPdbFileName();
 			}
-			else
-				name = fileToCreate = NullIfEmpty(TheOptions.PdbFileName) ?? TryGetDefaultPdbFileName();
+			else {
+				// WriterEvent handlers can change the options, so it's checked again
+				ThrowIfNoPdbFileNameOrStream();
+				name = fileToCreate = TheOptions.PdbFileName;
+			}
 			if (name is null) {
 				Error("TheOptions.WritePdb is true but it's not possible to guess the default PDB file name. Set PdbFileName to the name of the PDB file.");
 				return false;
@@ -1301,7 +1324,20 @@ namespace dnlib.DotNet.Writer {
 			return symWriter;
 		}
 
-		static string? GetStreamName(Stream? stream) => (stream as FileStream)?.Name;
+		// The full path of a FileStream's file, or null if it isn't known: if the stream was created from a handle, the name
+		// can be "[Unknown]"
+		static string? GetStreamName(Stream? stream) {
+			if (stream is not FileStream fileStream)
+				return null;
+			var name = fileStream.Name;
+			try {
+				return Path.IsPathRooted(name) ? name : null;
+			}
+			catch (ArgumentException) {
+				// Invalid path chars (.NET Framework)
+				return null;
+			}
+		}
 
 		// The DLL name in the export directory. Like ilasm and native linkers, it's the output file name (w/o path).
 		// If the output isn't a file, it's the module's name, which a compiler sets to the output file name.
@@ -1325,8 +1361,8 @@ namespace dnlib.DotNet.Writer {
 
 		static string? GetModuleName(ModuleDef module) {
 			var name = module.Name?.String ?? string.Empty;
-			// The name is read from the module so it can't be trusted. Only use the file name so the PDB
-			// file is always created in the current directory and not eg. in '../' or in an absolute path.
+			// The name is read from the module so it can't be trusted. Only use the file name, not eg. '../' or an
+			// absolute path.
 			// All OSes use the same separators so the result doesn't depend on the OS.
 			name = name.Substring(name.LastIndexOfAny(moduleNameSeparators) + 1);
 			if (name.Length == 0 || name == "." || name == "..")
@@ -1336,11 +1372,10 @@ namespace dnlib.DotNet.Writer {
 			return name + ".pdb";
 		}
 
+		// The name in the debug directory. It must not be the name of a file that is created, see TryGetPdbFileNames().
 		string? TryGetDefaultPdbFileName() {
 			var destFileName = GetStreamName(userDestStream ?? destStream) ?? GetModuleName(Module);
-			if (String2.IsNullOrEmpty(destFileName))
-				return null;
-			return ChangeExtensionToPdb(destFileName);
+			return String2.IsNullOrEmpty(destFileName) ? null : ChangeExtensionToPdb(destFileName);
 		}
 
 		// Path.ChangeExtension() and Path.GetFileName() throw on .NET Framework if the path has a char like '<', '|' or
@@ -1378,10 +1413,6 @@ namespace dnlib.DotNet.Writer {
 				}
 				else {
 					destPdbStream = GetStandalonePortablePdbStream(fileToCreate, out ownsStream);
-					// A portable PDB file created from a guessed name has the full path of the file in the
-					// CodeView entry
-					if (fileToCreate is not null && TheOptions.PdbFileNameInDebugDirectory is null && String2.IsNullOrEmpty(TheOptions.PdbFileName))
-						codeViewName = GetStreamName(destPdbStream) ?? codeViewName;
 				}
 				var pdbStream = destPdbStream;
 

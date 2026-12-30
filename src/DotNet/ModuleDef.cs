@@ -1139,6 +1139,8 @@ namespace dnlib.DotNet {
 		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		/// <param name="options">Writer options</param>
+		/// <exception cref="InvalidOperationException"><see cref="ModuleWriterOptionsBase.WritePdb"/> is <c>true</c> and there's no
+		/// PDB file name or stream (see <see cref="ModuleWriterOptionsBase.PdbFileName"/>)</exception>
 		public void Write(string filename, ModuleWriterOptions? options) {
 			var writer = new ModuleWriter(this, options ?? new ModuleWriterOptions(this));
 			writer.Write(filename);
@@ -1155,6 +1157,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="dest">Destination stream</param>
 		/// <param name="options">Writer options</param>
+		/// <exception cref="InvalidOperationException"><see cref="ModuleWriterOptionsBase.WritePdb"/> is <c>true</c> and there's no
+		/// PDB file name or stream (see <see cref="ModuleWriterOptionsBase.PdbFileName"/>)</exception>
 		public void Write(Stream dest, ModuleWriterOptions? options) {
 			var writer = new ModuleWriter(this, options ?? new ModuleWriterOptions(this));
 			writer.Write(dest);

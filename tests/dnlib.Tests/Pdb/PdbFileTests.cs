@@ -11,8 +11,7 @@ using Xunit;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
-	/// The module writer can create the PDB file itself (<see cref="ModuleWriterOptionsBase.PdbFileName"/>, or
-	/// the name of the module file with the extension <c>.pdb</c>). These tests check which files exist after
+	/// The module writer can create the PDB file itself (<see cref="ModuleWriterOptionsBase.PdbFileName"/>). These tests check which files exist after
 	/// a write that worked and after a write that failed. They write portable PDB files; the same code
 	/// decides about a Windows PDB file.
 	/// </summary>
@@ -21,10 +20,12 @@ namespace dnlib.Tests.Pdb {
 			new(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
 
 		[Fact]
-		public void PdbFileIsCreatedNextToTheModuleByDefault() {
+		public void BothFilesAreCreated() {
 			using var directory = new TempDirectory();
 			using var module = DebugInfoSource.Load();
-			module.Write(directory.GetPath("written.dll"), CreateOptions(module));
+			var options = CreateOptions(module);
+			options.PdbFileName = directory.GetPath("written.pdb");
+			module.Write(directory.GetPath("written.dll"), options);
 
 			Assert.True(File.Exists(directory.GetPath("written.dll")));
 			var pdb = File.ReadAllBytes(directory.GetPath("written.pdb"));
@@ -55,6 +56,7 @@ namespace dnlib.Tests.Pdb {
 			using var directory = new TempDirectory();
 			using var module = DebugInfoSource.Load();
 			var options = CreateOptions(module);
+			options.PdbFileName = directory.GetPath("written.pdb");
 			bool pdbExistedWhenWritingFailed = false;
 			options.WriterEvent += (sender, e) => {
 				if (e.Event == ModuleWriterEvent.End) {
@@ -80,7 +82,9 @@ namespace dnlib.Tests.Pdb {
 			File.SetAttributes(pdbFileName, System.IO.FileAttributes.ReadOnly);
 			try {
 				Assert.SkipWhen(CanWrite(pdbFileName), "This user can write to a read-only file (root)");
-				Assert.ThrowsAny<Exception>(() => module.Write(directory.GetPath("written.dll"), CreateOptions(module)));
+				var options = CreateOptions(module);
+				options.PdbFileName = pdbFileName;
+				Assert.ThrowsAny<Exception>(() => module.Write(directory.GetPath("written.dll"), options));
 
 				Assert.Equal("an older file", File.ReadAllText(pdbFileName));
 				Assert.False(File.Exists(directory.GetPath("written.dll")));
@@ -127,31 +131,220 @@ namespace dnlib.Tests.Pdb {
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
 
-		// Without PdbFileName, the PDB file has the name of the module file. If the module is written to a stream
-		// that isn't a file, the module's name is used, and if it's not a file name either, there's no PDB file name.
+		// There's no default PDB file name. The module's name isn't used: an untrusted module would decide which file is
+		// overwritten.
 		[Theory]
-		[InlineData("")]
-		[InlineData("dir/")]
-		[InlineData("..")]
-		public void ThereIsNoDefaultPdbFileNameIfTheModuleHasNoFileName(string moduleName) {
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ThereIsNoDefaultPdbFileNameIfTheModuleIsWrittenToAStream(bool native) {
 			using var module = DebugInfoSource.Load();
-			module.Name = moduleName;
-			var options = CreateOptions(module);
+			var name = "dnlib-" + Guid.NewGuid().ToString("N");
+			module.Name = name + ".dll";
+			var pdbFile = Path.GetFullPath(name + ".pdb");
+			File.WriteAllText(pdbFile, "other file");
+			try {
+				ModuleWriterOptionsBase CreateWriterOptions() {
+					ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+					options.WritePdb = true;
+					return options;
+				}
+				MemoryStream WriteToStream(ModuleWriterOptionsBase options, MemoryStream? stream = null) {
+					stream ??= new MemoryStream();
+					if (native)
+						module.NativeWrite(stream, (NativeModuleWriterOptions)options);
+					else
+						module.Write(stream, (ModuleWriterOptions)options);
+					return stream;
+				}
 
-			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-			Assert.Contains("it's not possible to guess the default PDB file name", exception.Message, StringComparison.Ordinal);
+				// It isn't a logger error, so a logger can't ignore it
+				foreach (var pdbFileName in new[] { null, "" }) {
+					var logger = new ErrorCollector();
+					var options = CreateWriterOptions();
+					options.Logger = logger;
+					options.MetadataLogger = logger;
+					options.PdbFileName = pdbFileName;
+					// It's only the name in the debug directory
+					options.PdbFileNameInDebugDirectory = name + ".pdb";
+					var stream = new MemoryStream();
+					var exception = Assert.Throws<InvalidOperationException>(() => WriteToStream(options, stream));
+					Assert.Contains("Set PdbFileName or PdbStream", exception.Message, StringComparison.Ordinal);
+					Assert.Empty(logger.Errors);
+					Assert.Equal(0, stream.Length);
+				}
+				Assert.Equal("other file", File.ReadAllText(pdbFile));
 
-			// Fixed in this commit: if the error was ignored, the writer threw anyway. Now the module is written
-			// without a PDB, like when a PDB can't be written. A deterministic module keeps its Reproducible entry.
-			foreach (bool deterministic in new[] { false, true }) {
-				var logger = new ErrorCollector();
-				options.Logger = logger;
-				options.PdbOptions = deterministic ? PdbWriterOptions.Deterministic : PdbWriterOptions.None;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors), StringComparison.Ordinal);
-				AssertNoPdbDebugDirectoryEntries(stream, deterministic);
+				// No file is created if there's a stream or if the PDB is embedded
+				var streamOptions = CreateWriterOptions();
+				streamOptions.PdbStream = new MemoryStream();
+				WriteToStream(streamOptions);
+				Assert.NotEqual(0, streamOptions.PdbStream.Length);
+				module.PdbState!.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
+				WriteToStream(CreateWriterOptions());
+				Assert.Equal("other file", File.ReadAllText(pdbFile));
 			}
+			finally {
+				File.Delete(pdbFile);
+			}
+		}
+
+		// The exception is thrown before the module's file is opened: it would be truncated, and deleted because the write
+		// failed
+		[Theory]
+		[InlineData(false, PdbFileKind.PortablePDB)]
+		[InlineData(true, PdbFileKind.PortablePDB)]
+		[InlineData(false, PdbFileKind.WindowsPDB)]
+		[InlineData(true, PdbFileKind.WindowsPDB)]
+		public void ThereIsNoDefaultPdbFileNameIfTheModuleIsWrittenToAFile(bool native, PdbFileKind kind) {
+			using var directory = new TempDirectory();
+			using var module = DebugInfoSource.Load();
+			module.PdbState!.PdbFileKind = kind;
+			var file = directory.GetPath("written.dll");
+			void Write(bool toStream, string? pdbFileName) {
+				ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+				options.WritePdb = true;
+				options.PdbFileName = pdbFileName;
+				if (toStream) {
+					using var stream = File.Open(file, FileMode.Open, FileAccess.ReadWrite);
+					if (native)
+						module.NativeWrite(stream, (NativeModuleWriterOptions)options);
+					else
+						module.Write(stream, (ModuleWriterOptions)options);
+				}
+				else if (native)
+					module.NativeWrite(file, (NativeModuleWriterOptions)options);
+				else
+					module.Write(file, (ModuleWriterOptions)options);
+			}
+
+			// No file is created
+			Assert.Throws<InvalidOperationException>(() => Write(toStream: false, null));
+			Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(file)!));
+
+			// No file is changed
+			File.WriteAllText(file, "old module");
+			File.WriteAllText(directory.GetPath("written.pdb"), "old PDB");
+			foreach (bool toStream in new[] { false, true }) {
+				var exception = Assert.Throws<InvalidOperationException>(() => Write(toStream, null));
+				Assert.Contains("Set PdbFileName or PdbStream", exception.Message, StringComparison.Ordinal);
+				Assert.Equal("old module", File.ReadAllText(file));
+				Assert.Equal("old PDB", File.ReadAllText(directory.GetPath("written.pdb")));
+			}
+
+			if (kind == PdbFileKind.PortablePDB) {
+				Write(toStream: false, directory.GetPath("written.pdb"));
+				Assert.NotEqual("old PDB", File.ReadAllText(directory.GetPath("written.pdb")));
+			}
+		}
+
+		// The writer wasn't used, so it can write the module after the name was set
+		[Fact]
+		public void PdbFileNameCanBeSetAfterTheException() {
+			using var directory = new TempDirectory();
+			using var module = DebugInfoSource.Load();
+			var options = CreateOptions(module);
+			var writer = new ModuleWriter(module, options);
+			Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
+			Assert.Throws<InvalidOperationException>(() => writer.Write(directory.GetPath("written.dll")));
+			options.PdbFileName = directory.GetPath("written.pdb");
+			writer.Write(directory.GetPath("written.dll"));
+			Assert.True(File.Exists(directory.GetPath("written.pdb")));
+		}
+
+		// An event handler can change the options after the first check
+		[Fact]
+		public void PdbFileNameIsRemovedByAnEventHandler() {
+			using var directory = new TempDirectory();
+			using var module = DebugInfoSource.Load();
+			var options = CreateOptions(module);
+			options.PdbFileName = directory.GetPath("written.pdb");
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.BeginWritePdb)
+					options.PdbFileName = null;
+			};
+			Assert.Throws<InvalidOperationException>(() => module.Write(directory.GetPath("written.dll"), options));
+			Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(directory.GetPath("written.dll"))!));
+		}
+
+		// A PDB file name isn't needed if no PDB file is created
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AnEmbeddedPdbNeedsNoFileName(bool native) {
+			using var directory = new TempDirectory();
+			using var module = DebugInfoSource.Load();
+			module.PdbState!.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
+			var file = directory.GetPath("written.dll");
+			if (native)
+				module.NativeWrite(file, new NativeModuleWriterOptions(module, optimizeImageSize: true) { WritePdb = true });
+			else
+				module.Write(file, new ModuleWriterOptions(module) { WritePdb = true });
+			Assert.Equal(file, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(file)!)));
+			using var written = ModuleDefMD.Load(File.ReadAllBytes(file));
+			Assert.Equal(PdbFileKind.EmbeddedPortablePDB, written.PdbState!.PdbFileKind);
+		}
+
+		// No PDB is written if WritePdb is false, also if the other PDB options are set
+		[Theory]
+		[InlineData(false, PdbFileKind.PortablePDB)]
+		[InlineData(true, PdbFileKind.PortablePDB)]
+		[InlineData(false, PdbFileKind.EmbeddedPortablePDB)]
+		[InlineData(true, PdbFileKind.EmbeddedPortablePDB)]
+		[InlineData(false, PdbFileKind.WindowsPDB)]
+		[InlineData(true, PdbFileKind.WindowsPDB)]
+		public void NoPdbIsWrittenIfWritePdbIsFalse(bool native, PdbFileKind kind) {
+			using var directory = new TempDirectory();
+			using var module = DebugInfoSource.Load();
+			module.PdbState!.PdbFileKind = kind;
+			var file = directory.GetPath("written.dll");
+			var pdbStream = new MemoryStream();
+			foreach (bool toStream in new[] { false, true }) {
+				foreach (bool setPdbOptions in new[] { false, true }) {
+					ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+					Assert.False(options.WritePdb);
+					if (setPdbOptions) {
+						options.PdbFileName = directory.GetPath("option.pdb");
+						options.PdbStream = pdbStream;
+						options.PdbFileNameInDebugDirectory = "debug.pdb";
+					}
+					if (toStream) {
+						using var stream = File.Create(file);
+						if (native)
+							module.NativeWrite(stream, (NativeModuleWriterOptions)options);
+						else
+							module.Write(stream, (ModuleWriterOptions)options);
+					}
+					else if (native)
+						module.NativeWrite(file, (NativeModuleWriterOptions)options);
+					else
+						module.Write(file, (ModuleWriterOptions)options);
+
+					Assert.Equal(file, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(file)!)));
+					Assert.Equal(0, pdbStream.Length);
+					using var peImage = new dnlib.PE.PEImage(File.ReadAllBytes(file));
+					Assert.DoesNotContain(peImage.ImageDebugDirectories, a => a.Type is dnlib.PE.ImageDebugType.CodeView or dnlib.PE.ImageDebugType.EmbeddedPortablePdb or dnlib.PE.ImageDebugType.PdbChecksum);
+				}
+			}
+		}
+
+		// The name of a FileStream that was created from a handle can be "[Unknown]"
+		[Fact]
+		public void NameOfAFileStreamWithoutAFileNameIsNotUsed() {
+			using var directory = new TempDirectory();
+			using var module = DebugInfoSource.Load();
+			module.Name = "Module.dll";
+			var options = CreateOptions(module);
+			options.PdbStream = new MemoryStream();
+			using var file = File.Create(directory.GetPath("written.dll"));
+			using var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle(file.SafeFileHandle.DangerousGetHandle(), ownsHandle: false);
+			using var stream = new FileStream(handle, FileAccess.ReadWrite);
+			Assert.False(Path.IsPathRooted(stream.Name));
+			module.Write(stream, options);
+
+			var data = new MemoryStream();
+			stream.Position = 0;
+			stream.CopyTo(data);
+			Assert.Equal("Module.pdb", GetCodeViewPath(data));
 		}
 
 		// Fixed in this commit: with a PdbStream that isn't a file, the name for the debug directory comes from the
@@ -273,11 +466,15 @@ namespace dnlib.Tests.Pdb {
 			options.Logger = logger;
 
 			var stream = new MemoryStream();
+			if (!usePdbStream) {
+				Assert.Throws<InvalidOperationException>(() => module.Write(stream, options));
+				Assert.Empty(logger.Errors);
+				return;
+			}
 			module.Write(stream, options);
 
 			Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors), StringComparison.Ordinal);
-			if (usePdbStream)
-				Assert.Equal(0, options.PdbStream!.Length);
+			Assert.Equal(0, options.PdbStream!.Length);
 			AssertNoPdbDebugDirectoryEntries(stream, deterministic: false);
 		}
 

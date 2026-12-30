@@ -439,19 +439,16 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		// The PDB is written to a file if there's no stream: the file name of the options, or the module's file
-		// name with the extension .pdb
-		[Theory, InlineData(true), InlineData(false)]
-		public void WindowsPdbIsWrittenToAFile(bool withPdbFileName) {
+		// The PDB is written to a file if there's no stream
+		[Fact]
+		public void WindowsPdbIsWrittenToAFile() {
 			SkipUnlessWindows();
 			using var directory = new TempDirectory();
 			using var module = Load(DebugInfoSource.CompiledWithWindowsPdb);
 			module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
 			var moduleFile = directory.GetPath("Written.dll");
-			var pdbFile = withPdbFileName ? directory.GetPath("Other.pdb") : directory.GetPath("Written.pdb");
-			var options = new ModuleWriterOptions(module) { WritePdb = true };
-			if (withPdbFileName)
-				options.PdbFileName = pdbFile;
+			var pdbFile = directory.GetPath("Other.pdb");
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbFileName = pdbFile };
 
 			module.Write(moduleFile, options);
 

@@ -489,7 +489,7 @@ namespace dnlib.Tests.Loading {
 			written.Types.Add(new TypeDefUser("Ns", "InOther", written.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
 			written.Types.Add(new TypeDefUser("", "_DeletedType", written.CorLibTypes.Object.TypeDefOrRef));
 			written.CreatePdbState(PdbFileKind.PortablePDB);
-			var writerOptions = new ModuleWriterOptions(written) { WritePdb = true };
+			var writerOptions = new ModuleWriterOptions(written) { WritePdb = true, PdbFileName = directory.GetPath("Other.pdb") };
 			writerOptions.MetadataOptions.TablesHeapOptions.UseENC = true;
 			writerOptions.MetadataOptions.TablesHeapOptions.HasDeletedRows = true;
 			written.Write(directory.GetPath("Other.netmodule"), writerOptions);
