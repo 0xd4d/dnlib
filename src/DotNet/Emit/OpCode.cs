@@ -48,7 +48,8 @@ namespace dnlib.DotNet.Emit {
 		// is null. The opcodes of OpCodes get their index when they're created, an opcode created by
 		// someone else the first time it's stored in an instruction (most of them never are).
 		ushort index;
-		static volatile OpCode?[] opCodesByIndex = new OpCode?[0x200];
+		// Index 0 and all one-byte and two-byte opcodes, see OpCodes' static constructor. It only grows if someone else creates opcodes.
+		static volatile OpCode?[] opCodesByIndex = new OpCode?[1 + 0x100 + 0x100];
 		static int opCodesByIndexCount = 1;
 		static readonly object opCodesByIndexLock = new();
 
