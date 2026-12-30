@@ -970,8 +970,6 @@ namespace dnlib.DotNet {
 		/// another enum, it's that enum's underlying type (<c>null</c> if the other enum can't be resolved).
 		/// </summary>
 		public TypeSig? GetEnumUnderlyingType() {
-			// No compiler creates an enum whose underlying type is an enum
-			const int maxEnums = 10;
 			var td = this;
 			for (int i = 0; ; i++) {
 				var underlyingType = td.GetEnumFieldType().RemoveModifiers();
@@ -989,6 +987,9 @@ namespace dnlib.DotNet {
 					return underlyingType;
 			}
 		}
+
+		// The most enums that are followed if the type of an enum's field is another enum. No compiler creates such an enum.
+		private protected const int maxEnums = 10;
 
 		// The type of the first instance field with a valid signature. It can be another enum.
 		internal TypeSig? GetEnumFieldType() {
@@ -2792,10 +2793,35 @@ namespace dnlib.DotNet {
 		static bool IsNestedVisibility(int attributes) => (attributes & (int)TypeAttributes.VisibilityMask) > (int)TypeAttributes.Public;
 
 		/// <summary>
-		/// Gets the element type of the enum's field when the module was loaded, or <see cref="ElementType.End"/> if the type
-		/// wasn't an enum or if the field's type isn't a primitive type.
+		/// Gets the element type of the enum's underlying type when the module was loaded, or <see cref="ElementType.End"/> if the
+		/// type wasn't an enum or if the underlying type isn't a primitive type. If the type of the enum's field is another enum,
+		/// it's that enum's original type, see <see cref="TypeDef.GetEnumUnderlyingType"/>.
 		/// </summary>
 		internal ElementType GetOriginalEnumElementType() {
+			var td = this;
+			for (int i = 0; ; i++) {
+				var elementType = td.GetOriginalEnumFieldType(out var fieldType);
+				if (elementType != ElementType.End || fieldType is null)
+					return elementType;
+				var enumSig = fieldType as ValueTypeSig ?? (fieldType as GenericInstSig)?.GenericType as ValueTypeSig;
+				if (enumSig is null || i >= maxEnums)
+					return ElementType.End;
+				if (td.ReaderModule.CorLibTypes.GetCorLibTypeSig(enumSig.TypeDefOrRef) is { IsPrimitive: true } corLibType)
+					return ToEnumElementType(corLibType);
+				var enumType = enumSig.TypeDef ?? enumSig.TypeRef?.Resolve();
+				// A new enum only has its current type
+				if (enumType is not TypeDefMD enumTypeMD)
+					return enumType?.IsEnum == true ? ToEnumElementType(enumType.GetEnumUnderlyingType()) : ElementType.End;
+				td = enumTypeMD;
+			}
+		}
+
+		static ElementType ToEnumElementType(TypeSig? type) => type?.ElementType is >= ElementType.Boolean and <= ElementType.R8 and var elementType ? elementType : ElementType.End;
+
+		// Returns the original type of the enum's field, or End if it's not a primitive type: fieldType is then the type, or null if
+		// the type wasn't an enum
+		ElementType GetOriginalEnumFieldType(out TypeSig? fieldType) {
+			fieldType = null;
 			if (!ReaderModule.TablesStream.TryReadTypeDefRow(OrigRid, out var typeRow) || (typeRow.Flags & (uint)TypeAttributes.ClassSemanticsMask) != (uint)TypeAttributes.Class)
 				return ElementType.End;
 			if (ReaderModule.ResolveTypeDefOrRef(extendsCodedToken) is not ITypeDefOrRef baseType || !IsCorLibType(baseType, enumString))
@@ -2810,8 +2836,10 @@ namespace dnlib.DotNet {
 				if (ReaderModule.BlobStream.TryCreateReader(row.Signature, out var reader) && reader.Length == 2 &&
 					reader.ReadByte() == (byte)CallingConvention.Field && (ElementType)reader.ReadByte() is >= ElementType.Boolean and <= ElementType.R8 and var elementType)
 					return elementType;
-				if (ReaderModule.ReadSignature(row.Signature, new GenericParamContext(this)) is FieldSig { IsInvalid: false } fieldSig)
-					return fieldSig.Type.RemoveModifiers()?.ElementType is >= ElementType.Boolean and <= ElementType.R8 and var fieldElementType ? fieldElementType : ElementType.End;
+				if (ReaderModule.ReadSignature(row.Signature, new GenericParamContext(this)) is FieldSig { IsInvalid: false } fieldSig) {
+					fieldType = fieldSig.Type.RemoveModifiers();
+					return ToEnumElementType(fieldType);
+				}
 			}
 			return ElementType.End;
 		}

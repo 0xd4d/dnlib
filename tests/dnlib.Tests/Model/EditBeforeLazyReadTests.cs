@@ -433,6 +433,205 @@ namespace N {
 			Assert.Empty(ca.NamedArguments);
 		}
 
+		static TypeDefUser CreateEnum(ModuleDef module, string name, TypeSig type) => new("N", name, module.CorLibTypes.GetTypeRef("System", "Enum")) {
+			Attributes = TypeAttributes.Public | TypeAttributes.Sealed,
+			Fields = { new FieldDefUser("value__", new FieldSig(type), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName) },
+		};
+
+		// The type of an enum's field can be another enum, which can be in another module. No compiler creates such an enum.
+		[Theory]
+		[InlineData("same module", "E")]
+		[InlineData("same module", "Inner")]
+		[InlineData("same module", "Inner is replaced")]
+		[InlineData("same module", "nothing")]
+		[InlineData("generic type", "E")]
+		[InlineData("generic type", "Inner")]
+		[InlineData("other module", "E")]
+		[InlineData("other module", "Inner")]
+		[InlineData("other module", "nothing")]
+		// `valuetype System.Int16`
+		[InlineData("core library", "E")]
+		[InlineData("core library", "nothing")]
+		public void TheTypeOfAnEnumOrOfItsUnderlyingEnumCanBeChanged(string kind, string changed) {
+			byte[] otherImage;
+			using (var other = new ModuleDefUser("Other.dll") { Kind = ModuleKind.Dll }) {
+				new AssemblyDefUser("Other", new Version(1, 0, 0, 0)).Modules.Add(other);
+				other.Types.Add(CreateEnum(other, "Inner", other.CorLibTypes.Int16));
+				otherImage = Write(other);
+			}
+
+			foreach (var newType in new[] { ElementType.I8, ElementType.I1 }) {
+				using var other = ModuleDefMD.Load(otherImage);
+				var resolver = new AssemblyResolver();
+				resolver.AddToCache(other);
+				var context = new ModuleContext(resolver);
+				byte[] original;
+				using (var module = ModuleDefMD.Load(image, context)) {
+					module.LoadEverything();
+					var inner = CreateEnum(module, "Inner", module.CorLibTypes.Int16);
+					TypeSig fieldType = new ValueTypeSig(inner);
+					switch (kind) {
+					case "same module":
+						module.Types.Add(inner);
+						break;
+					case "generic type":
+						inner.Attributes = TypeAttributes.NestedPublic | TypeAttributes.Sealed;
+						inner.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+						Find(module, "N.Gen`1").NestedTypes.Add(inner);
+						fieldType = new GenericInstSig(new ValueTypeSig(inner), module.CorLibTypes.String);
+						break;
+					case "other module":
+						fieldType = new ValueTypeSig(new TypeRefUser(module, "N", "Inner", new AssemblyRefUser(other.Assembly!)));
+						break;
+					case "core library":
+						fieldType = new ValueTypeSig(module.CorLibTypes.Int16.TypeDefOrRef);
+						break;
+					}
+					Find(module, "N.E").Fields.Single(a => !a.IsStatic).FieldType = fieldType;
+					foreach (var name in new[] { "Enum", "BoxedEnum", "BigEnum" }) {
+						var args = Find(module, "N.User").FindField(name)!.CustomAttributes[0].ConstructorArguments;
+						args[0] = args[0].Value is CAArgument boxed ? new CAArgument(args[0].Type, new CAArgument(boxed.Type, (short)0x0102)) : new CAArgument(args[0].Type, (short)0x0102);
+					}
+					original = Write(module);
+				}
+
+				using var read = ModuleDefMD.Load(original, context);
+				var enumType = (TypeDefMD)Find(read, "N.E");
+				Assert.Equal(ElementType.I2, enumType.GetEnumUnderlyingType()!.ElementType);
+				Assert.Equal(ElementType.I2, enumType.GetOriginalEnumElementType());
+				var innerModule = kind == "other module" ? other : read;
+				switch (changed) {
+				case "E":
+					SetEnumType(read, newType);
+					break;
+				case "Inner":
+					var readInner = Find(innerModule, kind == "generic type" ? "N.Gen`1+N.Inner" : "N.Inner");
+					readInner.Fields[0].FieldType = newType == ElementType.I8 ? innerModule.CorLibTypes.Int64 : innerModule.CorLibTypes.SByte;
+					break;
+				case "Inner is replaced":
+					read.Types.Remove(Find(read, "N.Inner"));
+					var newInner = CreateEnum(read, "Inner", newType == ElementType.I8 ? read.CorLibTypes.Int64 : read.CorLibTypes.SByte);
+					read.Types.Add(newInner);
+					enumType.Fields.Single(a => !a.IsStatic).FieldType = new ValueTypeSig(newInner);
+					break;
+				}
+				Assert.Equal(ElementType.I2, enumType.GetOriginalEnumElementType());
+
+				bool isRaw = changed != "nothing" && newType == ElementType.I1;
+				using var written = WriteWithWarningsAndRead(read, isRaw ? 3 : 0);
+				foreach (var name in new[] { "Enum", "BoxedEnum" }) {
+					Assert.Equal(isRaw, Find(read, "N.User").FindField(name)!.CustomAttributes[0].IsRawBlob);
+					if (!isRaw)
+						Assert.Equal(changed == "nothing" ? (short)0x0102 : (object)0x0102L, GetValue(read, name));
+				}
+			}
+		}
+
+		// If the original or the new type isn't known, the value can't be converted. The second argument was read from the wrong
+		// position if the new type had another size.
+		[Theory]
+		[InlineData(ElementType.End, ElementType.End, false)]
+		[InlineData(ElementType.End, ElementType.I2, true)]
+		[InlineData(ElementType.End, ElementType.I4, true)]
+		[InlineData(ElementType.End, ElementType.I8, true)]
+		[InlineData(ElementType.U1, ElementType.End, true)]
+		[InlineData(ElementType.I8, ElementType.End, true)]
+		// An enum with an unknown type is read as an Int32
+		[InlineData(ElementType.I4, ElementType.End, false)]
+		public void TheOriginalOrTheNewTypeOfAnEnumIsNotKnown(ElementType oldType, ElementType newType, bool isRaw) {
+			byte[] value = oldType switch { ElementType.U1 => [5], ElementType.I8 => [5, 0, 0, 0, 0, 0, 0, 0], _ => [5, 0, 0, 0] };
+			byte[] data = [1, 0, .. value, 7, 0, 0, 0, 0, 0];
+			static void SetType(ModuleDef m, ElementType type) {
+				if (type == ElementType.End)
+					Find(m, "N.E").Fields.Single(a => !a.IsStatic).FieldType = new ValueTypeSig(new TypeRefUser(m, "X", "Unknown", new AssemblyRefUser("Missing")));
+				else
+					SetEnumType(m, type);
+			}
+			using var module = ModuleDefMD.Load(CreateImage(data, (m, ctor) => {
+				m.LoadEverything();
+				var user = Find(m, "N.User");
+				user.FindField("BoxedEnum")!.CustomAttributes.Clear();
+				user.FindField("BigEnum")!.CustomAttributes.Clear();
+				ctor.MethodSig!.Params.Add(Find(m, "N.E").ToTypeSig()!);
+				ctor.MethodSig!.Params.Add(m.CorLibTypes.Int32);
+				SetType(m, oldType);
+			}));
+			SetType(module, newType);
+			using var written = WriteWithWarningsAndRead(module, isRaw ? 1 : 0);
+			var ca = Find(module, "N.User").FindField("Enum")!.CustomAttributes[0];
+			Assert.Equal(isRaw, ca.IsRawBlob);
+			if (isRaw)
+				Assert.Equal(data, ca.RawData);
+			else
+				Assert.Equal(new object?[] { 5, 7 }, ca.ConstructorArguments.Select(a => a.Value));
+		}
+
+		// The other enum is a new type: it only has its current type
+		[Theory]
+		[InlineData("Inner", ElementType.I2)]
+		[InlineData("Struct", ElementType.End)]
+		public void TheOriginalTypeIsATypeOfANewModule(string name, ElementType expected) {
+			using var other = new ModuleDefUser("Other.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Other", new Version(1, 0, 0, 0)).Modules.Add(other);
+			other.Types.Add(CreateEnum(other, "Inner", other.CorLibTypes.Int16));
+			var type = CreateEnum(other, "Struct", other.CorLibTypes.Int16);
+			type.BaseType = other.CorLibTypes.GetTypeRef("System", "ValueType");
+			other.Types.Add(type);
+			var resolver = new AssemblyResolver();
+			resolver.AddToCache(other);
+			var context = new ModuleContext(resolver);
+			byte[] original;
+			using (var module = ModuleDefMD.Load(image, context)) {
+				module.Types.Add(CreateEnum(module, "Outer", new ValueTypeSig(new TypeRefUser(module, "N", name, new AssemblyRefUser(other.Assembly!)))));
+				original = Write(module);
+			}
+			using var read = ModuleDefMD.Load(original, context);
+			Assert.Equal(expected, ((TypeDefMD)Find(read, "N.Outer")).GetOriginalEnumElementType());
+		}
+
+		// The type of an enum that wasn't changed must be the same type, or its values would be converted
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR)]
+		[InlineData(CLRRuntimeReaderKind.Mono)]
+		public void TheOriginalTypeOfAnEnumThatWasNotChanged(CLRRuntimeReaderKind runtime) {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var module = created.Module;
+			var types = module.CorLibTypes;
+			TypeSig Add(string name, TypeSig type) {
+				var enumType = CreateEnum(module, name, type);
+				module.Types.Add(enumType);
+				return new ValueTypeSig(enumType);
+			}
+			// Longer than the limit
+			TypeSig last = types.Byte;
+			for (int i = 0; i < 15; i++)
+				last = Add("Chain" + i, last);
+			var cycle = Add("Cycle", types.Byte);
+			((ValueTypeSig)cycle).TypeDef!.Fields[0].FieldType = cycle;
+			Add("Modifier", new CModOptSig(types.Object.TypeDefOrRef, types.Int16));
+			Add("ModifierAndEnum", new CModOptSig(types.Object.TypeDefOrRef, Add("Modified", types.Char)));
+			foreach (var type in new TypeSig[] { types.Boolean, types.Char, types.Int32, types.Double, types.IntPtr, types.String, types.Object })
+				Add("ValueType" + type.TypeName, new ValueTypeSig(((CorLibTypeSig)type).TypeDefOrRef));
+			Add("IntPtr", types.IntPtr);
+			Add("String", types.String);
+			Add("Struct", new ValueTypeSig(created.Type));
+			Add("Unknown", new ValueTypeSig(new TypeRefUser(module, "N", "Unknown", new AssemblyRefUser("Missing"))));
+			Add("Literal", Add("InnerLiteral", types.Int64));
+			module.Find("N.InnerLiteral", isReflectionName: true)!.Fields.Insert(0, new FieldDefUser("literal", new FieldSig(types.Byte), FieldAttributes.Public | FieldAttributes.Literal));
+
+			using var read = ModuleDefMD.Load(created.Write(), new ModuleCreationOptions { Runtime = runtime });
+			int primitives = 0;
+			foreach (var type in read.Types.Where(a => a.IsEnum)) {
+				var expected = type.GetEnumUnderlyingType()?.ElementType is >= ElementType.Boolean and <= ElementType.R8 and var elementType ? elementType : ElementType.End;
+				Assert.Equal((type.Name.String, expected), (type.Name.String, ((TypeDefMD)type).GetOriginalEnumElementType()));
+				if (expected != ElementType.End)
+					primitives++;
+			}
+			// Chain0 - Chain10, 3 with a modifier, 4 value types, 2 literals
+			Assert.Equal(20, primitives);
+			Assert.Equal(runtime == CLRRuntimeReaderKind.Mono ? ElementType.U1 : ElementType.I8, ((TypeDefMD)Find(read, "N.Literal")).GetOriginalEnumElementType());
+		}
+
 		// The byte of a Boolean can have any value, and .NET returns it if it's the value of an enum
 		[Fact]
 		public void TheByteOfABooleanEnumIsNotChanged() {

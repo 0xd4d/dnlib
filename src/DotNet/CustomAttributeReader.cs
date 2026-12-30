@@ -721,17 +721,22 @@ namespace dnlib.DotNet {
 		// typeDef: the type or null if it can't be resolved
 		object? ReadEnumValueOf(TypeSig? type, TypeDef? typeDef) {
 			var underlyingType = GetEnumUnderlyingType(typeDef);
-			if (isOriginalData && underlyingType is not null) {
+			if (isOriginalData && typeDef is { IsEnum: true }) {
 				// The value was written with the underlying type that the enum had then. If that's not its type anymore, the
 				// value gets the new type, or the blob is kept if the value can't be converted.
 				var origEnum = (object?)type == removedEnumReplacement ? removedEnum : typeDef as TypeDefMD;
 				var origType = origEnum?.GetOriginalEnumElementType() ?? ElementType.End;
-				if (origType != ElementType.End && origType != underlyingType.ElementType) {
+				// It's End if it's not known, eg. if it was another enum that can't be resolved. The enum was then changed if its
+				// type is known now. If the new type isn't known, ReadEnumValue() assumes that it's Int32.
+				if (origEnum is not null && origType == ElementType.End && underlyingType?.ElementType is >= ElementType.Boolean and <= ElementType.R8 ||
+					origType != ElementType.End && origType != (underlyingType?.ElementType ?? ElementType.I4)) {
 					hasOldEnumValue = true;
-					// The byte of a Boolean can have any value
-					var origValue = ReadValue(origType == ElementType.Boolean ? SerializationType.U1 : (SerializationType)origType, null, out _);
-					if (ConvertEnumValue(origValue, underlyingType.ElementType) is { } newValue)
-						return newValue;
+					if (origType != ElementType.End && underlyingType is not null) {
+						// The byte of a Boolean can have any value
+						var origValue = ReadValue(origType == ElementType.Boolean ? SerializationType.U1 : (SerializationType)origType, null, out _);
+						if (ConvertEnumValue(origValue, underlyingType.ElementType) is { } newValue)
+							return newValue;
+					}
 					isInvalidEnumValue = true;
 					throw new CABlobParserException("The enum's type was changed and the value can't be converted");
 				}
