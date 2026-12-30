@@ -219,8 +219,7 @@ namespace dnlib.DotNet {
 			bool endsWithSeparator = appDir.Length > 0 && PathUtils.IsSeparator(appDir[appDir.Length - 1]);
 			int relStart = endsWithSeparator ? appDir.Length : appDir.Length + 1;
 			// The file must be in appDir (C:\x\binX.exe isn't in C:\x\bin)
-			if (fullPath.Length > relStart && fullPath.StartsWith(appDir, PathUtils.PathComparison) &&
-				(endsWithSeparator || PathUtils.IsSeparator(fullPath[appDir.Length])) &&
+			if (PathUtils.IsInDirectory(fullPath, appDir) &&
 				DepsJsonHasRelativePath(depsPath, fullPath.Substring(relStart).Replace('\\', '/'), jsonCache))
 				return false;
 			return true;

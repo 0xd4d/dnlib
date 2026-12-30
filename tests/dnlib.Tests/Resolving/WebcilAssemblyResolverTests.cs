@@ -599,9 +599,8 @@ namespace dnlib.Tests.Resolving {
 
 		[Fact]
 		public void DirectoryNamesCanDifferOnlyInCase() {
-			CaseSensitiveDirectory.TryEnable(temp.GetPath("."));
+			Assert.SkipUnless(CaseSensitiveDirectory.TryEnable(temp.Path), "The file system isn't case sensitive");
 			var lower = WriteAssembly(temp.GetPath(Path.Combine("case", "Lower.wasm")), "Lower");
-			Assert.SkipWhen(Directory.Exists(temp.GetPath("CASE")), "The file system isn't case sensitive");
 			var upper = WriteAssembly(temp.GetPath(Path.Combine("CASE", "Upper.wasm")), "Upper");
 			var file = WriteAssembly(temp.GetPath(Path.Combine("CASE", LibName + ".wasm")));
 			using var lowerSource = ModuleDefMD.Load(lower);
@@ -610,6 +609,15 @@ namespace dnlib.Tests.Resolving {
 			var resolver = CreateResolver("dotnet");
 			Assert.Null(Resolve(resolver, lowerSource));
 			Assert.Equal(file, Resolve(resolver, upperSource));
+		}
+
+		[Fact]
+		public void NameOfTheAppDirectoryCanDifferOnlyInCase() {
+			Assert.SkipUnless(CaseSensitiveDirectory.TryEnable(temp.Path), "The file system isn't case sensitive");
+			LoadSource();
+			var file = WriteApp(LibName + ".wasm");
+			using var source = ModuleDefMD.Load(WriteAssembly(Path.Combine(temp.GetPath("APP"), "Other.wasm"), "Other"));
+			Assert.Equal(file, Resolve(CreateResolver("dotnet"), source));
 		}
 
 		[Fact]

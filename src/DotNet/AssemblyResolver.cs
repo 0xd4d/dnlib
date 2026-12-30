@@ -168,7 +168,7 @@ namespace dnlib.DotNet {
 			gacInfos = [];
 
 			if (Type.GetType("Mono.Runtime") is not null) {
-				var dirs = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+				var dirs = new Dictionary<string, bool>(PathUtils.DirectoryKeyComparer);
 				var extraMonoPathsList = new List<string>();
 				foreach (var prefix in FindMonoPrefixes()) {
 					var dir = Path.Combine(Path.Combine(Path.Combine(prefix, "lib"), "mono"), "gac");

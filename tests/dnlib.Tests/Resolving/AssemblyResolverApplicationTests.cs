@@ -815,15 +815,17 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(AssemblyResolver.GetCodeBasePath("a.dll", @"\\server\share\app", mustBeInBaseDirectory: false));
 		}
 
-		// Windows file names have no case
+		// File names have no case on Windows and macOS
 		[Fact]
-		public void CodeBase_path_is_compared_without_case_only_on_Windows() {
+		public void CodeBase_path_is_compared_without_case_on_Windows_and_macOS() {
 			var baseDirectory = directory.GetPath("App");
 			var file = Path.Combine(directory.GetPath("app"), "a.dll");
 
 			var path = AssemblyResolver.GetCodeBasePath(file, baseDirectory, mustBeInBaseDirectory: true);
 
-			Assert.Equal(Path.DirectorySeparatorChar == '\\' ? file : null, path);
+			bool ignoreCase = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows) ||
+				System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX);
+			Assert.Equal(ignoreCase ? file : null, path);
 		}
 
 		[Theory]

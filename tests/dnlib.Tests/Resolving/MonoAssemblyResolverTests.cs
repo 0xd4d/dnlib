@@ -92,6 +92,18 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(file, found);
 		}
 
+		// MONO_GAC_PREFIX has two prefixes that only differ in case. (It's the same directory if the file system isn't case sensitive.)
+		[Fact]
+		public void NamesOfPrefixesCanDifferOnlyInCase() {
+			const string name = "DnlibMonoGacLibraryUpperCasePrefix";
+			var gac = Path.Combine(Path.Combine(Path.Combine(Path.Combine(Root, "PREFIX"), "lib"), "mono"), "gac");
+			var file = WriteLibrary(GetGacDirectory(gac, name), name);
+
+			var found = Resolve(new AssemblyResolver(), CreateReference(name));
+
+			Assert.Equal(file, found, ignoreCase: true);
+		}
+
 		// The source module decides which GAC is searched first; Mono's GACs are used for every module
 		[Fact]
 		public void AssemblyIsFoundInTheGacOfAPrefixForAModule() {

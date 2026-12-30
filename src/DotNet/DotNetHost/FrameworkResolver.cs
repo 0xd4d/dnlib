@@ -61,7 +61,8 @@ namespace dnlib.DotNet.DotNetHost {
 
 		// The frameworks' runtimeconfig.json files (and deps.json files later)
 		readonly JsonReadBudget? budget;
-		// The frameworks' directories, another name of a resolved framework is ignored
+		// The frameworks' directories, another name of a resolved framework is ignored (also if only the case differs, so it's
+		// not PathUtils.DirectoryKeyComparer)
 		readonly HashSet<string> fxDirectories = new(PathUtils.PathComparer);
 		// A real app has at most 3 frameworks (eg. the app, Microsoft.AspNetCore.App, Microsoft.NETCore.App). A
 		// hostile .NET directory can have frameworks that reference each other in a wide tree.

@@ -20,12 +20,32 @@ namespace dnlib.IO {
 		// The fields below must be after IsCaseInsensitive: static fields are initialized in the order they're declared
 
 		/// <summary>
-		/// Compares paths or file names that could be the same file: it ignores the case on Windows and macOS
+		/// Compares paths or file names that could be the same file: it ignores the case on Windows and macOS. Use
+		/// <see cref="DirectoryKeyComparer"/> if it's the key of a cache or if duplicate directories are removed.
 		/// </summary>
 		public static readonly StringComparison PathComparison = IsCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
 		/// <inheritdoc cref="PathComparison"/>
 		public static readonly StringComparer PathComparer = IsCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+		/// <summary>
+		/// Compares directories that are the keys of a cache, or that are in a list where every directory should only be once.
+		/// <para>
+		/// It's case sensitive on purpose, <b>also on Windows and macOS</b>. Don't replace it with <see cref="PathComparer"/>:
+		/// these OSes can have case sensitive directories (Windows: <c>fsutil file setCaseSensitiveInfo</c>, eg. used by WSL;
+		/// macOS: a case sensitive APFS volume), and then <c>C:\dir</c> and <c>C:\DIR</c> can be two directories. If they were the
+		/// same key, the second one would get the files of the first one or it wouldn't be searched, and files aren't found. If
+		/// two names of one directory are two keys, it's only searched twice: that's slower, but the result is the same.
+		/// </para>
+		/// <para>
+		/// <see cref="PathComparer"/> is for the opposite: the result is wrong if another name of the same file or directory
+		/// isn't found.
+		/// </para>
+		/// </summary>
+		public static readonly StringComparer DirectoryKeyComparer = StringComparer.Ordinal;
+
+		/// <inheritdoc cref="DirectoryKeyComparer"/>
+		public const StringComparison DirectoryKeyComparison = StringComparison.Ordinal;
 
 		static readonly char[] invalidFileNameChars = [.. Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' }).Distinct()];
 
@@ -104,8 +124,7 @@ namespace dnlib.IO {
 			// A root directory ("/", "C:\\") ends with a separator
 			if (!IsSeparator(directory[directory.Length - 1]))
 				directory += Path.DirectorySeparatorChar;
-			bool isWindows = Path.DirectorySeparatorChar == '\\';
-			return fullPath.Length > directory.Length && fullPath.StartsWith(directory, isWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+			return fullPath.Length > directory.Length && fullPath.StartsWith(directory, PathComparison);
 		}
 
 		/// <summary>

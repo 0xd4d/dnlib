@@ -21,9 +21,9 @@ namespace dnlib.DotNet.DotNetHost {
 	/// </para>
 	/// </summary>
 	sealed class FileExistenceCache {
-		readonly Dictionary<string, HashSet<string>> listings;
-		readonly StringComparer nameComparer;
-		readonly StringComparison nameComparison;
+		// Directory -> the names in it. The names ignore the case on Windows and macOS (File.Exists() is always called if there's
+		// such a name), but the directories don't, see PathUtils.DirectoryKeyComparer.
+		readonly Dictionary<string, HashSet<string>> listings = new(PathUtils.DirectoryKeyComparer);
 		readonly List<string> roots = [];
 
 		// Tests: the number of directories that the walks have looked at
@@ -38,12 +38,6 @@ namespace dnlib.DotNet.DotNetHost {
 
 		// A directory that exists but can't be listed (eg. no read permission, but a file in it can still exist)
 		static readonly HashSet<string> unlistable = [];
-
-		public FileExistenceCache() {
-			nameComparer = PathUtils.PathComparer;
-			nameComparison = PathUtils.PathComparison;
-			listings = new Dictionary<string, HashSet<string>>(nameComparer);
-		}
 
 		/// <summary>
 		/// A directory that exists: a path in it is checked from it, not from the path's root
@@ -61,7 +55,7 @@ namespace dnlib.DotNet.DotNetHost {
 			}
 			if (full is not null && full.Length != 0) {
 				foreach (var root in roots) {
-					if (nameComparer.Equals(root, full))
+					if (PathUtils.DirectoryKeyComparer.Equals(root, full))
 						return;
 				}
 				roots.Add(full);
@@ -109,7 +103,7 @@ namespace dnlib.DotNet.DotNetHost {
 			// The longest root that has the path (eg. a framework directory in the .NET root)
 			string? start = null;
 			foreach (var root in roots) {
-				if (full.Length <= root.Length || !full.StartsWith(root, nameComparison))
+				if (full.Length <= root.Length || !full.StartsWith(root, PathUtils.DirectoryKeyComparison))
 					continue;
 				// A root that ends with a separator ("/", "C:\") or a separator after it
 				if (!PathUtils.IsSeparator(root[root.Length - 1]) && !PathUtils.IsSeparator(full[root.Length]))
@@ -194,7 +188,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (CachedChars >= MaxCachedChars)
 				return unlistable;
 			try {
-				var list = new HashSet<string>(nameComparer);
+				var list = new HashSet<string>(PathUtils.PathComparer);
 				long chars = dir.Length;
 				foreach (var entry in Directory.GetFileSystemEntries(dir)) {
 					var name = Path.GetFileName(entry);

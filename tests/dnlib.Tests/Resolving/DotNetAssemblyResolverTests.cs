@@ -534,6 +534,9 @@ namespace dnlib.Tests.Resolving {
 			bool ignoreCase = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 			Assert.Equal(ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, PathUtils.PathComparison);
 			Assert.Same(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, PathUtils.PathComparer);
+			// Not a bug, see its documentation
+			Assert.Same(StringComparer.Ordinal, PathUtils.DirectoryKeyComparer);
+			Assert.Equal(StringComparison.Ordinal, PathUtils.DirectoryKeyComparison);
 		}
 
 		// The satellite assembly's Location names the file another way (it has a setter, and it's not a full path if
@@ -1258,6 +1261,19 @@ namespace dnlib.Tests.Resolving {
 			WriteAppDeps(@"""Pkg/2.0.0"": { ""runtime"": { ""lib/net8.0/Pkg.dll"": {} } }", @"""Pkg/2.0.0"": { ""type"": ""package"", ""serviceable"": false, ""sha512"": """", ""path"": ""pkg/2.0.0"" }");
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""framework"": {{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}}, ""additionalProbingPaths"": [{Json(cache)}]}}}}");
 			Assert.Contains("nuget/pkg/2.0.0/lib/net8.0/Pkg.dll", RelTpa(Create(app)));
+		}
+
+		[Fact]
+		public void NamesOfAdditionalProbingPathsCanDifferOnlyInCase() {
+			using var probeDir = new TempDirectory();
+			Assert.SkipUnless(CaseSensitiveDirectory.TryEnable(probeDir.Path), "The file system isn't case sensitive");
+			AddNetCoreApp("8.0.1");
+			string lower = probeDir.GetPath("nuget"), upper = probeDir.GetPath("NUGET");
+			Directory.CreateDirectory(lower);
+			WriteAssembly(Path.Combine(upper, "pkg", "2.0.0", "lib", "net8.0", "Pkg.dll"), "Pkg", "2.0.0.0");
+			WriteAppDeps(@"""Pkg/2.0.0"": { ""runtime"": { ""lib/net8.0/Pkg.dll"": {} } }", @"""Pkg/2.0.0"": { ""type"": ""package"", ""serviceable"": false, ""sha512"": """", ""path"": ""pkg/2.0.0"" }");
+			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""framework"": {{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}}, ""additionalProbingPaths"": [{Json(lower)}, {Json(upper)}]}}}}");
+			Assert.Contains(Create(app).AssemblyPaths, a => a.StartsWith(upper, StringComparison.Ordinal));
 		}
 
 		// The host: missing directories are ignored, |arch|/|tfm| is replaced, the frameworks' paths are used too.

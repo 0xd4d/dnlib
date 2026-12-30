@@ -223,6 +223,27 @@ namespace dnlib.Tests.Resolving {
 			Assert.True(new FileExistenceCache().FileExists(Path.Combine(dir, "a", "b", "x.dll")));
 		}
 
+		[Fact]
+		public void DirectoryNamesInTheFileExistenceCacheCanDifferOnlyInCase() {
+			using var temp = new TempDirectory();
+			Assert.SkipUnless(CaseSensitiveDirectory.TryEnable(temp.Path), "The file system isn't case sensitive");
+			string lower = temp.GetPath("dir"), upper = temp.GetPath("DIR");
+			Directory.CreateDirectory(lower);
+			Directory.CreateDirectory(upper);
+			File.WriteAllText(Path.Combine(lower, "lower.dll"), "");
+			File.WriteAllText(Path.Combine(upper, "upper.dll"), "");
+			string[][] allRoots = [[lower, upper], [lower], [temp.Path], []];
+			foreach (var roots in allRoots) {
+				var cache = new FileExistenceCache();
+				foreach (var root in roots)
+					cache.AddRoot(root);
+				Assert.True(cache.FileExists(Path.Combine(lower, "lower.dll")));
+				Assert.True(cache.FileExists(Path.Combine(upper, "upper.dll")));
+				Assert.False(cache.FileExists(Path.Combine(lower, "upper.dll")));
+				Assert.False(cache.FileExists(Path.Combine(upper, "lower.dll")));
+			}
+		}
+
 		// A path is checked from the top down: a deeply nested missing path costs one lookup, nothing is cached
 		[Fact]
 		public void TheFileExistenceCacheChecksDeepPathsFromTheTop() {

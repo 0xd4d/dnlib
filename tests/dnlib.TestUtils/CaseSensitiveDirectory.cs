@@ -11,9 +11,23 @@ namespace dnlib.TestUtils {
 	public static class CaseSensitiveDirectory {
 		/// <summary>
 		/// Makes the names in an empty directory case sensitive if it's Windows. It can fail, eg. it's not NTFS or an old Windows
-		/// version. The caller must check if the names are case sensitive.
+		/// version.
 		/// </summary>
-		public static void TryEnable(string dir) {
+		/// <param name="dir">The directory</param>
+		/// <returns><c>true</c> if the names in the directory are case sensitive</returns>
+		public static bool TryEnable(string dir) {
+			TryEnableCore(dir);
+			var lower = Path.Combine(dir, "case-test");
+			Directory.CreateDirectory(lower);
+			try {
+				return !Directory.Exists(Path.Combine(dir, "CASE-TEST"));
+			}
+			finally {
+				Directory.Delete(lower);
+			}
+		}
+
+		static void TryEnableCore(string dir) {
 			if (Path.DirectorySeparatorChar != '\\')
 				return;
 			var startInfo = new ProcessStartInfo("fsutil.exe", $"file setCaseSensitiveInfo \"{Path.GetFullPath(dir).TrimEnd('\\')}\" enable") {

@@ -417,7 +417,7 @@ namespace dnlib.DotNet.DotNetHost {
 		static List<string> GetProbePaths(RuntimeConfig appConfig, DotNetAppContext ctx) {
 			var result = new List<string>();
 			// A path that's already in the list can't find anything new (the first match is used)
-			var unique = new HashSet<string>(PathUtils.PathComparer);
+			var unique = new HashSet<string>(PathUtils.DirectoryKeyComparer);
 			void Add(string full) {
 				if (result.Count < MaxProbePaths && unique.Add(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
 					result.Add(full);
