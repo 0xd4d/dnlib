@@ -460,7 +460,7 @@ namespace dnlib.DotNet.DotNetHost {
 				if (RegGetValueW(hklm, subKey, "InstallLocation", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, IntPtr.Zero, buffer, ref size) != 0)
 					return null;
 				int length = Array.IndexOf(buffer, '\0');
-				return new string(buffer, 0, length < 0 ? buffer.Length : length);
+				return new(buffer, 0, length < 0 ? buffer.Length : length);
 			}
 			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
 				return null;

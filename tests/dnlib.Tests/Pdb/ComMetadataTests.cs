@@ -27,7 +27,7 @@ namespace dnlib.Tests.Pdb {
 				getName((IntPtr)p, bufferLength, (IntPtr)(&length));
 			requiredLength = length;
 			int end = Array.IndexOf(buffer, (ushort)0);
-			return new string([.. buffer.Take(end < 0 ? buffer.Length : end).Select(a => (char)a)]);
+			return new([.. buffer.Take(end < 0 ? buffer.Length : end).Select(a => (char)a)]);
 		}
 
 		[Fact]

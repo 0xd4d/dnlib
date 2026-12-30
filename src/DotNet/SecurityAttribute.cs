@@ -93,7 +93,7 @@ namespace dnlib.DotNet {
 			var utf8Xml = new UTF8String(xml);
 			var namedArg = new CANamedArgument(false, module.CorLibTypes.String, "XML", new CAArgument(module.CorLibTypes.String, utf8Xml));
 			var list = new List<CANamedArgument> { namedArg };
-			return new SecurityAttribute(attrType, list) { IsNet1xXml = true };
+			return new(attrType, list) { IsNet1xXml = true };
 		}
 
 		/// <summary>

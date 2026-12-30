@@ -33,7 +33,7 @@ namespace dnlib.PE {
 		/// <param name="reader">Reader of the whole file</param>
 		public static WebcilPayload FindPayload(DataReader reader) {
 			if (reader.ReadUInt32() == PayloadMagic)
-				return new WebcilPayload(0, reader.Length, ulong.MaxValue, canMonoLoadIt: true);
+				return new(0, reader.Length, ulong.MaxValue, canMonoLoadIt: true);
 
 			WebcilPayload? payload = null;
 			bool isBundle = false;
@@ -77,12 +77,12 @@ namespace dnlib.PE {
 						throw new BadImageFormatException("It's a WebAssembly module with more than one Webcil payload: it's not known which one is used. Remove the other ones or load a memory dump of the payload.");
 					// The end of the payload is missing if the file is truncated
 					bool canHaveMoreData = segments.Size > bytesLeft || (isMonoPayload && (ulong)segments.Offset + segments.Size != segments.SectionEnd);
-					payload = new WebcilPayload(segments.Offset, length, canHaveMoreData ? ulong.MaxValue : segments.Size, isMonoPayload);
+					payload = new(segments.Offset, length, canHaveMoreData ? ulong.MaxValue : segments.Size, isMonoPayload);
 					isUnknownPayload |= segments.IsPassive && address is not null;
 				}
 			}
 			if (payload is WebcilPayload p && isUnknownPayload)
-				payload = new WebcilPayload(p.Offset, p.Length, p.MaxDataEnd, p.CanMonoLoadIt, canOtherSegmentsChangeIt: true);
+				payload = new(p.Offset, p.Length, p.MaxDataEnd, p.CanMonoLoadIt, canOtherSegmentsChangeIt: true);
 			return payload ?? throw new BadImageFormatException(isBundle ?
 				"It's a Webcil bundle with several assemblies, which isn't supported" :
 				"It's a WebAssembly module without a .NET module");
@@ -176,9 +176,9 @@ namespace dnlib.PE {
 			}
 
 			var reader = ByteArrayDataReaderFactory.CreateReader(stream.ToArray());
-			dosHeader = new ImageDosHeader(ref reader, verify: true);
+			dosHeader = new(ref reader, verify: true);
 			reader.Position = ntHeadersOffset;
-			ntHeaders = new ImageNTHeaders(ref reader, verify: true);
+			ntHeaders = new(ref reader, verify: true);
 		}
 	}
 

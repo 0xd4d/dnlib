@@ -2956,7 +2956,7 @@ namespace dnlib.DotNet {
 				var name = ReaderModule.StringsStream.ReadNoNull(row.Name);
 				if (!result.TryGetValue(name, out var methods))
 					result[name] = methods = [];
-				methods.Add(new OriginalMethod(list[i], row.Signature));
+				methods.Add(new(list[i], row.Signature));
 			}
 			return result;
 		}

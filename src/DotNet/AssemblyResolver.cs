@@ -1477,7 +1477,7 @@ namespace dnlib.DotNet {
 			if (module.CachedSearchPaths is { } cached && cached.Token == searchPathsToken)
 				return cached.Paths;
 			List<string> searchPaths = [.. GetModuleSearchPaths(module)];
-			module.CachedSearchPaths = new CachedModuleSearchPaths(searchPathsToken, searchPaths);
+			module.CachedSearchPaths = new(searchPathsToken, searchPaths);
 			return searchPaths;
 		}
 

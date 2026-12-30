@@ -34,7 +34,7 @@ namespace dnlib.PE {
 				byte id = reader.ReadByte();
 				uint sectionSize = ReadUInt32(ref reader);
 				if (id == DataSectionId) {
-					segments = new DataSegments(reader, (ulong)reader.Position + sectionSize);
+					segments = new(reader, (ulong)reader.Position + sectionSize);
 					return true;
 				}
 				if (sectionSize > reader.BytesLeft)

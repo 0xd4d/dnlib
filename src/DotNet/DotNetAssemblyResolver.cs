@@ -515,25 +515,25 @@ namespace dnlib.DotNet {
 		IEnumerable<ProbePath> GetPaths(string simpleName, string culture, ModuleCreationOptions options, List<string>? webcilDirs) {
 			if (webcilDirs is not null) {
 				foreach (var path in GetWebcilFiles(preSearchPaths, simpleName, culture))
-					yield return new ProbePath(path, ProbeKind.Normal);
+					yield return new(path, ProbeKind.Normal);
 			}
 			foreach (var path in GetSearchPathFiles(preSearchPaths, simpleName, culture))
-				yield return new ProbePath(path, ProbeKind.Normal);
+				yield return new(path, ProbeKind.Normal);
 			if (webcilDirs is not null) {
 				foreach (var path in GetWebcilFiles(webcilDirs, simpleName, culture))
-					yield return new ProbePath(path, ProbeKind.Normal);
+					yield return new(path, ProbeKind.Normal);
 			}
 			if (culture.Length == 0) {
 				bool isInTpa = tpa.TryGetValue(simpleName, out var tpaPath);
 				// The runtime has already loaded the app's main assembly, and an assembly that's loaded is found by its name.
 				// The TPA list normally has it, but not if the app's files were renamed (its deps.json still has the old name).
 				if (AppPath is not null && !(isAppInTpa && isInTpa) && BinderNameComparer.Instance.Equals(GetAppAssemblyName(AppPath), simpleName))
-					yield return new ProbePath(AppPath, ProbeKind.App);
+					yield return new(AppPath, ProbeKind.App);
 				if (isInTpa)
-					yield return new ProbePath(tpaPath!, ProbeKind.Tpa);
+					yield return new(tpaPath!, ProbeKind.Tpa);
 				// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
 				foreach (var path in GetSearchPathFiles(appPaths, simpleName, culture))
-					yield return new ProbePath(path, ProbeKind.AppPaths);
+					yield return new(path, ProbeKind.AppPaths);
 			}
 			else {
 				// Satellite assemblies: <resource root>/<culture>/<name>.dll
@@ -541,22 +541,22 @@ namespace dnlib.DotNet {
 					var path = PathUtils.CombineOrNull(PathUtils.CombineOrNull(root, culture), simpleName + ".dll");
 					ResourceRootChecks++;
 					if (path is not null && File2.Exists(path))
-						yield return new ProbePath(path, ProbeKind.Normal);
+						yield return new(path, ProbeKind.Normal);
 				}
 				foreach (var dir in appPaths) {
 					var path = PathUtils.CombineOrNull(PathUtils.CombineOrNull(dir, culture), simpleName + ".dll");
 					if (path is not null && File2.Exists(path))
-						yield return new ProbePath(path, ProbeKind.Normal);
+						yield return new(path, ProbeKind.Normal);
 				}
 				foreach (var path in GetSatelliteFallbackPaths(simpleName, culture, options, webcilDirs))
-					yield return new ProbePath(path, ProbeKind.SatelliteFallback);
+					yield return new(path, ProbeKind.SatelliteFallback);
 			}
 			if (webcilDirs is not null) {
 				foreach (var path in GetWebcilFiles(postSearchPaths, simpleName, culture))
-					yield return new ProbePath(path, ProbeKind.Normal);
+					yield return new(path, ProbeKind.Normal);
 			}
 			foreach (var path in GetSearchPathFiles(postSearchPaths, simpleName, culture))
-				yield return new ProbePath(path, ProbeKind.Normal);
+				yield return new(path, ProbeKind.Normal);
 		}
 
 		// The lock is held. The name of the app's main assembly, or an empty string if it's not an assembly. The file is

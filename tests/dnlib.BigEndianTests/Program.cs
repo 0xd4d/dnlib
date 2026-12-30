@@ -64,7 +64,7 @@ namespace dnlib.BigEndianTests {
 					.Where(a => a.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
 					.OrderBy(a => a, StringComparer.Ordinal);
 				foreach (var file in files)
-					modules.Add(new KeyValuePair<string, string>(i + file.Substring(directory.Length).Replace('\\', '/'), file));
+					modules.Add(new(i + file.Substring(directory.Length).Replace('\\', '/'), file));
 			}
 			if (parts > 1) {
 				// The biggest files are dealt out first, one to each part

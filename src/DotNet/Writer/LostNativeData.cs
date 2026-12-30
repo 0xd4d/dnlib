@@ -73,7 +73,7 @@ namespace dnlib.DotNet.Writer {
 				var data = kv.Value.Data;
 				// It has no addresses of the original file if the user replaced the data
 				if (rva != 0 && data.Length != 0 && Utils.Equals(data, module.ReadDataAt((RVA)rva, data.Length)))
-					ranges.Add(new Range(rva, data.Length));
+					ranges.Add(new(rva, data.Length));
 			}
 			if (ranges.Count == 0)
 				return false;
@@ -118,7 +118,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var kv in metadata.FieldInitialValues) {
 				uint rva = GetOrigDataRva(module, kv.Key);
 				if (rva != 0 && kv.Value.Data.Length != 0 && ((FieldDefMD)kv.Key).IsOrigDataWritable)
-					ranges.Add(new Range(rva, kv.Value.Data.Length));
+					ranges.Add(new(rva, kv.Value.Data.Length));
 			}
 			ranges.Sort((a, b) => a.Start.CompareTo(b.Start));
 			// If any two overlap, two neighbors do too

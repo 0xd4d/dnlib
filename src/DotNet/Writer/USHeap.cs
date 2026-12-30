@@ -170,7 +170,7 @@ namespace dnlib.DotNet.Writer {
 				memStream.Position = 0;
 				memStream.SetLength(0);
 				WriteString(writer, s);
-				yield return new KeyValuePair<uint, byte[]>(offset, memStream.ToArray());
+				yield return new(offset, memStream.ToArray());
 				offset += (uint)memStream.Length;
 			}
 		}

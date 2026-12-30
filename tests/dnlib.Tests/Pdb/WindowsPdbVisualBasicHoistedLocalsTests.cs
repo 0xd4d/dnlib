@@ -314,7 +314,7 @@ namespace dnlib.Tests.Pdb {
 						var info = method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single();
 						for (int i = 0; i < info.Scopes.Count; i++) {
 							var scope = info.Scopes[i];
-							info.Scopes[i] = new StateMachineHoistedLocalScope(scope.Start is null ? null : newInstructions[scope.Start], scope.End is null ? null : newInstructions[scope.End]);
+							info.Scopes[i] = new(scope.Start is null ? null : newInstructions[scope.Start], scope.End is null ? null : newInstructions[scope.End]);
 						}
 						foreach (var other in method.CustomDebugInfos.Where(a => a != info).ToArray())
 							method.CustomDebugInfos.Remove(other);

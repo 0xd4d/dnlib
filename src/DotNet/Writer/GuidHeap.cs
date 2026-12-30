@@ -62,7 +62,7 @@ namespace dnlib.DotNet.Writer {
 		public IEnumerable<KeyValuePair<uint, byte[]>> GetAllRawData() {
 			uint offset = 0;
 			foreach (var kv in guids) {
-				yield return new KeyValuePair<uint, byte[]>(offset, kv.Key.ToByteArray());
+				yield return new(offset, kv.Key.ToByteArray());
 				offset += 16;
 			}
 		}

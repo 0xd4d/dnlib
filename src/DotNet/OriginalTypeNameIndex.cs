@@ -115,7 +115,7 @@ namespace dnlib.DotNet {
 				firstEntry[hash] = entry;
 			}
 			entries[entry].Rid = rid;
-			queue?.Enqueue(new KeyValuePair<uint, int>(rid, entry));
+			queue?.Enqueue(new(rid, entry));
 		}
 
 		int Find(int parent, UTF8String @namespace, UTF8String name, out int hash) {

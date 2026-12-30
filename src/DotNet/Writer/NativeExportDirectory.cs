@@ -275,7 +275,7 @@ namespace dnlib.DotNet.Writer {
 					size += (uint)forwarder.Length + 1;
 				foreach (var name in kv.Value.Names) {
 					size += (uint)name.Length + 1 + 4 + 2;
-					names.Add(new KeyValuePair<byte[], int>(name, kv.Key));
+					names.Add(new(name, kv.Key));
 				}
 			}
 			names.Sort((a, b) => {

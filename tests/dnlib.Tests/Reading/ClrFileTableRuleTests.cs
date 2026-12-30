@@ -87,7 +87,7 @@ public class InMain {
 		static CSharpCompilerOptions CreateOptions() {
 			var options = new CSharpCompilerOptions();
 			options.ModuleReferences.Add(moduleImage);
-			options.LinkedResources.Add("Linked", new KeyValuePair<string, byte[]>("Data.bin", resourceFile));
+			options.LinkedResources.Add("Linked", new("Data.bin", resourceFile));
 			options.Resources.Add("Embedded", Encoding.ASCII.GetBytes("Embedded content"));
 			return options;
 		}

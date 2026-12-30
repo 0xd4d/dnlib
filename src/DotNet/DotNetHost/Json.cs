@@ -451,7 +451,7 @@ namespace dnlib.DotNet.DotNetHost {
 					var value = ParseValue(depth);
 					if (value is null)
 						return null;
-					members.Add(new KeyValuePair<string, JsonValue>(name, value));
+					members.Add(new(name, value));
 					if (!SkipWhitespaceAndComments())
 						return null;
 					if (pos >= data.Length)

@@ -41,9 +41,9 @@ namespace dnlib.Tests.Pdb {
 				references.References.Add(new PdbCompilationMetadataReference("Second.dll", "alias1,alias2", PdbCompilationMetadataReferenceFlags.Assembly | PdbCompilationMetadataReferenceFlags.EmbedInteropTypes, 1, 2, Guid.Empty));
 				module.CustomDebugInfos.Add(references);
 				var options = new PdbCompilationOptionsCustomDebugInfo();
-				options.Options.Add(new KeyValuePair<string, string>("language", "C#"));
-				options.Options.Add(new KeyValuePair<string, string>("define", "DEBUG,TRACE"));
-				options.Options.Add(new KeyValuePair<string, string>("empty", ""));
+				options.Options.Add(new("language", "C#"));
+				options.Options.Add(new("define", "DEBUG,TRACE"));
+				options.Options.Add(new("empty", ""));
 				module.CustomDebugInfos.Add(options);
 			});
 
@@ -344,13 +344,13 @@ namespace dnlib.Tests.Pdb {
 			switch (what) {
 			case "compiler option without a key": {
 				var options = new PdbCompilationOptionsCustomDebugInfo();
-				options.Options.Add(new KeyValuePair<string, string>(null!, "value"));
+				options.Options.Add(new(null!, "value"));
 				module.CustomDebugInfos.Add(options);
 				break;
 			}
 			case "compiler option without a value": {
 				var options = new PdbCompilationOptionsCustomDebugInfo();
-				options.Options.Add(new KeyValuePair<string, string>("key", null!));
+				options.Options.Add(new("key", null!));
 				module.CustomDebugInfos.Add(options);
 				break;
 			}

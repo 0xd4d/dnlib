@@ -824,7 +824,7 @@ public class T {
 			using var module = Load(CompileVisualBasic(VisualBasicSource, PdbKind.Portable));
 			using var source = Load(CompileCSharp(CSharpStateMachineSource, PdbKind.Portable));
 			var moveNext = source.GetTypes().SelectMany(a => a.Methods).Single(a => a.Name == "MoveNext");
-			moveNext.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single().Scopes[0] = new StateMachineHoistedLocalScope(OpCodes.Nop.ToInstruction(), null);
+			moveNext.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single().Scopes[0] = new(OpCodes.Nop.ToInstruction(), null);
 			MoveTypes(source, module);
 			using var written = WriteAndLoad(module, "The hoisted local scopes aren't written");
 			Assert.Equal("[USystem.Collections.Generic]", GetCSharpImports(written, "CsNested"));

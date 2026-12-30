@@ -236,7 +236,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return defaultAliases ?? noAliases;
 			if (project is not null && projectToAliases.TryGetValue(project, out var aliases))
 				return aliases;
-			aliases = new AssemblyAliases();
+			aliases = new();
 			var key = new StringBuilder();
 			foreach (var reference in references) {
 				var s = "Z" + reference.Alias + " " + reference.TargetAssembly?.FullName;

@@ -215,7 +215,7 @@ namespace dnlib.DotNet {
 				return GenericTypeArgsSubstitutor.Substitute(type, typeArgs);
 			var info = parameterTypes[index];
 			if (info is null || info.Type != type || !IsSame(info.TypeArgs, typeArgs)) {
-				info = new ParameterType(type, [.. typeArgs], GenericTypeArgsSubstitutor.Substitute(type, typeArgs));
+				info = new(type, [.. typeArgs], GenericTypeArgsSubstitutor.Substitute(type, typeArgs));
 				Interlocked.Exchange(ref parameterTypes[index], info);
 			}
 			return info.Result;

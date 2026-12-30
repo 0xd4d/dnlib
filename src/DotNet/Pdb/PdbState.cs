@@ -296,7 +296,7 @@ namespace dnlib.DotNet.Pdb {
 			if (symDoc.cachedPdbDocument is WeakReference weakRef)
 				weakRef.Target = doc;
 			else
-				symDoc.cachedPdbDocument = new WeakReference(doc);
+				symDoc.cachedPdbDocument = new(doc);
 		}
 
 		void Insert_NoLock(PdbDocument doc, DocumentKey key) {

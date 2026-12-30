@@ -1219,7 +1219,7 @@ namespace dnlib.DotNet {
 				module ??= new ModuleDefUser("INVALID", Guid.NewGuid());
 				module.Assembly = this;
 				if (index != 0)
-					newModulesOfFiles[index - 1] = new WeakReference(module);
+					newModulesOfFiles[index - 1] = new(module);
 				return module;
 			});
 			Interlocked.CompareExchange(ref modules, tmp, null);
@@ -1334,7 +1334,7 @@ namespace dnlib.DotNet {
 					CodedToken.MemberRefParent.Decode(mrRow.Class, out type);
 			}
 			else if (ctor.Table == Table.Method)
-				type = new MDToken(Table.TypeDef, readerModule.Metadata.GetOwnerTypeOfMethod(ctor.Rid));
+				type = new(Table.TypeDef, readerModule.Metadata.GetOwnerTypeOfMethod(ctor.Rid));
 			if (type.Table == Table.TypeRef && tablesStream.TryReadTypeRefRow(type.Rid, out var trRow)) {
 				ns = readerModule.StringsStream.ReadNoNull(trRow.Namespace);
 				name = readerModule.StringsStream.ReadNoNull(trRow.Name);

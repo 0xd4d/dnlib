@@ -43,7 +43,7 @@ namespace dnlib.DotNet.Writer {
 				for (uint i = 0; i < entries; i++) {
 					uint entry = reader.ReadUInt16();
 					if (entry >> 12 != ABSOLUTE)
-						yield return new BaseRelocation((ulong)pageRva + (entry & 0xFFF), entry >> 12);
+						yield return new((ulong)pageRva + (entry & 0xFFF), entry >> 12);
 				}
 			}
 		}

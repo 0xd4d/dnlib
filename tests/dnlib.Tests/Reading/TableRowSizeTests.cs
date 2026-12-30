@@ -105,8 +105,8 @@ namespace dnlib.Tests.Reading {
 
 			var streams = new List<KeyValuePair<string, byte[]>>();
 			if (pdb is not null)
-				streams.Add(new KeyValuePair<string, byte[]>("#Pdb", pdb));
-			streams.Add(new KeyValuePair<string, byte[]>("#~", tables.ToArray()));
+				streams.Add(new("#Pdb", pdb));
+			streams.Add(new("#~", tables.ToArray()));
 
 			var metadata = new MemoryStream();
 			writer = new BinaryWriter(metadata);

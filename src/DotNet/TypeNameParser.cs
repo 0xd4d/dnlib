@@ -486,7 +486,7 @@ namespace dnlib.DotNet {
 				index--;
 			// A nested type's name can start with a dot. The CLR doesn't find a type that isn't nested by such a name.
 			// "..B" is always the type ".B".
-			netFrameworkName = index == 0 && !isNested && !isDoubleDot && fullName.Length > 1 ? new KeyValuePair<string, string>(string.Empty, fullName) : null;
+			netFrameworkName = index == 0 && !isNested && !isDoubleDot && fullName.Length > 1 ? new(string.Empty, fullName) : null;
 			if (index < 0 || (index == 0 && isNested && !isDoubleDot)) {
 				ns = string.Empty;
 				name = fullName;
@@ -495,7 +495,7 @@ namespace dnlib.DotNet {
 				ns = fullName.Substring(0, index);
 				name = fullName.Substring(index + 1);
 				if (index > 1 && !isNested && fullName[0] == '.' && fullName[1] != '.')
-					netFrameworkName = new KeyValuePair<string, string>(ns.Substring(1), name);
+					netFrameworkName = new(ns.Substring(1), name);
 			}
 		}
 

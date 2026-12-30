@@ -99,7 +99,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 						// The first checksum is used if modules have different ones, like in the managed reader
 						var url = doc.URL;
 						if (indexes.TryGetValue(url, out int index) && !result.ContainsKey(url))
-							result.Add(url, docs[index] = new SymbolDocumentImpl(docs[index].SymUnmanagedDocument, doc.SymUnmanagedDocument));
+							result.Add(url, docs[index] = new(docs[index].SymUnmanagedDocument, doc.SymUnmanagedDocument));
 					}
 				}
 				catch (Exception ex) when (IsComReaderError(ex)) {

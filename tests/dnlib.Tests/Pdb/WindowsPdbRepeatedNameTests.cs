@@ -161,7 +161,7 @@ namespace dnlib.Tests.Pdb {
 			var chars = new char[length];
 			for (int i = 0; i < chars.Length; i++)
 				chars[i] = (char)('a' + i % 26);
-			return new string(chars);
+			return new(chars);
 		}
 
 		static TimeSpan Measure(Action action) {

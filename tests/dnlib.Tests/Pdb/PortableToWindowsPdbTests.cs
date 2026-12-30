@@ -594,7 +594,7 @@ public class C {
 				var hoisted = method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single();
 				for (int i = 0; i < hoisted.Scopes.Count; i++) {
 					if (!hoisted.Scopes[i].IsSynthesizedLocal)
-						hoisted.Scopes[i] = new StateMachineHoistedLocalScope(child.Start, null);
+						hoisted.Scopes[i] = new(child.Start, null);
 				}
 				written = Write(module);
 			}
@@ -613,7 +613,7 @@ public class C {
 			int count = hoisted.Scopes.Count(a => !a.IsSynthesizedLocal);
 			for (int i = 0; i < hoisted.Scopes.Count; i++) {
 				if (!hoisted.Scopes[i].IsSynthesizedLocal)
-					hoisted.Scopes[i] = new StateMachineHoistedLocalScope(OpCodes.Nop.ToInstruction(), null);
+					hoisted.Scopes[i] = new(OpCodes.Nop.ToInstruction(), null);
 			}
 			var root = method.Body!.PdbMethod!.Scope!;
 			long steps = 0;

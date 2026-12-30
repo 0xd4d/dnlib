@@ -401,7 +401,7 @@ namespace dnlib.Tests.Writer {
 				}
 				foreach (var field in module.GetTypes().SelectMany(a => a.Fields).Where(a => a.HasFieldRVA)) {
 					var chunk = metadata.GetInitialValueChunk(field)!;
-					initialValues.Add(field.FullName, new KeyValuePair<long, byte[]>((long)chunk.FileOffset, field.InitialValue!));
+					initialValues.Add(field.FullName, new((long)chunk.FileOffset, field.InitialValue!));
 				}
 				foreach (var resource in module.Resources.OfType<EmbeddedResource>())
 					resources.Add(resource.Name, (long)metadata.GetChunk(resource)!.FileOffset);

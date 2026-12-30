@@ -19,7 +19,7 @@ namespace dnlib.DotNet.Pdb {
 		/// Gets the token that <paramref name="method"/> has in the file and the PDB, also if the user changed its rid
 		/// </summary>
 		/// <param name="method">Method</param>
-		public static MDToken GetOriginalToken(MethodDef method) => method is MethodDefMD md ? new MDToken(Table.Method, md.OrigRid) : method.MDToken;
+		public static MDToken GetOriginalToken(MethodDef method) => method is MethodDefMD md ? new(Table.Method, md.OrigRid) : method.MDToken;
 
 		/// <summary>
 		/// Finds the instruction at IL offset <paramref name="offset"/>. The instructions of a body that was read
@@ -199,7 +199,7 @@ namespace dnlib.DotNet.Pdb {
 			var instrs = body.Instructions;
 			if (cache.TryGetValue(method, out var offsets)) {
 				if (offsets is null) {
-					offsets = new Dictionary<Instruction, uint>(instrs.Count);
+					offsets = new(instrs.Count);
 					uint currOffset = 0;
 					for (int i = 0; i < instrs.Count; i++) {
 						var currInstr = instrs[i];

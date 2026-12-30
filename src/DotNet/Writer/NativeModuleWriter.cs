@@ -179,7 +179,7 @@ namespace dnlib.DotNet.Writer {
 		/// Gets/sets the writer options. This is never <c>null</c>
 		/// </summary>
 		[AllowNull]
-		public NativeModuleWriterOptions Options { get => field ??= new NativeModuleWriterOptions(ModuleDefMD, optimizeImageSize: true); set; }
+		public NativeModuleWriterOptions Options { get => field ??= new(ModuleDefMD, optimizeImageSize: true); set; }
 
 		/// <summary>
 		/// Gets all <see cref="PESection"/>s
@@ -337,9 +337,9 @@ namespace dnlib.DotNet.Writer {
 			CreateDebugDirectory();
 			// Its entry is added after the PDB's entries
 			if (GetExDllCharacteristics() is not null)
-				debugDirectory ??= new DebugDirectory();
+				debugDirectory ??= new();
 
-			imageCor20Header = new ByteArrayChunk(new byte[0x48]);
+			imageCor20Header = new(new byte[0x48]);
 			CreateStrongNameSignature();
 		}
 
@@ -365,9 +365,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreatePESections() {
-			sections = [textSection = new PESection(".text", 0x60000020), sdataSection = new PESection(".sdata", 0xC0000040)];
+			sections = [textSection = new(".text", 0x60000020), sdataSection = new PESection(".sdata", 0xC0000040)];
 			if (GetWin32Resources() is not null)
-				sections.Add(rsrcSection = new PESection(".rsrc", 0x40000040));
+				sections.Add(rsrcSection = new(".rsrc", 0x40000040));
 		}
 
 		/// <summary>
@@ -542,7 +542,7 @@ namespace dnlib.DotNet.Writer {
 				var headers = peImage.CreateReader((FileOffset)0, Math.Min(headerLen, GetOriginalHeadersLength()));
 				if (headerLen - headers.Length > int.MaxValue)
 					throw new ModuleWriterException("Could not create header");
-				return new PaddedChunk(new DataReaderChunk(headers), headerLen, headerLen);
+				return new(new DataReaderChunk(headers), headerLen, headerLen);
 			}
 
 			// The headers don't fit in SectionAlignment bytes. That's OK if they don't overlap the first section in memory,
@@ -563,7 +563,7 @@ namespace dnlib.DotNet.Writer {
 			var origHeaders = peImage.CreateReader((FileOffset)0, origHeadersLength);
 			if (origHeaders.Length != origHeadersLength)
 				throw new ModuleWriterException("Could not create header");
-			return new PaddedChunk(new DataReaderChunk(origHeaders), headerLen, headersFileLength);
+			return new(new DataReaderChunk(origHeaders), headerLen, headersFileLength);
 		}
 		const uint SECTION_MOVE_ALIGNMENT = 0x10000;
 
@@ -646,7 +646,7 @@ namespace dnlib.DotNet.Writer {
 			if (!Options.KeepExtraPEData || !peImage.IsFileImageLayout)
 				return;
 			var lastOffs = GetLastFileSectionOffset();
-			extraData = new DataReaderChunk(peImage.CreateReader((FileOffset)lastOffs));
+			extraData = new(peImage.CreateReader((FileOffset)lastOffs));
 			if (extraData.CreateReader().Length == 0)
 				extraData = null;
 		}
@@ -721,7 +721,7 @@ namespace dnlib.DotNet.Writer {
 				ulong start = (uint)origSections[i].PESection.VirtualAddress;
 				ranges[i] = new(start, start + GetFileDataSize(origSections[i]));
 			}
-			return new SectionMap(ranges);
+			return new(ranges);
 		}
 
 		// The sections are public, an event handler can change them
@@ -967,7 +967,7 @@ namespace dnlib.DotNet.Writer {
 				return;
 			var vtables = new List<OrigVTableInfo>();
 			foreach (var vtable in vtableFixups)
-				vtables.Add(new OrigVTableInfo(vtable.RVA, unchecked((uint)vtable.Methods.Count * (vtable.Is64Bit ? 8U : 4))));
+				vtables.Add(new(vtable.RVA, unchecked((uint)vtable.Methods.Count * (vtable.Is64Bit ? 8U : 4))));
 			var ranges = new RvaRanges(vtables);
 			foreach (var kv in metadata.UpdatedFieldData) {
 				if (ranges.Overlaps(kv.Key, (uint)kv.Value.Length))
@@ -1380,9 +1380,9 @@ namespace dnlib.DotNet.Writer {
 
 		IEnumerable<SectionSizeInfo> GetSectionSizeInfos() {
 			foreach (var section in origSections)
-				yield return new SectionSizeInfo((uint)section.Chunk.RVA, section.Chunk.GetVirtualSize(), section.PESection.Characteristics);
+				yield return new((uint)section.Chunk.RVA, section.Chunk.GetVirtualSize(), section.PESection.Characteristics);
 			foreach (var section in sections)
-				yield return new SectionSizeInfo((uint)section.RVA, section.GetVirtualSize(), section.Characteristics);
+				yield return new((uint)section.RVA, section.GetVirtualSize(), section.Characteristics);
 		}
 
 		readonly struct OrigVTableInfo {
@@ -1412,7 +1412,7 @@ namespace dnlib.DotNet.Writer {
 				uint numSlots = reader.ReadUInt16();
 				var flags = (VTableFlags)reader.ReadUInt16();
 				uint slotSize = (flags & VTableFlags.Bit64) != 0 ? 8U : 4;
-				list.Add(new OrigVTableInfo(rva, numSlots * slotSize));
+				list.Add(new(rva, numSlots * slotSize));
 			}
 			return list;
 		}
@@ -1495,10 +1495,10 @@ namespace dnlib.DotNet.Writer {
 			var origDir = ModuleDefMD.Metadata.ImageCor20Header.VTableFixups;
 			var list = ReadOriginalVTables(origDir);
 			if (origDir.VirtualAddress != 0 && origDir.Size != 0)
-				list.Add(new OrigVTableInfo(origDir.VirtualAddress, origDir.Size));
+				list.Add(new(origDir.VirtualAddress, origDir.Size));
 			foreach (var kv in metadata.UpdatedFieldData)
-				list.Add(new OrigVTableInfo(kv.Key, (uint)kv.Value.Length));
-			return new RvaRanges(list);
+				list.Add(new(kv.Key, (uint)kv.Value.Length));
+			return new(list);
 		}
 
 		bool OverlapsInPlaceUpdatedRange(RVA rva, uint size) =>
@@ -1578,7 +1578,7 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			// Check everything first, if something doesn't fit, nothing is updated (the logger might not throw)
-			if (!CanUpdateVTableFixups(vtableFixups, origDir, new RvaRanges(ReadOriginalVTables(origDir))))
+			if (!CanUpdateVTableFixups(vtableFixups, origDir, new(ReadOriginalVTables(origDir))))
 				return;
 
 			// The original size isn't always a multiple of 8 (MSVC), so only update the data directory if needed

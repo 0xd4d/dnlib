@@ -62,7 +62,7 @@ namespace dnlib.DotNet.Writer {
 
 			var keys = new KeyValuePair<int, Elem>[chunks.Count];
 			for (var i = 0; i < chunks.Count; i++)
-				keys[i] = new KeyValuePair<int, Elem>(i, chunks[i]);
+				keys[i] = new(i, chunks[i]);
 			Array.Sort(keys, DescendingStableComparer.Instance);
 			for (var i = 0; i < keys.Length; i++)
 				chunks[i] = keys[i].Value;

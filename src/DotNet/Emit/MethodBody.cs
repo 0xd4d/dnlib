@@ -175,7 +175,7 @@ namespace dnlib.DotNet.Emit {
 			for (int i = 0; i < instructions.Count; i++) {
 				var instr = instructions[i];
 				if (GetSequencePoint(instr) is SequencePoint sequencePoint)
-					yield return new KeyValuePair<Instruction, SequencePoint>(instr, sequencePoint);
+					yield return new(instr, sequencePoint);
 			}
 		}
 

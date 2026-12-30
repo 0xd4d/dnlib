@@ -124,14 +124,14 @@ namespace dnlib.DotNet.Pdb.Portable {
 				Debug2.AssertInput(resumeInstr is not null);
 				if (resumeInstr is null)
 					return null;
-				asyncInfo.AsyncStepInfos.Add(new PdbAsyncStepInfo(yieldInstr, moveNextMethod, resumeInstr));
+				asyncInfo.AsyncStepInfos.Add(new(yieldInstr, moveNextMethod, resumeInstr));
 			}
 			return asyncInfo;
 		}
 
 		PdbDefaultNamespaceCustomDebugInfo ReadDefaultNamespace() {
 			var defaultNs = reader.ReadUtf8StringKeepUnpairedSurrogates((int)reader.BytesLeft);
-			return new PdbDefaultNamespaceCustomDebugInfo(defaultNs);
+			return new(defaultNs);
 		}
 
 		PdbDynamicLocalVariablesCustomDebugInfo? ReadDynamicLocalVariables() {
@@ -145,19 +145,19 @@ namespace dnlib.DotNet.Pdb.Portable {
 				for (int i = 1; i < 0x100; i <<= 1)
 					flags[w++] = (b & i) != 0;
 			}
-			return new PdbDynamicLocalVariablesCustomDebugInfo(flags);
+			return new(flags);
 		}
 
 		PdbEmbeddedSourceCustomDebugInfo ReadEmbeddedSource() => new(reader.ReadRemainingBytes());
 
 		PdbEditAndContinueLambdaMapCustomDebugInfo ReadEncLambdaAndClosureMap(long recPosEnd) {
 			var data = reader.ReadBytes((int)(recPosEnd - reader.Position));
-			return new PdbEditAndContinueLambdaMapCustomDebugInfo(data);
+			return new(data);
 		}
 
 		PdbEditAndContinueLocalSlotMapCustomDebugInfo ReadEncLocalSlotMap(long recPosEnd) {
 			var data = reader.ReadBytes((int)(recPosEnd - reader.Position));
-			return new PdbEditAndContinueLocalSlotMapCustomDebugInfo(data);
+			return new(data);
 		}
 
 		PdbSourceLinkCustomDebugInfo ReadSourceLink() => new(reader.ReadRemainingBytes());
@@ -171,7 +171,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				uint startOffset = reader.ReadUInt32();
 				uint length = reader.ReadUInt32();
 				if (startOffset == 0 && length == 0)
-					smScope.Scopes.Add(new StateMachineHoistedLocalScope());
+					smScope.Scopes.Add(new());
 				else if ((ulong)startOffset + length > int.MaxValue) {
 					// The start and the end of a scope are in [0, 0x80000000)
 					return null;
@@ -182,7 +182,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					Debug2.AssertInput(start is not null);
 					if (start is null)
 						return null;
-					smScope.Scopes.Add(new StateMachineHoistedLocalScope(start, end));
+					smScope.Scopes.Add(new(start, end));
 				}
 			}
 			return smScope;
@@ -249,7 +249,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				Debug2.AssertInput(value is not null);
 				if (value is null)
 					break;
-				cdi.Options.Add(new KeyValuePair<string, string>(key, value));
+				cdi.Options.Add(new(key, value));
 			}
 
 			return cdi;
@@ -261,10 +261,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 				uint rid = reader.ReadCompressedUInt32();
 				// MDToken only keeps the low 24 bits, it would be another document
 				if (rid <= MDToken.RID_MAX)
-					docList.Add(new MDToken(Table.Document, rid));
+					docList.Add(new(Table.Document, rid));
 			}
 
-			return new PdbTypeDefinitionDocumentsDebugInfoMD(module, docList);
+			return new(module, docList);
 		}
 
 		// Also used by the Windows PDB CDI reader, both formats use the same blob format
@@ -279,7 +279,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					int stateNumber = reader.ReadCompressedInt32();
 					int syntaxOffset = (int)(syntaxOffsetBaseline + reader.ReadCompressedUInt32());
 
-					cdi.StateMachineStates.Add(new StateMachineStateInfo(syntaxOffset, (StateMachineState)stateNumber));
+					cdi.StateMachineStates.Add(new(syntaxOffset, (StateMachineState)stateNumber));
 
 					count--;
 				}

@@ -132,9 +132,9 @@ namespace dnlib.PE {
 				bool isWebcil = imageLayout == ImageLayout.File && isLengthKnown && WebcilFile.IsWebcilOrWebAssembly(reader);
 				try {
 					if (isWebcil)
-						peInfo = new PEInfo(reader, WebcilFile.FindPayload(reader));
+						peInfo = new(reader, WebcilFile.FindPayload(reader));
 					else
-						peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory, isLengthKnown);
+						peInfo = new(ref reader, verify, imageLayout == ImageLayout.Memory, isLengthKnown);
 				}
 				catch (DataReaderException ex) when (isWebcil) {
 					throw new BadImageFormatException($"Invalid Webcil file: {ex.Message}", ex);
@@ -548,7 +548,7 @@ namespace dnlib.PE {
 				}
 				var res = new ImageDebugDirectory[count];
 				for (int i = 0; i < res.Length; i++)
-					res[i] = IsWebcil ? new ImageDebugDirectory(ref reader, peInfo.WebcilPayloadOffset, peInfo.WebcilPayloadLength) : new ImageDebugDirectory(ref reader, true);
+					res[i] = IsWebcil ? new(ref reader, peInfo.WebcilPayloadOffset, peInfo.WebcilPayloadLength) : new(ref reader, true);
 				return res;
 			}
 			catch (IOException) {

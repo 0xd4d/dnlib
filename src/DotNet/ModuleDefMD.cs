@@ -1206,7 +1206,7 @@ namespace dnlib.DotNet {
 
 		NonNestedTypeDefNameIndex GetNonNestedTypeDefNameIndex() {
 			if (nonNestedTypeDefNameIndex is null)
-				Interlocked.CompareExchange(ref nonNestedTypeDefNameIndex, new NonNestedTypeDefNameIndex(this), null);
+				Interlocked.CompareExchange(ref nonNestedTypeDefNameIndex, new(this), null);
 			return nonNestedTypeDefNameIndex;
 		}
 		NonNestedTypeDefNameIndex? nonNestedTypeDefNameIndex;
@@ -1829,7 +1829,7 @@ namespace dnlib.DotNet {
 		// isOriginalBody: see MethodBodyReader.IsOriginalBody
 		CilBody ReadCilBody(IList<Parameter> parameters, RVA rva, GenericParamContext gpContext, bool isOriginalBody) {
 			if (rva == 0)
-				return new CilBody();
+				return new();
 
 			// Create a full stream so position will be the real position in the file. This
 			// is important when reading exception handlers since those must be 4-byte aligned.
@@ -1841,12 +1841,12 @@ namespace dnlib.DotNet {
 			// equal (eg. FileAlignment is 1), the position is made equal to the RVA mod 4, see below.
 			var offset = metadata.PEImage.ToFileOffset(rva);
 			if (offset == 0)
-				return new CilBody();
+				return new();
 
 			var reader = PEImage.CreateImageReader(metadata.PEImage);
 			// The section's raw data could extend past the end of the file
 			if ((uint)offset >= reader.Length)
-				return new CilBody();
+				return new();
 			// A Webcil file isn't mapped: the runtimes align the address in memory, and the start of the payload is aligned
 			uint rvaAlign = (metadata.PEImage is PEImage { IsWebcil: true } webcil ? (uint)offset - webcil.WebcilPayloadOffset : (uint)rva) & 3;
 			if (((uint)offset & 3) != rvaAlign && (uint)offset >= rvaAlign) {
@@ -1868,7 +1868,7 @@ namespace dnlib.DotNet {
 
 			CilBody CreateBody(DataReader codeReader) {
 				var bodyReader = new MethodBodyReader(this, codeReader, null, parameters, gpContext, Context, methodBodyReaderOptions) { IsOriginalBody = isOriginalBody };
-				return bodyReader.Read() ? bodyReader.CreateCilBody() : new CilBody();
+				return bodyReader.Read() ? bodyReader.CreateCilBody() : new();
 			}
 		}
 
@@ -2200,7 +2200,7 @@ namespace dnlib.DotNet {
 				if (GetModuleFilename(baseDir, fileRid) is not null)
 					newModuleRidList.Add(fileRid);
 			}
-			Interlocked.CompareExchange(ref moduleRidList, new StrongBox<RidList>(RidList.Create(newModuleRidList)), null);
+			Interlocked.CompareExchange(ref moduleRidList, new(RidList.Create(newModuleRidList)), null);
 		}
 
 		// Returns null if it's not a .NET module. FileDef isn't used: the module's file still has its original name if the
@@ -2413,7 +2413,7 @@ namespace dnlib.DotNet {
 				Interlocked.CompareExchange(ref genericAttributeConstructors, new GenericAttributeConstructor?[TablesStream.MemberRefTable.Rows], null);
 				ctors = genericAttributeConstructors;
 			}
-			Interlocked.CompareExchange(ref ctors[rid - 1], new GenericAttributeConstructor(memberRef), null);
+			Interlocked.CompareExchange(ref ctors[rid - 1], new(memberRef), null);
 			return ctors[rid - 1];
 		}
 		GenericAttributeConstructor?[]? genericAttributeConstructors;
@@ -2521,7 +2521,7 @@ namespace dnlib.DotNet {
 				uint length = (uint)(copyEnd - copyStart);
 				if (offset + length > peImage.DataReaderFactory.Length)
 					return null;
-				parts.Add(new KeyValuePair<int, DataReader>((int)(copyStart - start), peImage.CreateReader((FileOffset)offset, length)));
+				parts.Add(new((int)(copyStart - start), peImage.CreateReader((FileOffset)offset, length)));
 			}
 			// Don't allow huge allocations from tiny files, see ReadDataAt()
 			if (!CanAllocateZeroFilledData(size, isReadOnce))
@@ -2662,7 +2662,7 @@ namespace dnlib.DotNet {
 
 		[MemberNotNull(nameof(methodExportInfoProvider))]
 		void InitializeMethodExportInfoProvider() =>
-			Interlocked.CompareExchange(ref methodExportInfoProvider, new MethodExportInfoProvider(this), null);
+			Interlocked.CompareExchange(ref methodExportInfoProvider, new(this), null);
 		MethodExportInfoProvider? methodExportInfoProvider;
 
 		/// <summary>

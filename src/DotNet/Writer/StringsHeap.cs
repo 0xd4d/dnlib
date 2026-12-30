@@ -298,7 +298,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var s in cached) {
 				var rawData = new byte[s.Data.Length + 1];
 				Array.Copy(s.Data, rawData, s.Data.Length);
-				yield return new KeyValuePair<uint, byte[]>(offset, rawData);
+				yield return new(offset, rawData);
 				offset += (uint)rawData.Length;
 			}
 		}

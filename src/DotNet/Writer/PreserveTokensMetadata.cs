@@ -317,11 +317,11 @@ namespace dnlib.DotNet.Writer {
 		protected override void Initialize() {
 			// Only defs read from this module have rids that can be preserved. A *DefMD that was
 			// moved here from another module is treated like a user created def.
-			fieldDefInfos = new MemberDefDict<FieldDef>(a => a is FieldDefMD md && md.ReaderModule == mod, PreserveFieldRids, mod.TablesStream.FieldTable.Rows);
-			methodDefInfos = new MemberDefDict<MethodDef>(a => a is MethodDefMD md && md.ReaderModule == mod, PreserveMethodRids, true, mod.TablesStream.MethodTable.Rows);
-			paramDefInfos = new MemberDefDict<ParamDef>(a => a is ParamDefMD md && md.ReaderModule == mod, PreserveParamRids, mod.TablesStream.ParamTable.Rows);
-			eventDefInfos = new MemberDefDict<EventDef>(a => a is EventDefMD md && md.ReaderModule == mod, PreserveEventRids, mod.TablesStream.EventTable.Rows);
-			propertyDefInfos = new MemberDefDict<PropertyDef>(a => a is PropertyDefMD md && md.ReaderModule == mod, PreservePropertyRids, mod.TablesStream.PropertyTable.Rows);
+			fieldDefInfos = new(a => a is FieldDefMD md && md.ReaderModule == mod, PreserveFieldRids, mod.TablesStream.FieldTable.Rows);
+			methodDefInfos = new(a => a is MethodDefMD md && md.ReaderModule == mod, PreserveMethodRids, true, mod.TablesStream.MethodTable.Rows);
+			paramDefInfos = new(a => a is ParamDefMD md && md.ReaderModule == mod, PreserveParamRids, mod.TablesStream.ParamTable.Rows);
+			eventDefInfos = new(a => a is EventDefMD md && md.ReaderModule == mod, PreserveEventRids, mod.TablesStream.EventTable.Rows);
+			propertyDefInfos = new(a => a is PropertyDefMD md && md.ReaderModule == mod, PreservePropertyRids, mod.TablesStream.PropertyTable.Rows);
 
 			CreateEmptyTableRows();
 		}
@@ -450,7 +450,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var type in allTypeDefs) {
 				if (type is null)
 					continue;
-				uint rid = tablesHeap.TypeDefTable.Create(new RawTypeDefRow());
+				uint rid = tablesHeap.TypeDefTable.Create(new());
 				if (typeToRid[type] != rid)
 					throw new ModuleWriterException("Got a different rid than expected");
 			}
@@ -468,31 +468,31 @@ namespace dnlib.DotNet.Writer {
 			if (PreserveTypeRefRids) {
 				rows = mod.TablesStream.TypeRefTable.Rows;
 				for (uint i = 0; i < rows; i++)
-					tablesHeap.TypeRefTable.Create(new RawTypeRefRow());
+					tablesHeap.TypeRefTable.Create(new());
 			}
 
 			if (PreserveMemberRefRids) {
 				rows = mod.TablesStream.MemberRefTable.Rows;
 				for (uint i = 0; i < rows; i++)
-					tablesHeap.MemberRefTable.Create(new RawMemberRefRow());
+					tablesHeap.MemberRefTable.Create(new());
 			}
 
 			if (PreserveStandAloneSigRids) {
 				rows = mod.TablesStream.StandAloneSigTable.Rows;
 				for (uint i = 0; i < rows; i++)
-					tablesHeap.StandAloneSigTable.Create(new RawStandAloneSigRow());
+					tablesHeap.StandAloneSigTable.Create(new());
 			}
 
 			if (PreserveTypeSpecRids) {
 				rows = mod.TablesStream.TypeSpecTable.Rows;
 				for (uint i = 0; i < rows; i++)
-					tablesHeap.TypeSpecTable.Create(new RawTypeSpecRow());
+					tablesHeap.TypeSpecTable.Create(new());
 			}
 
 			if (PreserveMethodSpecRids) {
 				rows = mod.TablesStream.MethodSpecTable.Rows;
 				for (uint i = 0; i < rows; i++)
-					tablesHeap.MethodSpecTable.Create(new RawMethodSpecRow());
+					tablesHeap.MethodSpecTable.Create(new());
 			}
 		}
 
@@ -645,27 +645,27 @@ namespace dnlib.DotNet.Writer {
 			RaiseProgress(Writer.MetadataEvent.AllocateMemberDefRids, 0.0 / numEvents);
 
 			for (int i = 1; i <= fieldDefInfos.TableSize; i++) {
-				if ((uint)i != tablesHeap.FieldTable.Create(new RawFieldRow()))
+				if ((uint)i != tablesHeap.FieldTable.Create(new()))
 					throw new ModuleWriterException("Invalid field rid");
 			}
 
 			for (int i = 1; i <= methodDefInfos.TableSize; i++) {
-				if ((uint)i != tablesHeap.MethodTable.Create(new RawMethodRow()))
+				if ((uint)i != tablesHeap.MethodTable.Create(new()))
 					throw new ModuleWriterException("Invalid method rid");
 			}
 
 			for (int i = 1; i <= paramDefInfos.TableSize; i++) {
-				if ((uint)i != tablesHeap.ParamTable.Create(new RawParamRow()))
+				if ((uint)i != tablesHeap.ParamTable.Create(new()))
 					throw new ModuleWriterException("Invalid param rid");
 			}
 
 			for (int i = 1; i <= eventDefInfos.TableSize; i++) {
-				if ((uint)i != tablesHeap.EventTable.Create(new RawEventRow()))
+				if ((uint)i != tablesHeap.EventTable.Create(new()))
 					throw new ModuleWriterException("Invalid event rid");
 			}
 
 			for (int i = 1; i <= propertyDefInfos.TableSize; i++) {
-				if ((uint)i != tablesHeap.PropertyTable.Create(new RawPropertyRow()))
+				if ((uint)i != tablesHeap.PropertyTable.Create(new()))
 					throw new ModuleWriterException("Invalid property rid");
 			}
 
@@ -680,7 +680,7 @@ namespace dnlib.DotNet.Writer {
 			if (fieldDefInfos.NeedPtrTable) {
 				for (int i = 0; i < fieldDefInfos.Count; i++) {
 					var info = fieldDefInfos.GetSorted(i);
-					if ((uint)i + 1 != tablesHeap.FieldPtrTable.Add(new RawFieldPtrRow(info.Rid)))
+					if ((uint)i + 1 != tablesHeap.FieldPtrTable.Add(new(info.Rid)))
 						throw new ModuleWriterException("Invalid field ptr rid");
 				}
 				ReUseDeletedFieldRows();
@@ -689,7 +689,7 @@ namespace dnlib.DotNet.Writer {
 			if (methodDefInfos.NeedPtrTable) {
 				for (int i = 0; i < methodDefInfos.Count; i++) {
 					var info = methodDefInfos.GetSorted(i);
-					if ((uint)i + 1 != tablesHeap.MethodPtrTable.Add(new RawMethodPtrRow(info.Rid)))
+					if ((uint)i + 1 != tablesHeap.MethodPtrTable.Add(new(info.Rid)))
 						throw new ModuleWriterException("Invalid method ptr rid");
 				}
 				ReUseDeletedMethodRows();
@@ -699,7 +699,7 @@ namespace dnlib.DotNet.Writer {
 				// NOTE: peverify does not support the ParamPtr table. It's a bug.
 				for (int i = 0; i < paramDefInfos.Count; i++) {
 					var info = paramDefInfos.GetSorted(i);
-					if ((uint)i + 1 != tablesHeap.ParamPtrTable.Add(new RawParamPtrRow(info.Rid)))
+					if ((uint)i + 1 != tablesHeap.ParamPtrTable.Add(new(info.Rid)))
 						throw new ModuleWriterException("Invalid param ptr rid");
 				}
 				ReUseDeletedParamRows();
@@ -708,7 +708,7 @@ namespace dnlib.DotNet.Writer {
 			if (eventDefInfos.NeedPtrTable) {
 				for (int i = 0; i < eventDefInfos.Count; i++) {
 					var info = eventDefInfos.GetSorted(i);
-					if ((uint)i + 1 != tablesHeap.EventPtrTable.Add(new RawEventPtrRow(info.Rid)))
+					if ((uint)i + 1 != tablesHeap.EventPtrTable.Add(new(info.Rid)))
 						throw new ModuleWriterException("Invalid event ptr rid");
 				}
 			}
@@ -716,7 +716,7 @@ namespace dnlib.DotNet.Writer {
 			if (propertyDefInfos.NeedPtrTable) {
 				for (int i = 0; i < propertyDefInfos.Count; i++) {
 					var info = propertyDefInfos.GetSorted(i);
-					if ((uint)i + 1 != tablesHeap.PropertyPtrTable.Add(new RawPropertyPtrRow(info.Rid)))
+					if ((uint)i + 1 != tablesHeap.PropertyPtrTable.Add(new(info.Rid)))
 						throw new ModuleWriterException("Invalid property ptr rid");
 				}
 			}
@@ -770,7 +770,7 @@ namespace dnlib.DotNet.Writer {
 
 				var frow = new RawFieldRow((ushort)(FieldAttributes.Public | FieldAttributes.Static), stringsHeap.Add($"f{frid:X6}"), fieldSig);
 				tablesHeap.FieldTable[frid] = frow;
-				tablesHeap.FieldPtrTable.Create(new RawFieldPtrRow(frid));
+				tablesHeap.FieldPtrTable.Create(new(frid));
 			}
 
 			if (fieldDefInfos.TableSize != tablesHeap.FieldPtrTable.Rows)
@@ -804,7 +804,7 @@ namespace dnlib.DotNet.Writer {
 					(ushort)(MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.NewSlot | MethodAttributes.Abstract),
 					stringsHeap.Add($"m{mrid:X6}"), methodSig, (uint)paramDefInfos.Count);
 				tablesHeap.MethodTable[mrid] = mrow;
-				tablesHeap.MethodPtrTable.Create(new RawMethodPtrRow(mrid));
+				tablesHeap.MethodPtrTable.Create(new(mrid));
 			}
 
 			if (methodDefInfos.TableSize != tablesHeap.MethodPtrTable.Rows)
@@ -840,7 +840,7 @@ namespace dnlib.DotNet.Writer {
 
 				var prow = new RawParamRow(0, 0, stringsHeap.Add($"p{prid:X6}"));
 				tablesHeap.ParamTable[prid] = prow;
-				uint ptrRid = tablesHeap.ParamPtrTable.Create(new RawParamPtrRow(prid));
+				uint ptrRid = tablesHeap.ParamPtrTable.Create(new(prid));
 
 				var mrow = new RawMethodRow(0,
 					(ushort)(MethodImplAttributes.IL | MethodImplAttributes.Managed),
@@ -850,7 +850,7 @@ namespace dnlib.DotNet.Writer {
 					ptrRid);
 				uint mrid = tablesHeap.MethodTable.Create(mrow);
 				if (tablesHeap.MethodPtrTable.Rows > 0)
-					tablesHeap.MethodPtrTable.Create(new RawMethodPtrRow(mrid));
+					tablesHeap.MethodPtrTable.Create(new(mrid));
 			}
 
 			if (paramDefInfos.TableSize != tablesHeap.ParamPtrTable.Rows)
@@ -873,7 +873,7 @@ namespace dnlib.DotNet.Writer {
 				hasOwner[(int)eventDefInfos.Get(i).Rid - 1] = true;
 
 			uint typeRid = CreateDummyPtrTableType();
-			tablesHeap.EventMapTable.Create(new RawEventMapRow(typeRid, (uint)tablesHeap.EventPtrTable.Rows + 1));
+			tablesHeap.EventMapTable.Create(new(typeRid, (uint)tablesHeap.EventPtrTable.Rows + 1));
 
 			uint eventType = AddTypeDefOrRef(module.CorLibTypes.Object.TypeDefOrRef);
 			for (int i = 0; i < hasOwner.Length; i++) {
@@ -883,7 +883,7 @@ namespace dnlib.DotNet.Writer {
 
 				var frow = new RawEventRow(0, stringsHeap.Add($"E{erid:X6}"), eventType);
 				tablesHeap.EventTable[erid] = frow;
-				tablesHeap.EventPtrTable.Create(new RawEventPtrRow(erid));
+				tablesHeap.EventPtrTable.Create(new(erid));
 			}
 
 			if (eventDefInfos.TableSize != tablesHeap.EventPtrTable.Rows)
@@ -906,7 +906,7 @@ namespace dnlib.DotNet.Writer {
 				hasOwner[(int)propertyDefInfos.Get(i).Rid - 1] = true;
 
 			uint typeRid = CreateDummyPtrTableType();
-			tablesHeap.PropertyMapTable.Create(new RawPropertyMapRow(typeRid, (uint)tablesHeap.PropertyPtrTable.Rows + 1));
+			tablesHeap.PropertyMapTable.Create(new(typeRid, (uint)tablesHeap.PropertyPtrTable.Rows + 1));
 
 			uint propertySig = GetSignature(PropertySig.CreateStatic(module.CorLibTypes.Object));
 			for (int i = 0; i < hasOwner.Length; i++) {
@@ -916,7 +916,7 @@ namespace dnlib.DotNet.Writer {
 
 				var frow = new RawPropertyRow(0, stringsHeap.Add($"P{prid:X6}"), propertySig);
 				tablesHeap.PropertyTable[prid] = frow;
-				tablesHeap.PropertyPtrTable.Create(new RawPropertyPtrRow(prid));
+				tablesHeap.PropertyPtrTable.Create(new(prid));
 			}
 
 			if (propertyDefInfos.TableSize != tablesHeap.PropertyPtrTable.Rows)
@@ -1094,7 +1094,7 @@ namespace dnlib.DotNet.Writer {
 					continue;
 				uint index = typeToRid[type];
 				var typeRow = tablesHeap.TypeDefTable[index];
-				typeRow = new RawTypeDefRow(typeRow.Flags, typeRow.Name, typeRow.Namespace, typeRow.Extends, fieldList, methodList);
+				typeRow = new(typeRow.Flags, typeRow.Name, typeRow.Namespace, typeRow.Extends, fieldList, methodList);
 				tablesHeap.TypeDefTable[index] = typeRow;
 				// Null entries were skipped by FindMemberDefs() so don't count them
 				fieldList += CountNonNull(type.Fields);
@@ -1117,7 +1117,7 @@ namespace dnlib.DotNet.Writer {
 			for (uint methodRid = 1; methodRid <= (uint)methodDefInfos.TableSize; methodRid++) {
 				var methodInfo = methodDefInfos.GetByRid(methodRid);
 				var row = tablesHeap.MethodTable[methodRid];
-				row = new RawMethodRow(row.RVA, row.ImplFlags, row.Flags, row.Name, row.Signature, ridList);
+				row = new(row.RVA, row.ImplFlags, row.Flags, row.Name, row.Signature, ridList);
 				tablesHeap.MethodTable[methodRid] = row;
 				if (methodInfo is not null)
 					ridList += CountNonNull(methodInfo.Def.ParamDefs);
@@ -1250,9 +1250,9 @@ namespace dnlib.DotNet.Writer {
 				rid = tablesHeap.TypeSpecTable.Add(row);
 			typeSpecInfos.SetRid(ts, rid);
 			if (rowError is not null)
-				emptyRows[ts] = new(new MDToken(Table.TypeSpec, rid), rowError);
+				emptyRows[ts] = new(new(Table.TypeSpec, rid), rowError);
 			else if (isOld && emptyRows.Count != 0)
-				reusedEmptyRows.Add(new MDToken(Table.TypeSpec, rid));
+				reusedEmptyRows.Add(new(Table.TypeSpec, rid));
 			AddCustomAttributes(Table.TypeSpec, rid, ts);
 			AddCustomDebugInformationList(Table.TypeSpec, rid, ts);
 			return rid;
@@ -1315,9 +1315,9 @@ namespace dnlib.DotNet.Writer {
 				rid = tablesHeap.MemberRefTable.Add(row);
 			memberRefInfos.Add(mr, rid);
 			if (rowError is not null)
-				emptyRows[mr] = new(new MDToken(Table.MemberRef, rid), rowError);
+				emptyRows[mr] = new(new(Table.MemberRef, rid), rowError);
 			else if (isOld && emptyRows.Count != 0)
-				reusedEmptyRows.Add(new MDToken(Table.MemberRef, rid));
+				reusedEmptyRows.Add(new(Table.MemberRef, rid));
 			AddCustomAttributes(Table.MemberRef, rid, mr);
 			AddCustomDebugInformationList(Table.MemberRef, rid, mr);
 			return rid;
@@ -1357,9 +1357,9 @@ namespace dnlib.DotNet.Writer {
 				rid = tablesHeap.StandAloneSigTable.Add(row);
 			standAloneSigInfos.Add(sas, rid);
 			if (rowError is not null)
-				emptyRows[sas] = new(new MDToken(Table.StandAloneSig, rid), rowError);
+				emptyRows[sas] = new(new(Table.StandAloneSig, rid), rowError);
 			else if (isOld && emptyRows.Count != 0)
-				reusedEmptyRows.Add(new MDToken(Table.StandAloneSig, rid));
+				reusedEmptyRows.Add(new(Table.StandAloneSig, rid));
 			AddCustomAttributes(Table.StandAloneSig, rid, sas);
 			AddCustomDebugInformationList(Table.StandAloneSig, rid, sas);
 			return rid;
@@ -1385,7 +1385,7 @@ namespace dnlib.DotNet.Writer {
 			uint rid = AddStandAloneSig(new LocalSig(locals!, false), origToken);
 			if (rid == 0)
 				return base.GetToken(locals, origToken);
-			return new MDToken(Table.StandAloneSig, rid);
+			return new(Table.StandAloneSig, rid);
 		}
 
 		/// <inheritdoc/>
@@ -1481,9 +1481,9 @@ namespace dnlib.DotNet.Writer {
 				rid = tablesHeap.MethodSpecTable.Add(row);
 			methodSpecInfos.Add(ms, rid);
 			if (rowError is not null)
-				emptyRows[ms] = new(new MDToken(Table.MethodSpec, rid), rowError);
+				emptyRows[ms] = new(new(Table.MethodSpec, rid), rowError);
 			else if (isOld && emptyRows.Count != 0)
-				reusedEmptyRows.Add(new MDToken(Table.MethodSpec, rid));
+				reusedEmptyRows.Add(new(Table.MethodSpec, rid));
 			AddCustomAttributes(Table.MethodSpec, rid, ms);
 			AddCustomDebugInformationList(Table.MethodSpec, rid, ms);
 			return rid;

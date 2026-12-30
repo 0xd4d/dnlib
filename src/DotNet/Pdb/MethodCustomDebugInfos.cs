@@ -78,7 +78,7 @@ namespace dnlib.DotNet.Pdb {
 				return;
 			for (int i = 0; i < oldInfo.Scopes.Count && i < newInfo.Scopes.Count; i++) {
 				if (oldInfo.Scopes[i].End is null)
-					newInfo.Scopes[i] = new StateMachineHoistedLocalScope(newInfo.Scopes[i].Start, null);
+					newInfo.Scopes[i] = new(newInfo.Scopes[i].Start, null);
 			}
 		}
 

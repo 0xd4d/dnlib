@@ -154,7 +154,7 @@ namespace dnlib.DotNet.DotNetHost {
 				else if (isWindows && c == '\u212A')
 					chars[i] = 'k';
 			}
-			return new string(chars);
+			return new(chars);
 		}
 
 		internal static string GetFileName(string path) {
@@ -385,7 +385,7 @@ namespace dnlib.DotNet.DotNetHost {
 						var ridIndex = lib.RidIndex[i] ??= new Dictionary<string, List<DepsAsset>>(StringComparer.Ordinal);
 						if (!ridIndex.TryGetValue(rid, out var list)) {
 							ridIndex.Add(rid, list = []);
-							ridAssets.Add(new KeyValuePair<string, List<DepsAsset>>(rid, list));
+							ridAssets.Add(new(rid, list));
 						}
 						list.Add(asset);
 					}

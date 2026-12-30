@@ -60,13 +60,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			module = metadata.Module;
 			instrToOffset = [];
 			visitedScopes = [];
-			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
+			customDebugInfoWriterContext = new();
 			error = Error;
 			warning = Warning;
 			hasDefaultNamespace = TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? _);
 			vbError = hasDefaultNamespace ? error : warning;
-			importScopeConverter = new ImportScopeConverter(module, error, warning, vbError);
-			importForwards = new CSharpImportForwards(IsWritten, static scope => GetNamespaces(scope, out _), Warning);
+			importScopeConverter = new(module, error, warning, vbError);
+			importForwards = new(IsWritten, static scope => GetNamespaces(scope, out _), Warning);
 			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
 			try {
 				writer.Initialize(metadata);
@@ -155,7 +155,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// code. DefineDocument() overwrites them, so the info of the first document must be written again.
 			var url = pdbDoc.Url ?? string.Empty;
 			if (!urlToDocumentInfo.TryGetValue(url, out var info))
-				urlToDocumentInfo.Add(url, info = new SharedDocumentInfo(pdbDoc));
+				urlToDocumentInfo.Add(url, info = new(pdbDoc));
 			else
 				CheckSharedInfo(info, pdbDoc);
 			if (info.CheckSumDocument is null && HasCheckSum(pdbDoc))
@@ -547,7 +547,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			bool hasVisualBasicHoistedLocals = hoistedLocalScopes is not null && (isVisualBasic || hoistedLocalScopes.VisualBasicLocals is not null);
 			if (hasVisualBasicHoistedLocals) {
 				// The user could've removed the scopes or replaced the body
-				scope ??= new PdbScope();
+				scope ??= new();
 				hoistedLocals = VisualBasicHoistedLocals.Create(method, hoistedLocalScopes!, body, ref scope, ref hoistedLocalsSteps, vbError, warning);
 			}
 			// Readers and debuggers only read the namespaces of the top-level scope that's written
@@ -561,7 +561,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				RemoveInvalidHoistedLocalScopes(method, cdiBuilder);
 			FixLocals(method, body, scope, cdiBuilder);
 			if (scope is null && namespaces?.Count > 0)
-				scope = new PdbScope();
+				scope = new();
 			// The native writer needs exactly one top-level scope and it must cover the whole method
 			// (Roslyn does the same). A second top-level scope fails with E_FAIL and sequence points
 			// after the end of the top-level scope are lost.
@@ -1137,7 +1137,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				Error("Method body is null");
 				return 0;
 			}
-			externalInstructionOffsets ??= new InstructionOffsetCache();
+			externalInstructionOffsets ??= new();
 			if (externalInstructionOffsets.TryGetOffset(method, body, instr, out uint offset))
 				return (int)offset;
 			Error("Async method instruction has been removed but it's still being referenced by PDB info: BP Instruction: {0}, BP Method: {1} (0x{2:X8}), Current Method: {3} (0x{4:X8})", instr, method, method.MDToken.Raw, info.Method, info.Method.MDToken.Raw);
@@ -1523,7 +1523,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				Warning("PDB user entry point method {0} ({1:X8}) isn't written: it has no method body", ep, ep.MDToken.Raw);
 				return default;
 			}
-			return new MDToken(MD.Table.Method, rid);
+			return new(MD.Table.Method, rid);
 		}
 
 		public bool GetDebugInfo(ChecksumAlgorithm pdbChecksumAlgorithm, ref uint pdbAge, out Guid guid, out uint stamp, out IMAGE_DEBUG_DIRECTORY idd, out byte[]? codeViewData) =>

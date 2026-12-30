@@ -36,7 +36,7 @@ namespace dnlib.DotNet {
 				chars[j++] = ToHexChar(b >> 4, upper);
 				chars[j++] = ToHexChar(b & 0x0F, upper);
 			}
-			return new string(chars);
+			return new(chars);
 		}
 
 		static char ToHexChar(int val, bool upper) {

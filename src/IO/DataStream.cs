@@ -131,7 +131,7 @@ namespace dnlib.IO {
 			var result = new char[chars];
 			for (int i = 0; i < result.Length; i++, data += 2)
 				result[i] = (char)(data[0] | (data[1] << 8));
-			return new string(result);
+			return new(result);
 		}
 
 		/// <summary>

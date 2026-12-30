@@ -600,7 +600,7 @@ namespace dnlib.DotNet.MD {
 			}
 			if (sortedTable is null) {
 				// Not in the lock: it can call the user's IColumnReader, which can call this class
-				sortedTable = new SortedTable(tablesStream, tableSource, keyColIndex, getKey);
+				sortedTable = new(tablesStream, tableSource, keyColIndex, getKey);
 				theLock.Enter();
 				try {
 					sortedTables[tableSource.Table] = sortedTable;

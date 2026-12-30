@@ -85,7 +85,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var type in allTypeDefs) {
 				if (type is null)
 					continue;
-				uint rid = tablesHeap.TypeDefTable.Create(new RawTypeDefRow());
+				uint rid = tablesHeap.TypeDefTable.Create(new());
 				typeDefInfos.Add(type, rid);
 			}
 		}
@@ -113,7 +113,7 @@ namespace dnlib.DotNet.Writer {
 					continue;
 				uint typeRid = GetRid(type);
 				var typeRow = tablesHeap.TypeDefTable[typeRid];
-				typeRow = new RawTypeDefRow(typeRow.Flags, typeRow.Name, typeRow.Namespace, typeRow.Extends, fieldListRid, methodListRid);
+				typeRow = new(typeRow.Flags, typeRow.Name, typeRow.Namespace, typeRow.Extends, fieldListRid, methodListRid);
 				tablesHeap.TypeDefTable[typeRid] = typeRow;
 
 				var fields = type.Fields;
@@ -123,7 +123,7 @@ namespace dnlib.DotNet.Writer {
 					if (field is null)
 						continue;
 					uint rid = fieldListRid++;
-					if (rid != tablesHeap.FieldTable.Create(new RawFieldRow()))
+					if (rid != tablesHeap.FieldTable.Create(new()))
 						throw new ModuleWriterException("Invalid field rid");
 					fieldDefInfos.Add(field, rid);
 				}
@@ -143,14 +143,14 @@ namespace dnlib.DotNet.Writer {
 						if (pd is null)
 							continue;
 						uint pdRid = paramListRid++;
-						if (pdRid != tablesHeap.ParamTable.Create(new RawParamRow()))
+						if (pdRid != tablesHeap.ParamTable.Create(new()))
 							throw new ModuleWriterException("Invalid param rid");
 						paramDefInfos.Add(pd, pdRid);
 					}
 				}
 
 				if (!IsEmpty(type.Events)) {
-					uint eventMapRid = tablesHeap.EventMapTable.Create(new RawEventMapRow(typeRid, eventListRid));
+					uint eventMapRid = tablesHeap.EventMapTable.Create(new(typeRid, eventListRid));
 					eventMapInfos.Add(type, eventMapRid);
 					var events = type.Events;
 					count = events.Count;
@@ -159,14 +159,14 @@ namespace dnlib.DotNet.Writer {
 						if (evt is null)
 							continue;
 						uint rid = eventListRid++;
-						if (rid != tablesHeap.EventTable.Create(new RawEventRow()))
+						if (rid != tablesHeap.EventTable.Create(new()))
 							throw new ModuleWriterException("Invalid event rid");
 						eventDefInfos.Add(evt, rid);
 					}
 				}
 
 				if (!IsEmpty(type.Properties)) {
-					uint propertyMapRid = tablesHeap.PropertyMapTable.Create(new RawPropertyMapRow(typeRid, propertyListRid));
+					uint propertyMapRid = tablesHeap.PropertyMapTable.Create(new(typeRid, propertyListRid));
 					propertyMapInfos.Add(type, propertyMapRid);
 					var properties = type.Properties;
 					count = properties.Count;
@@ -175,7 +175,7 @@ namespace dnlib.DotNet.Writer {
 						if (prop is null)
 							continue;
 						uint rid = propertyListRid++;
-						if (rid != tablesHeap.PropertyTable.Create(new RawPropertyRow()))
+						if (rid != tablesHeap.PropertyTable.Create(new()))
 							throw new ModuleWriterException("Invalid property rid");
 						propertyDefInfos.Add(prop, rid);
 					}

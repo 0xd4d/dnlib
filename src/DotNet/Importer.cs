@@ -1167,7 +1167,7 @@ namespace dnlib.DotNet {
 				if (importedModifiers.TryGetValue(typeSpec, out var imported) && depth >= imported.Key)
 					return imported.Value;
 				var result = ImportOrNull(modifier);
-				importedModifiers[typeSpec] = new KeyValuePair<int, ITypeDefOrRef?>(depth, result);
+				importedModifiers[typeSpec] = new(depth, result);
 				return result;
 			}
 			finally {

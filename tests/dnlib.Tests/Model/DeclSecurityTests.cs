@@ -320,7 +320,7 @@ public class WithoutSecurity {
 				arguments.Add(new CANamedArgument(false, types.Boolean, "Authenticated", new CAArgument(types.Boolean, false)));
 			else
 				arguments.Add(new CANamedArgument(false, types.String, "Name", new CAArgument(types.String, new UTF8String(userName))));
-			return new SecurityAttribute(types.GetTypeRef("System.Security.Permissions", "PrincipalPermissionAttribute"), arguments);
+			return new(types.GetTypeRef("System.Security.Permissions", "PrincipalPermissionAttribute"), arguments);
 		}
 
 		// The named arguments of a security attribute are fields or properties

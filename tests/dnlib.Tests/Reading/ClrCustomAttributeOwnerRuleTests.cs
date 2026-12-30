@@ -78,11 +78,11 @@ public class Marker<T> : I where T : IDisposable {
 					new("interface", type.Interfaces.Single()),
 				};
 			foreach (var typeRef in module.GetTypeRefs())
-				owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a TypeRef", typeRef));
+				owners.Add(new("a TypeRef", typeRef));
 			foreach (var memberRef in module.GetMemberRefs())
-				owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a MemberRef", memberRef));
+				owners.Add(new("a MemberRef", memberRef));
 			foreach (var assemblyRef in module.GetAssemblyRefs())
-				owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("an AssemblyRef", assemblyRef));
+				owners.Add(new("an AssemblyRef", assemblyRef));
 			var found = owners.Where(a => HasMark(a.Value)).Select(a => a.Key).Distinct().ToArray();
 			return found.Length == 0 ? "nothing" : string.Join(", ", found);
 		}
@@ -93,16 +93,16 @@ public class Marker<T> : I where T : IDisposable {
 			using var loaded = new LoadedAssembly(image);
 			var type = loaded.Assembly.GetType("Marker`1")!;
 			var method = type.GetMethod("M")!;
-			var owners = new[] {
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("type", () => type.GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("field", () => type.GetField("F")!.GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("method", () => method.GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("parameter", () => method.GetParameters()[0].GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("property", () => type.GetProperty("P")!.GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("event", () => type.GetEvent("E")!.GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("generic parameter", () => type.GetGenericArguments()[0].GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("module", () => loaded.Assembly.ManifestModule.GetCustomAttributesData()),
-					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("assembly", () => loaded.Assembly.GetCustomAttributesData()),
+			var owners = new KeyValuePair<string, Func<IList<CustomAttributeData>>>[] {
+					new("type", () => type.GetCustomAttributesData()),
+					new("field", () => type.GetField("F")!.GetCustomAttributesData()),
+					new("method", () => method.GetCustomAttributesData()),
+					new("parameter", () => method.GetParameters()[0].GetCustomAttributesData()),
+					new("property", () => type.GetProperty("P")!.GetCustomAttributesData()),
+					new("event", () => type.GetEvent("E")!.GetCustomAttributesData()),
+					new("generic parameter", () => type.GetGenericArguments()[0].GetCustomAttributesData()),
+					new("module", () => loaded.Assembly.ManifestModule.GetCustomAttributesData()),
+					new("assembly", () => loaded.Assembly.GetCustomAttributesData()),
 				};
 			var found = owners.Where(a => HasMark(a.Value())).Select(a => a.Key).ToArray();
 			return found.Length == 0 ? "nothing" : string.Join(", ", found);

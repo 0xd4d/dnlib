@@ -98,7 +98,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					var len = reader.ReadUInt32();
 					var addr = PdbAddress.ReadAddress(ref reader);
 					name = CStringReader.Read(ref reader, end);
-					child = new DbiScope(method, this, name, addr.Offset, len);
+					child = new(method, this, name, addr.Offset, len);
 					break;
 				}
 				case SymbolType.S_UNAMESPACE:
@@ -124,7 +124,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 						break;
 					var data = reader.ReadBytes((int)(end - reader.Position));
 					oemInfos ??= new(1);
-					oemInfos.Add(new OemInfo(name, data));
+					oemInfos.Add(new(name, data));
 					break;
 				case SymbolType.S_MANCONSTANT:
 					uint signatureToken = reader.ReadUInt32();
@@ -133,7 +133,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 						break;
 					name = CStringReader.Read(ref reader, end);
 					constants ??= [];
-					constants.Add(new ConstantInfo(name, signatureToken, value));
+					constants.Add(new(name, signatureToken, value));
 					break;
 				case SymbolType.S_END:
 					break;
@@ -190,7 +190,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// The signature token can be 0 (eg. Pdb2Pdb if the module has no StandAloneSig with the constant's type)
 				// A constant has no type either if the type can't be read
 				signature = InvalidTypeSig.ToNull(fieldSig?.Type);
-				res[i] = new PdbConstant(info.Name, signature, info.Value);
+				res[i] = new(info.Name, signature, info.Value);
 			}
 			return res;
 		}

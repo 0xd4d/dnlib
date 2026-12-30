@@ -37,12 +37,12 @@ namespace dnlib.PE {
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
 		public PEInfo(ref DataReader reader, bool verify, bool isMemoryLayout, bool isLengthKnown = true) {
 			reader.Position = 0;
-			ImageDosHeader = new ImageDosHeader(ref reader, verify);
+			ImageDosHeader = new(ref reader, verify);
 
 			if (verify && ImageDosHeader.NTHeadersOffset == 0)
 				throw new BadImageFormatException("Invalid NT headers offset");
 			reader.Position = ImageDosHeader.NTHeadersOffset;
-			ImageNTHeaders = new ImageNTHeaders(ref reader, verify);
+			ImageNTHeaders = new(ref reader, verify);
 
 			reader.CurrentOffset = (uint)ImageNTHeaders.OptionalHeader.StartOffset + ImageNTHeaders.FileHeader.SizeOfOptionalHeader;
 			int numSections = ImageNTHeaders.FileHeader.NumberOfSections;
@@ -91,14 +91,14 @@ namespace dnlib.PE {
 			InitializeWebcilPayloadLength();
 
 			var headerReader = reader.Slice(payload.Offset, payload.Length);
-			webcilHeader = new WebcilHeader(ref headerReader);
+			webcilHeader = new(ref headerReader);
 			// The CLR only allows 16 sections, Mono doesn't check it
 			var sections = new List<ImageSectionHeader>(Math.Min((int)webcilHeader.NumberOfSections, 0x20));
 			for (int i = 0; i < webcilHeader.NumberOfSections; i++)
-				sections.Add(new ImageSectionHeader(ref headerReader, payload.Offset, payload.Length));
+				sections.Add(new(ref headerReader, payload.Offset, payload.Length));
 			ImageSectionHeaders = [.. sections];
-			webcilClrSections = new SectionMap(CreateRanges(a => (uint)a.VirtualAddress, a => Math.Min(a.VirtualSize, a.WebcilSizeOfRawData)));
-			webcilMonoSections = new SectionMap(CreateRanges(a => (uint)a.VirtualAddress, a => a.IsIgnoredByMono ? 0 : a.WebcilSizeOfRawData));
+			webcilClrSections = new(CreateRanges(a => (uint)a.VirtualAddress, a => Math.Min(a.VirtualSize, a.WebcilSizeOfRawData)));
+			webcilMonoSections = new(CreateRanges(a => (uint)a.VirtualAddress, a => a.IsIgnoredByMono ? 0 : a.WebcilSizeOfRawData));
 			canMonoLoadWebcil = payload.CanMonoLoadIt;
 			foreach (var section in ImageSectionHeaders) {
 				isWebcilIncomplete |= section.WebcilDataEnd > payload.MaxDataEnd;
@@ -169,7 +169,7 @@ namespace dnlib.PE {
 		public ImageSectionHeader? ToImageSectionHeader(FileOffset offset) {
 			var sections = ImageSectionHeaders;
 			if (sections.Length > SectionMap.MaxLinearSearchSections) {
-				int index = (sectionFileOffsetMap ??= new SectionMap(CreateRawDataRanges(a => a.PointerToRawData))).GetSectionIndex((uint)offset);
+				int index = (sectionFileOffsetMap ??= new(CreateRawDataRanges(a => a.PointerToRawData))).GetSectionIndex((uint)offset);
 				return index < 0 ? null : sections[index];
 			}
 			foreach (var section in sections) {
@@ -296,7 +296,7 @@ namespace dnlib.PE {
 		ImageSectionHeader? FindSectionWithRawData(RVA rva) {
 			var sections = ImageSectionHeaders;
 			if (sections.Length > SectionMap.MaxLinearSearchSections) {
-				int index = (sectionRawDataMap ??= new SectionMap(CreateRawDataRanges(a => (uint)a.VirtualAddress))).GetSectionIndex((uint)rva);
+				int index = (sectionRawDataMap ??= new(CreateRawDataRanges(a => (uint)a.VirtualAddress))).GetSectionIndex((uint)rva);
 				return index < 0 ? null : sections[index];
 			}
 			foreach (var section in sections) {
@@ -331,7 +331,7 @@ namespace dnlib.PE {
 		/// <param name="maxBytes">Max total number of bytes that the sections have in the range</param>
 		/// <returns>The indexes or <c>null</c> if the sections have more than <paramref name="maxBytes"/> bytes in the range</returns>
 		internal List<int>? GetSectionsWithRawData(ulong start, ulong end, ulong maxBytes) =>
-			(rawDataFinder ??= new SectionRangeFinder(CreateRawDataRanges(a => (uint)a.VirtualAddress))).Find(start, end, maxBytes);
+			(rawDataFinder ??= new(CreateRawDataRanges(a => (uint)a.VirtualAddress))).Find(start, end, maxBytes);
 
 		SectionMap CreateSectionMap() {
 			var ranges = new SectionRange[ImageSectionHeaders.Length];
@@ -339,7 +339,7 @@ namespace dnlib.PE {
 				var section = ImageSectionHeaders[i];
 				ranges[i] = new((uint)section.VirtualAddress, GetSectionEnd(section));
 			}
-			return new SectionMap(ranges);
+			return new(ranges);
 		}
 
 		// 64-bit math: a section can end past 4 GB (eg. a bogus VirtualSize)

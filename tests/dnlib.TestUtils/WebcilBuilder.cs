@@ -62,13 +62,13 @@ namespace dnlib.TestUtils {
 				var data = new byte[LittleEndian.ToInt32(image, offset + 0x10)];
 				int dataOffset = LittleEndian.ToInt32(image, offset + 0x14);
 				Array.Copy(image, dataOffset, data, 0, data.Length);
-				sections.Add(new Section(LittleEndian.ToInt32(image, offset + 8), LittleEndian.ToInt32(image, offset + 0x0C), data) { OriginalOffset = dataOffset });
+				sections.Add(new(LittleEndian.ToInt32(image, offset + 8), LittleEndian.ToInt32(image, offset + 0x0C), data) { OriginalOffset = dataOffset });
 			}
 			if (addRelocations) {
 				var last = sections[sections.Count - 1];
 				// One block: page RVA, block size, one IMAGE_REL_BASED_WASM32_TABLE (12) relocation and padding
 				byte[] data = [.. LittleEndian.GetBytes(sections[0].Rva), .. LittleEndian.GetBytes(12), .. LittleEndian.GetBytes((ushort)0xC010), 0, 0];
-				sections.Add(new Section(data.Length, (last.Rva + last.VirtualSize + 0x1FFF) & ~0x1FFF, data));
+				sections.Add(new(data.Length, (last.Rva + last.VirtualSize + 0x1FFF) & ~0x1FFF, data));
 			}
 
 			int position = (version == 0 ? 28 : 32) + sections.Count * 16;

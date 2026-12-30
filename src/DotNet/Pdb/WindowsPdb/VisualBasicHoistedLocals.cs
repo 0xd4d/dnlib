@@ -71,7 +71,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					}
 					ranges[index] = new(start, end);
 					if (names.Add(name))
-						locals.Add(new VisualBasicHoistedLocal(index, name, scopeLocals[i].Index));
+						locals.Add(new(index, name, scopeLocals[i].Index));
 				}
 				var children = scope.Children;
 				for (int i = children.Count - 1; i >= 0; i--)
@@ -89,7 +89,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				if (kv.Key >= maxCount || !TryCreateScope(body, kv.Value.Key, kv.Value.Value, ref offsetsSorted, out var scope))
 					continue;
 				while (info.Scopes.Count <= kv.Key)
-					info.Scopes.Add(new StateMachineHoistedLocalScope());
+					info.Scopes.Add(new());
 				info.Scopes[kv.Key] = scope;
 			}
 			if (info.Scopes.Count == 0)
@@ -106,7 +106,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// An empty scope at the end of the method can't be used
 			if (startInstr is null)
 				return false;
-			scope = new StateMachineHoistedLocalScope(startInstr, PdbUtils.GetEndInstruction(body.Instructions, (uint)end, ref offsetsSorted));
+			scope = new(startInstr, PdbUtils.GetEndInstruction(body.Instructions, (uint)end, ref offsetsSorted));
 			return true;
 		}
 
@@ -177,7 +177,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (method.DeclaringType is TypeDef stateMachineType) {
 				foreach (var field in stateMachineType.Fields) {
 					if (field is not null && TryGetIndex(field.Name, out int index) && fieldNames.Add(field.Name))
-						Add(indexToFields, new VisualBasicHoistedLocal(index, field.Name, index));
+						Add(indexToFields, new(index, field.Name, index));
 				}
 			}
 			if (info.VisualBasicLocals is not VisualBasicHoistedLocal[] originalLocals)
@@ -247,7 +247,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				uint endOffset = bodySize;
 				if (start is null || !offsets.TryGetValue(start, out uint startOffset) || (end is not null && !offsets.TryGetValue(end, out endOffset)))
 					return false;
-				range = new Range(startOffset, endOffset);
+				range = new(startOffset, endOffset);
 				return startOffset <= endOffset;
 			}
 
@@ -259,13 +259,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				Range range;
 				// The root scope is the whole method, see WindowsPdbWriter
 				if (depth == 0)
-					range = new Range(0, bodySize);
+					range = new(0, bodySize);
 				// It's an empty scope at the end of the method
 				else if (scope.Start is null)
-					range = new Range(bodySize, bodySize);
+					range = new(bodySize, bodySize);
 				else if (!TryGetRange(scope.Start, scope.End, out range))
 					return false;
-				newScope = new PdbScope { Start = scope.Start, End = scope.End, ImportScope = scope.ImportScope, HasNoInstructions = scope.HasNoInstructions };
+				newScope = new() { Start = scope.Start, End = scope.End, ImportScope = scope.ImportScope, HasNoInstructions = scope.HasNoInstructions };
 				foreach (var local in scope.Variables)
 					newScope.Variables.Add(local);
 				foreach (var constant in scope.Constants)

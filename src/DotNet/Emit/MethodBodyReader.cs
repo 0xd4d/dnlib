@@ -233,7 +233,7 @@ namespace dnlib.DotNet.Emit {
 		public static CilBody CreateCilBody(IInstructionOperandResolver opResolver, DataReader codeReader, DataReader? ehReader, IList<Parameter> parameters, GenericParamContext gpContext, ModuleContext? context, MethodBodyReaderOptions options) {
 			var mbReader = new MethodBodyReader(opResolver, codeReader, ehReader, parameters, gpContext, context, options);
 			if (!mbReader.Read())
-				return new CilBody();
+				return new();
 			return mbReader.CreateCilBody();
 		}
 
@@ -291,7 +291,7 @@ namespace dnlib.DotNet.Emit {
 			var mbReader = new MethodBodyReader(opResolver, codeReader, ehReader, parameters, gpContext, context);
 			mbReader.SetHeader(flags, maxStack, codeSize, localVarSigTok);
 			if (!mbReader.Read())
-				return new CilBody();
+				return new();
 			return mbReader.CreateCilBody();
 		}
 

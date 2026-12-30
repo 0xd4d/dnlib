@@ -124,7 +124,7 @@ namespace dnlib.DotNet {
 				int numNamedArgs = (int)attrReader.ReadCompressedUInt32();
 				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext, isOriginalData)
 					?? throw new ApplicationException("Could not read named arguments");
-				list.Add(new SecurityAttribute(attrRef, namedArgs) { IsNet1xXml = false });
+				list.Add(new(attrRef, namedArgs) { IsNet1xXml = false });
 			}
 
 			return list;

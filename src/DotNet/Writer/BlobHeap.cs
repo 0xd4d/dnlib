@@ -145,7 +145,7 @@ namespace dnlib.DotNet.Writer {
 				memStream.SetLength(0);
 				writer.WriteCompressedUInt32((uint)data.Length);
 				writer.WriteBytes(data);
-				yield return new KeyValuePair<uint, byte[]>(offset, memStream.ToArray());
+				yield return new(offset, memStream.ToArray());
 				offset += (uint)memStream.Length;
 			}
 		}

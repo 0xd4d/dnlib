@@ -56,7 +56,7 @@ namespace dnlib.IO {
 			fixed (byte* p = data) {
 				if (BitConverter.IsLittleEndian)
 #pragma warning disable RS0030 // Only if the CPU is little endian
-					return new string((char*)(p + offset), 0, chars);
+					return new((char*)(p + offset), 0, chars);
 #pragma warning restore RS0030
 				return ReadUtf16StringByteByByte(p + offset, chars);
 			}
@@ -64,7 +64,7 @@ namespace dnlib.IO {
 
 		public override string ReadString(uint offset, int length, Encoding encoding) {
 			fixed (byte* p = data)
-				return new string((sbyte*)(p + offset), 0, length, encoding);
+				return new((sbyte*)(p + offset), 0, length, encoding);
 		}
 
 		public override bool TryGetOffsetOf(uint offset, uint endOffset, byte value, out uint valueOffset) {

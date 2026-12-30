@@ -156,7 +156,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			unc.GetName((uint)chars.Length, out _, chars);
 			if (chars.Length == 0)
 				return string.Empty;
-			return new string(chars, 0, chars.Length - 1);
+			return new(chars, 0, chars.Length - 1);
 		}
 
 		static byte[] GetSignatureBytes(ISymUnmanagedConstant unc) {

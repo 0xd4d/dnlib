@@ -98,7 +98,7 @@ public static class Marker {
 		// One letter for each of the four values: R if it's the real value, D if it's the value of the decoy
 		internal static string Describe(string? typeName, string? text, object? number, Guid? mvid) {
 			static char Letter(bool isReal, bool isDecoy) => isReal ? 'R' : isDecoy ? 'D' : '?';
-			return new string([
+			return new([
 				Letter(typeName == "Marker", typeName == "Decoy1"),
 				Letter(text == "UserString", text == "FakeString"),
 				Letter(Equals(number, 0x11223344), Equals(number, 0x55667788)),

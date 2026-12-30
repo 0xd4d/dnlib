@@ -810,7 +810,7 @@ namespace dnlib.DotNet.DotNetHost {
 					if (String2.IsNullOrEmpty(filePath))
 						continue;
 					var fileName = filePath.Substring(filePath.LastIndexOfAny(['/', '\\']) + 1);
-					result[fileName] = new KeyValuePair<DepsVersion, DepsVersion>(DepsVersion.Parse(reader.GetAttribute("AssemblyVersion")), DepsVersion.Parse(reader.GetAttribute("FileVersion")));
+					result[fileName] = new(DepsVersion.Parse(reader.GetAttribute("AssemblyVersion")), DepsVersion.Parse(reader.GetAttribute("FileVersion")));
 				}
 			}
 			catch (Exception ex) when (ex is XmlException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {

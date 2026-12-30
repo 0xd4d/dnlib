@@ -137,7 +137,7 @@ namespace dnlib.DotNet.MD {
 					for (uint i = 1; i <= mdTable.Rows; i++) {
 						bool b = tablesStream.TryReadColumn24(mdTable, i, keyColumn, out uint value);
 						Debug.Assert(b);
-						rows[i] = new RowInfo(i, getKey is null ? value : getKey(value));
+						rows[i] = new(i, getKey is null ? value : getKey(value));
 					}
 					return;
 				}
@@ -146,7 +146,7 @@ namespace dnlib.DotNet.MD {
 				uint increment = (uint)(mdTable.TableInfo.RowSize - keyColumn.Size);
 				for (uint i = 1; i <= mdTable.Rows; i++) {
 					uint value = keyColumn.Unsafe_Read24(ref reader);
-					rows[i] = new RowInfo(i, getKey is null ? value : getKey(value));
+					rows[i] = new(i, getKey is null ? value : getKey(value));
 					if (i < mdTable.Rows)
 						reader.Position += increment;
 				}
@@ -406,7 +406,7 @@ namespace dnlib.DotNet.MD {
 		/// <param name="genericParamRid"><c>GenericParam</c> rid</param>
 		RidList MonoGetGenericParamConstraintRidList(uint genericParamRid) {
 			if (monoConstraintSortedTable is null)
-				Interlocked.CompareExchange(ref monoConstraintSortedTable, new SortedTable(tablesStream, tablesStream.GenericParamConstraintTable, 0), null);
+				Interlocked.CompareExchange(ref monoConstraintSortedTable, new(tablesStream, tablesStream.GenericParamConstraintTable, 0), null);
 			var list = monoConstraintSortedTable.FindAllRows(genericParamRid);
 			if (list.Count == 0)
 				return list;
@@ -466,7 +466,7 @@ namespace dnlib.DotNet.MD {
 			// an NGen image and it's the normal #- stream. The IsSorted bit must not be used
 			// to check whether the tables are sorted. See coreclr: md/inc/metamodel.h / IsVerified()
 			if (eventMapSortedTable is null)
-				Interlocked.CompareExchange(ref eventMapSortedTable, new SortedTable(tablesStream, tablesStream.EventMapTable, 0), null);
+				Interlocked.CompareExchange(ref eventMapSortedTable, new(tablesStream, tablesStream.EventMapTable, 0), null);
 			var list = eventMapSortedTable.FindAllRows(typeDefRid);
 			return list.Count == 0 ? 0 : list[0];
 		}
@@ -476,7 +476,7 @@ namespace dnlib.DotNet.MD {
 				return MonoBinarySearch(tablesStream.PropertyMapTable, 0, typeDefRid);
 			// Always unsorted, see comment in GetEventMapRid() above
 			if (propertyMapSortedTable is null)
-				Interlocked.CompareExchange(ref propertyMapSortedTable, new SortedTable(tablesStream, tablesStream.PropertyMapTable, 0), null);
+				Interlocked.CompareExchange(ref propertyMapSortedTable, new(tablesStream, tablesStream.PropertyMapTable, 0), null);
 			var list = propertyMapSortedTable.FindAllRows(typeDefRid);
 			return list.Count == 0 ? 0 : list[0];
 		}
@@ -822,7 +822,7 @@ namespace dnlib.DotNet.MD {
 				newNonNestedTypes.Add(rid);
 			}
 
-			Interlocked.CompareExchange(ref nonNestedTypes, new StrongBox<RidList>(RidList.Create(newNonNestedTypes)), null);
+			Interlocked.CompareExchange(ref nonNestedTypes, new(RidList.Create(newNonNestedTypes)), null);
 
 			// Initialize this one last since it's tested by the callers of this method
 			Interlocked.CompareExchange(ref typeDefRidToNestedClasses, newTypeDefRidToNestedClasses, null);

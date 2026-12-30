@@ -316,7 +316,7 @@ namespace dnlib.DotNet.Resources {
 			var bytes = reader.ReadBytes(length);
 			var chars = new char[decoder.GetCharCount(bytes, 0, bytes.Length, false)];
 			int charCount = decoder.GetChars(bytes, 0, bytes.Length, chars, 0, false);
-			return new string(chars, 0, charCount);
+			return new(chars, 0, charCount);
 		}
 
 		// BinaryFormatter maps the id of an object record: a positive id stays, -1 is int.MaxValue - 1 (its first id in
