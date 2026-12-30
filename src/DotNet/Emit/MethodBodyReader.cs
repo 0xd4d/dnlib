@@ -98,7 +98,6 @@ namespace dnlib.DotNet.Emit {
 		DataReader? exceptionsReader;
 		// Handlers that only some runtimes use, or null if there are none
 		HashSet<ExceptionHandler>? uncommonHandlers;
-		bool isUncommonSection;
 		readonly GenericParamContext gpContext;
 		readonly MethodBodyReaderOptions options;
 
@@ -393,7 +392,6 @@ namespace dnlib.DotNet.Emit {
 			: base(codeReader, parameters, context) {
 			this.opResolver = opResolver;
 			module = opResolver as ModuleDefMD;
-			readLikeMono = module?.IsReadLikeMono == true;
 			exceptionsReader = ehReader;
 			this.gpContext = gpContext;
 			this.options = options;
@@ -466,8 +464,7 @@ namespace dnlib.DotNet.Emit {
 				if ((startOfHeader & 3) != 0 && (options & MethodBodyReaderOptions.DontAllowUnalignedFatHeader) != 0)
 					return false;
 				flags = (ushort)((reader.ReadByte() << 8) | b);
-				// Mono ignores the size: the code is always after the 3 dwords
-				headerSize = readLikeMono ? (byte)3 : (byte)(flags >> 12);
+				headerSize = (byte)(flags >> 12);
 				maxStack = reader.ReadUInt16();
 				codeSize = reader.ReadUInt32();
 				localVarSigTok = reader.ReadUInt32();
@@ -501,7 +498,7 @@ namespace dnlib.DotNet.Emit {
 		/// <returns>All locals or <c>null</c> if there are none</returns>
 		IList<TypeSig>? ReadLocals() {
 			var localSig = (opResolver.ResolveToken(localVarSigTok, gpContext) as StandAloneSig)?.LocalSig;
-			if (localSig is null || localSig.IsInvalid) {
+			if (localSig is null) {
 				localSig = module?.ReadLocalSig(localVarSigTok, gpContext);
 				if (localSig is null || !SignatureChecker.IsValid(localSig))
 					return null;
@@ -561,61 +558,27 @@ namespace dnlib.DotNet.Emit {
 				ehReader = reader;
 				ehReader.Position = (ehReader.Position + 3) & ~3U;
 			}
-			if (readLikeMono)
-				ReadMonoSections(ref ehReader);
-			else {
-				// Only read the first one. Any others aren't used.
-				byte b = ehReader.ReadByte();
-				if ((b & 0x3F) != 1) {
-					totalBodySize = startOfHeader == uint.MaxValue ? 0 : reader.Position - startOfHeader;
-					return; // Not exception handler clauses
-				}
-				if ((b & 0x40) != 0)
-					ReadFatExceptionHandlers(ref ehReader);
-				else
-					ReadSmallExceptionHandlers(ref ehReader);
+			// Only read the first one. Any others aren't used.
+			byte b = ehReader.ReadByte();
+			if ((b & 0x3F) != 1) {
+				totalBodySize = startOfHeader == uint.MaxValue ? 0 : reader.Position - startOfHeader;
+				return; // Not exception handler clauses
 			}
+			if ((b & 0x40) != 0)
+				ReadFatExceptionHandlers(ref ehReader);
+			else
+				ReadSmallExceptionHandlers(ref ehReader);
 			if (canSaveTotalBodySize)
 				totalBodySize = startOfHeader == uint.MaxValue ? 0 : ehReader.Position - startOfHeader;
 			else
 				totalBodySize = 0;
 		}
 
-		// Mono reads all sections. Those whose kind is an odd number have exception handlers, only the last ones are used.
-		// See mono: metadata/metadata.c / parse_section_data()
-		void ReadMonoSections(ref DataReader ehReader) {
-			for (bool isFirst = true; ; isFirst = false) {
-				uint start = ehReader.Position;
-				byte kind = ehReader.ReadByte();
-				// Other runtimes don't use these handlers
-				isUncommonSection = !isFirst || (kind & 0x3F) != 1 || (flags >> 12) != 3;
-				bool isFat = (kind & 0x40) != 0;
-				ehReader.Position = start;
-				uint size = isFat ? ehReader.ReadUInt32() >> 8 : (uint)ehReader.ReadUInt16() >> 8;
-				if ((kind & 1) != 0) {
-					exceptionHandlers.Clear();
-					ehReader.Position = start + 1;
-					if (isFat)
-						ReadFatExceptionHandlers(ref ehReader);
-					else
-						ReadSmallExceptionHandlers(ref ehReader);
-				}
-				// The size includes the header (4 bytes), Mono reads invalid memory if it's less than that
-				if ((kind & 0x80) == 0 || size < 4)
-					return;
-				uint next = (start + (isFat ? size : size - 2) + 3) & ~3U;
-				if (next >= ehReader.Length)
-					return;
-				ehReader.Position = next;
-			}
-		}
-
 		void ReadFatExceptionHandlers(ref DataReader ehReader) {
 			ehReader.Position--;
 			uint fullCount = (ehReader.ReadUInt32() >> 8) / 24;
-			// The CLR only passes the low 16 bits of the count to the JIT (getMethodInfoILMethodHeaderHelper), Mono uses all
-			// bits. More than 0xFFFF handlers can't be written.
-			int num = (int)(readLikeMono ? Math.Min(fullCount, 0xFFFF) : fullCount & 0xFFFF);
+			// The CLR only passes the low 16 bits of the count to the JIT (getMethodInfoILMethodHeaderHelper)
+			int num = (int)(fullCount & 0xFFFF);
 			for (int i = 0; i < num; i++) {
 				var eh = new ExceptionHandler(unchecked((ExceptionHandlerType)ehReader.ReadUInt32()));
 				uint offs = ehReader.ReadUInt32();
@@ -665,17 +628,17 @@ namespace dnlib.DotNet.Emit {
 
 		// The end of a try block or a handler is an instruction or the end of the code (null). If it's inside an instruction,
 		// it's the end of that instruction. An end after the code makes the handler invalid (the JIT rejects it): it's not
-		// "the end of the method". Mono doesn't check it.
+		// "the end of the method".
 		bool TryGetEndInstruction(uint offset, out Instruction? instr, ref bool isUncommon) {
 			instr = GetInstructionAtOrAfter(offset);
 			uint end = GetOffset(instr);
 			if (offset != end)
 				isUncommon = true;
-			return readLikeMono || offset <= end;
+			return offset <= end;
 		}
 
 		void Add(ExceptionHandler eh, bool isUncommon) {
-			if (Add(eh) && (isUncommon || isUncommonSection || (readLikeMono && OverlapsTryBlock(eh))))
+			if (Add(eh) && isUncommon)
 				(uncommonHandlers ??= []).Add(eh);
 		}
 

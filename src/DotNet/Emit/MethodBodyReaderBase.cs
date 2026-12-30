@@ -31,7 +31,6 @@ namespace dnlib.DotNet.Emit {
 		readonly ModuleContext? context;
 		private protected bool noPrefixHasNoOperand;
 		private protected bool dontReadStargAsStloc;
-		private protected bool readLikeMono;
 
 		/// <summary>
 		/// Gets all parameters. It's empty if they're not known yet.
@@ -574,11 +573,14 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="eh">The exception handler</param>
 		/// <returns><c>true</c> if it was added, <c>false</c> otherwise</returns>
 		protected bool Add(ExceptionHandler eh) {
-			if (GetOffset(eh.TryEnd) <= GetOffset(eh.TryStart))
+			uint tryStart = GetOffset(eh.TryStart);
+			uint tryEnd = GetOffset(eh.TryEnd);
+			if (tryEnd <= tryStart)
 				return false;
 
 			uint handlerStart = GetOffset(eh.HandlerStart);
-			if (GetOffset(eh.HandlerEnd) <= handlerStart)
+			uint handlerEnd = GetOffset(eh.HandlerEnd);
+			if (handlerEnd <= handlerStart)
 				return false;
 
 			if (eh.IsFilter) {
@@ -588,24 +590,19 @@ namespace dnlib.DotNet.Emit {
 					return false;
 			}
 
-			// Mono doesn't check it, the handler is used
-			if (!readLikeMono && OverlapsTryBlock(eh))
+			if (handlerStart <= tryStart && tryStart < handlerEnd)
+				return false;
+			if (handlerStart < tryEnd && tryEnd <= handlerEnd)
+				return false;
+
+			if (tryStart <= handlerStart && handlerStart < tryEnd)
+				return false;
+			if (tryStart < handlerEnd && handlerEnd <= tryEnd)
 				return false;
 
 			// It's probably valid, so let's add it.
 			exceptionHandlers.Add(eh);
 			return true;
-		}
-
-		private protected bool OverlapsTryBlock(ExceptionHandler eh) {
-			uint tryStart = GetOffset(eh.TryStart);
-			uint tryEnd = GetOffset(eh.TryEnd);
-			uint handlerStart = GetOffset(eh.HandlerStart);
-			uint handlerEnd = GetOffset(eh.HandlerEnd);
-			return (handlerStart <= tryStart && tryStart < handlerEnd) ||
-				(handlerStart < tryEnd && tryEnd <= handlerEnd) ||
-				(tryStart <= handlerStart && handlerStart < tryEnd) ||
-				(tryStart < handlerEnd && handlerEnd <= tryEnd);
 		}
 
 		/// <summary>

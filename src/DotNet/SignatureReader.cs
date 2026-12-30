@@ -542,24 +542,6 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		/// <summary>
-		/// Reads the signature of a method's locals like Mono: the first byte is ignored
-		/// </summary>
-		/// <param name="readerModule">Reader module</param>
-		/// <param name="sig">#Blob stream offset of signature</param>
-		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="LocalSig"/> instance or <c>null</c> if <paramref name="sig"/> is invalid</returns>
-		internal static LocalSig? ReadMonoLocalSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
-			try {
-				var reader = new SignatureReader(readerModule, sig, gpContext);
-				reader.reader.ReadByte();
-				return reader.ReadLocalSig(CallingConvention.LocalSig);
-			}
-			catch {
-				return null;
-			}
-		}
-
 		MethodSig? ReadCalliSig() {
 			if (reader.Length == 0)
 				return null;

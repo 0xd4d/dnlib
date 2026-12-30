@@ -2038,7 +2038,7 @@ namespace dnlib.DotNet {
 
 		// true if the method at the start of the reader ends after the end of the reader's data, but not more than zeros
 		// bytes after it. rvaAlign is the method's RVA mod 4. See MethodBodyReader for the format.
-		bool MethodEndsAfterData(DataReader reader, uint rvaAlign, uint zeros) {
+		static bool MethodEndsAfterData(DataReader reader, uint rvaAlign, uint zeros) {
 			byte b = reader.ReadByte();
 			ulong end;
 			switch (b & 7) {
@@ -2049,7 +2049,7 @@ namespace dnlib.DotNet {
 			case 3:
 				if (reader.Length < 12)
 					return true;
-				uint headerSize = IsReadLikeMono ? 12 : ((uint)reader.ReadByte() >> 4) * 4;
+				uint headerSize = ((uint)reader.ReadByte() >> 4) * 4;
 				reader.Position = 4;
 				end = (ulong)headerSize + reader.ReadUInt32();
 				if (end > reader.Length)
@@ -2057,25 +2057,16 @@ namespace dnlib.DotNet {
 				// Exception handlers. They're only read if the code isn't inside the header.
 				if ((b & 8) == 0 || headerSize < 12)
 					return false;
-				for (; ; ) {
-					end = ((rvaAlign + end + 3) & ~3UL) - rvaAlign;
-					if (end + 4 > reader.Length)
-						return true;
-					reader.Position = (uint)end;
-					uint section = reader.ReadUInt32();
-					bool isFat = (section & 0x40) != 0;
-					uint size = isFat ? section >> 8 : section >> 8 & 0xFF;
-					if (IsReadLikeMono ? (section & 1) != 0 : (section & 0x3F) == 1) {
-						// 4 bytes and the handlers. The size should include the 4 bytes, but only the number of handlers is used.
-						ulong handlersEnd = end + 4 + (isFat ? (IsReadLikeMono ? size / 24 : size / 24 & 0xFFFF) * 24 : size / 12 * 12);
-						if (handlersEnd > reader.Length)
-							return handlersEnd <= (ulong)reader.Length + zeros;
-					}
-					// Only Mono reads the next section
-					if (!IsReadLikeMono || (section & 0x80) == 0 || size < 4)
-						return false;
-					end += isFat ? size : size - 2;
-				}
+				end = ((rvaAlign + end + 3) & ~3UL) - rvaAlign;
+				if (end + 4 > reader.Length)
+					return true;
+				reader.Position = (uint)end;
+				uint section = reader.ReadUInt32();
+				if ((section & 0x3F) != 1)
+					return false;
+				// 4 bytes and the handlers. The size should include the 4 bytes, but only the number of handlers is used.
+				end += 4 + ((section & 0x40) != 0 ? ((section >> 8) / 24 & 0xFFFF) * 24 : (section >> 8 & 0xFF) / 12 * 12);
+				return end > reader.Length && end <= (ulong)reader.Length + zeros;
 			default:
 				return false;
 			}
@@ -2098,9 +2089,6 @@ namespace dnlib.DotNet {
 		// Reads the signature of a method's locals if the token isn't the token of a StandAloneSig row with a LocalSig
 		internal LocalSig? ReadLocalSig(uint token, GenericParamContext gpContext) {
 			uint rid = MDToken.ToRID(token);
-			// Mono ignores the token's table and the first byte of the signature
-			if (IsReadLikeMono)
-				return TablesStream.TryReadStandAloneSigRow(rid, out var standAloneSigRow) ? SignatureReader.ReadMonoLocalSig(this, standAloneSigRow.Signature, gpContext) : null;
 			// The CLR doesn't check the token's table if the method is inlined: it reads the signature of any row that has
 			// one, except MemberRef. It rejects the method if it's called without inlining it.
 			return MDToken.ToTable(token) switch {

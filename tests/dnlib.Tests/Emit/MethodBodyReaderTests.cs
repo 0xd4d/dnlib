@@ -36,11 +36,6 @@ namespace dnlib.Tests.Emit {
 			return MethodBodyReader.CreateCilBody(module.Value, reader, null, [], new GenericParamContext(), null, options);
 		}
 
-		static readonly Lazy<ModuleDefMD> monoModule = new(() => ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)));
-
-		static CilBody ReadLikeMono(byte[] body) =>
-			MethodBodyReader.CreateCilBody(monoModule.Value, ByteArrayDataReaderFactory.CreateReader(body), null, [], new GenericParamContext(), null, MethodBodyReaderOptions.None);
-
 		static byte[] Concat(params byte[][] parts) => [.. parts.SelectMany(a => a)];
 
 		static byte[] UInt16(int value) => LittleEndian.GetBytes((ushort)value);
@@ -701,15 +696,6 @@ public static class C {
 			}
 		}
 
-		// The locals are ignored if they have an invalid type: Mono can't use them and the module couldn't be written
-		[Fact]
-		public void MonoLocalsWithAnInvalidTypeAreIgnored() {
-			var image = CreateImageWithLocalsToken(0x11000001, (patcher, signatureRid) =>
-				patcher.SetBytes(patcher.GetStreamFileOffset("#Blob") + patcher.GetCell(Table.StandAloneSig, signatureRid, "Signature") + 1, 0, 2, 0x08, 0x40));
-
-			Assert.Empty(ReadMarkerMethod(image, CLRRuntimeReaderKind.Mono).Variables);
-		}
-
 		static CilBody ReadMarkerMethod(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
 			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
 			return module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.Body!;
@@ -764,113 +750,6 @@ public static class Marker {
 				patcher.SetCell(table, 1, "Signature", patcher.GetCell(Table.StandAloneSig, signatureRid, "Signature")));
 
 			AssertHasIntAndStringLocals(ReadMarkerMethod(image));
-		}
-
-		// Mono ignores the table of the token
-		[Fact]
-		public void MonoOnlyUsesTheRowNumberOfTheLocalsToken() {
-			var image = CreateImageWithLocalsToken(0, (_, _) => { });
-
-			AssertHasIntAndStringLocals(ReadMarkerMethod(image, CLRRuntimeReaderKind.Mono));
-			Assert.Empty(ReadMarkerMethod(image).Variables);
-		}
-
-		// Mono ignores the first byte of the signature, it's 7 (locals)
-		[Theory]
-		[InlineData(0x00)]
-		[InlineData(0x06)]
-		[InlineData(0x0F)]
-		[InlineData(0x17)]
-		public void MonoIgnoresTheFirstByteOfTheLocalsSignature(byte firstByte) {
-			var image = CreateImageWithLocalsToken(0x11000001, (patcher, signatureRid) => {
-				Assert.Equal(1U, signatureRid);
-				// The first byte is after the blob's size
-				patcher.SetBytes(patcher.GetStreamFileOffset("#Blob") + patcher.GetCell(Table.StandAloneSig, signatureRid, "Signature") + 1, firstByte);
-			});
-
-			AssertHasIntAndStringLocals(ReadMarkerMethod(image, CLRRuntimeReaderKind.Mono));
-		}
-
-		// Mono: the code always starts after the 12 bytes of the fat header, the size in the header is ignored. The CLR
-		// rejects a size less than 3 dwords, and with a bigger one it's where the code starts.
-		[Theory]
-		[InlineData(0)]
-		[InlineData(2)]
-		[InlineData(3)]
-		[InlineData(4)]
-		public void MonoIgnoresTheSizeOfTheHeader(int headerDwords) {
-			byte[] code = [0x16, 0x26, nop, nop, ret, nop];
-			byte[] data = Concat(FatHeader(code.Length, headerDwords, hasMoreSections: true), code, new byte[2],
-				FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, 0, 2, 2, 1)));
-
-			var body = ReadLikeMono(data);
-
-			Assert.Equal([Code.Ldc_I4_0, Code.Pop, Code.Nop, Code.Nop, Code.Ret, Code.Nop], body.Instructions.Select(a => a.OpCode.Code).ToArray());
-			Assert.Equal(12, body.HeaderSize);
-			Assert.Single(body.ExceptionHandlers);
-		}
-
-		// Mono reads all sections. The CLR only reads the first one, and only if its kind is 1 (exception handlers).
-		[Fact]
-		public void MonoUsesTheLastSectionWithExceptionHandlers() {
-			const byte otherKind = 2, moreSections = 0x80;
-			static byte[] SetKind(byte[] section, int kind) => [(byte)kind, .. section.Skip(1)];
-			var small = SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, 0, 1, 1, 1));
-			var fat = FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Fault, 0, 2, 2, 2));
-			byte[] smallOther = [otherKind | moreSections, 8, 0, 0, 1, 2, 3, 4];
-			byte[] fatOther = [otherKind | 0x40 | moreSections, 8, 0, 0, 1, 2, 3, 4];
-
-			static void Check(ExceptionHandlerType expected, params byte[][] sections) {
-				var body = ReadLikeMono(FatBodyWithHandlers(sixNopsAndRet, Concat(sections)));
-				Assert.Equal(expected, Assert.Single(body.ExceptionHandlers).HandlerType);
-			}
-			Check(ExceptionHandlerType.Finally, small);
-			Check(ExceptionHandlerType.Finally, smallOther, small);
-			Check(ExceptionHandlerType.Fault, fatOther, smallOther, fat);
-			Check(ExceptionHandlerType.Fault, SetKind(small, 1 | moreSections), fat);
-			Check(ExceptionHandlerType.Finally, SetKind(fat, 1 | 0x40 | moreSections), small);
-			Check(ExceptionHandlerType.Finally, SetKind(small, 5));
-			// The last section with handlers isn't the last section
-			Check(ExceptionHandlerType.Finally, SetKind(small, 1 | moreSections), SetKind(smallOther, otherKind));
-
-			// No other section
-			Assert.Empty(ReadLikeMono(FatBodyWithHandlers(sixNopsAndRet, smallOther)).ExceptionHandlers);
-			Assert.Empty(Read(FatBodyWithHandlers(sixNopsAndRet, Concat(smallOther, small))).ExceptionHandlers);
-		}
-
-		// The CLR uses the low 16 bits of the number of handlers. Mono uses all of them, but only 0xFFFF can be written.
-		[Fact]
-		public void MonoHandlersThatCanNotBeWrittenAreIgnored() {
-			const int count = 0x10002;
-			var handler = FatHandler(ExceptionHandlerType.Finally, 0, 1, 1, 1);
-			var data = FatBodyWithHandlers(sixNopsAndRet, FatHandlerTable(4 + 24 * count, [.. Enumerable.Repeat(handler, count)]));
-
-			Assert.Equal(0xFFFF, ReadLikeMono(data).ExceptionHandlers.Count);
-			Assert.Equal(2, Read(data).ExceptionHandlers.Count);
-		}
-
-		// Mono doesn't check the ranges of a handler: it's used if it overlaps its try block or ends after the code
-		[Theory]
-		[InlineData(2, 2, 0, 6, 6)]
-		[InlineData(0, 4, 2, 2, 4)]
-		[InlineData(0, 2, 2, 100, null)]
-		public void MonoUsesHandlersWithInvalidRanges(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength, int? expectedEnd) {
-			var data = FatBodyWithHandlers(sixNopsAndRet, FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, tryStart, tryLength, handlerStart, handlerLength)));
-
-			var body = ReadLikeMono(data);
-			var handler = Assert.Single(body.ExceptionHandlers);
-			Assert.Same(body.Instructions[(int)tryStart], handler.TryStart);
-			Assert.Same(body.Instructions[(int)handlerStart], handler.HandlerStart);
-			Assert.Same(expectedEnd is null ? null : body.Instructions[expectedEnd.Value], handler.HandlerEnd);
-			Assert.Empty(Read(data).ExceptionHandlers);
-
-			// It's left out if the module couldn't be written because of it (it has no catch type)
-			data = FatBodyWithHandlers(sixNopsAndRet, FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Catch, tryStart, tryLength, handlerStart, handlerLength)));
-			Assert.Empty(ReadLikeMono(data).ExceptionHandlers);
-
-			// An empty handler can't be written
-			data = FatBodyWithHandlers(sixNopsAndRet, FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, tryStart, tryLength, handlerStart, 0)));
-			Assert.Empty(ReadLikeMono(data).ExceptionHandlers);
 		}
 
 		// ldnull; calli method 0x06000001; ret
