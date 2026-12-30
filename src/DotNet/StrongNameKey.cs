@@ -43,13 +43,16 @@ namespace dnlib.DotNet {
 		/// RSA signature algorithm
 		/// </summary>
 		CALG_RSA_SIGN = 0x00002400,
+
+		/// <summary>
+		/// RSA key exchange algorithm. .NET's <c>RSACryptoServiceProvider.ExportCspBlob()</c> writes it, and the C# compiler
+		/// accepts it in a strong name key.
+		/// </summary>
+		CALG_RSA_KEYX = 0x0000A400,
 	}
 
 	static class StrongNameUtils {
-		// RSA key exchange. .NET's RSACryptoServiceProvider.ExportCspBlob() writes it, and the C# compiler accepts it.
-		internal const SignatureAlgorithm CALG_RSA_KEYX = (SignatureAlgorithm)0x0000A400;
-
-		public static bool IsRSA(SignatureAlgorithm algorithm) => algorithm is SignatureAlgorithm.CALG_RSA_SIGN or CALG_RSA_KEYX;
+		public static bool IsRSA(SignatureAlgorithm algorithm) => algorithm is SignatureAlgorithm.CALG_RSA_SIGN or SignatureAlgorithm.CALG_RSA_KEYX;
 
 		public static byte[] ReadBytesReverse(this BinaryReader reader, int len) {
 			// ReadBytes() allocates len bytes before reading so check it first (eg. a corrupt bit length)
