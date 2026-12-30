@@ -24,7 +24,7 @@ namespace dnlib.IO {
 			if (creator is not null)
 				return creator;
 
-			return ByteArrayDataReaderFactory.Create(File.ReadAllBytes(fileName), fileName);
+			return ByteArrayDataReaderFactory.Create(RegularFile.ReadAllBytes(fileName), fileName);
 		}
 
 		static MemoryMappedDataReaderFactory? CreateDataReaderFactory(string fileName) {

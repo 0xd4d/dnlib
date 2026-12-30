@@ -120,12 +120,21 @@ namespace dnlib.IO {
 
 		/// <summary>
 		/// Reads a file like <see cref="File.ReadAllBytes(string)"/> (same exceptions), but an empty file (eg. a FIFO)
-		/// isn't opened
+		/// isn't opened, and a link to a pipe (see <see cref="HasData(string)"/>) is read to the end
 		/// </summary>
 		public static byte[] ReadAllBytes(string path) {
 			if (IsEmpty(path))
 				return Array2.Empty<byte>();
-			return File.ReadAllBytes(path);
+			// A pipe can't seek (Mono's File.ReadAllBytes() throws)
+			using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+			if (stream.CanSeek)
+				return File.ReadAllBytes(path);
+			var memory = new MemoryStream();
+			var buffer = new byte[0x10000];
+			int read;
+			while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+				memory.Write(buffer, 0, read);
+			return memory.ToArray();
 		}
 	}
 }

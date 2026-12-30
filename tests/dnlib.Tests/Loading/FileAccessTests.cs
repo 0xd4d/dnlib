@@ -230,6 +230,34 @@ namespace dnlib.Tests.Loading {
 			Assert.True(loaded);
 		}
 
+		// A module or key file that the user gives can also be a link to a pipe
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AModuleOrKeyFileThatIsALinkToAPipeIsRead(bool isKey) {
+			byte[] data = image;
+			if (isKey) {
+				using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+				data = rsa.ExportCspBlob(includePrivateParameters: true);
+			}
+			using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+			var path = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+			Assert.SkipUnless(File.Exists(path), "Linux /proc is needed");
+			var writer = new System.Threading.Thread(() => {
+				pipe.Write(data, 0, data.Length);
+				// Only this end: the path is the other end
+				pipe.SafePipeHandle.Dispose();
+			}) { IsBackground = true };
+			writer.Start();
+			Assert.True(Fifo.RunWithTimeout(() => {
+				if (isKey)
+					return new StrongNameKey(path).Modulus.Length == 256;
+				using var module = ModuleDefMD.Load(path);
+				return module.Find("C", isReflectionName: true) is not null;
+			}, out bool isRead));
+			Assert.True(isRead);
+		}
+
 #if NET
 		// The size of a symbolic link on Windows is the link's (0): it isn't read like an empty file (a FIFO)
 		[Fact]

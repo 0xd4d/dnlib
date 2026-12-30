@@ -16,24 +16,11 @@ namespace dnlib.DotNet.Pdb {
 				if (isFoundFile ? !RegularFile.HasData(filename) : !File2.Exists(filename) || RegularFile.IsEmpty(filename))
 					return null;
 				// Don't use memory mapped I/O
-				return ByteArrayDataReaderFactory.Create(ReadAllBytes(filename), filename);
+				return ByteArrayDataReaderFactory.Create(RegularFile.ReadAllBytes(filename), filename);
 			}
 			catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or SecurityException) {
 			}
 			return null;
-		}
-
-		// A pipe can't seek (Mono's File.ReadAllBytes() throws), it's read to the end
-		static byte[] ReadAllBytes(string filename) {
-			using var stream = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
-			if (stream.CanSeek)
-				return File.ReadAllBytes(filename);
-			var memory = new MemoryStream();
-			var buffer = new byte[0x10000];
-			int read;
-			while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
-				memory.Write(buffer, 0, read);
-			return memory.ToArray();
 		}
 	}
 }
