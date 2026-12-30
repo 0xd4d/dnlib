@@ -65,60 +65,21 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		/// <inheritdoc/>
-		void IListListener<Local>.OnAdd(int index, Local value) {
-			value.ListCount++;
-			SetIndex(index, value);
-		}
+		void IListListener<Local>.OnAdd(int index, Local value) => value.Index = index;
 
 		/// <inheritdoc/>
-		void IListListener<Local>.OnRemove(int index, Local value) {
-			value.ListCount--;
-			// It could've been added to another list (eg. of another method body) after it was added to this one: the
-			// index is its position in that list
-			if (value.IndexOwner != this)
-				return;
-			// If it's more than once in this list, it still has an index. Don't search the whole list for every local
-			// that is removed, only if it's still in a list.
-			if (value.ListCount > 0) {
-				for (int i = locals.Count_NoLock - 1; i >= 0; i--) {
-					if (i != index && locals.Get_NoLock(i) == value) {
-						value.Index = i;
-						return;
-					}
-				}
-			}
-			ClearIndex(value);
-		}
-
-		void SetIndex(int index, Local value) {
-			value.Index = index;
-			// PERF: writing a reference is slower than reading it
-			if (value.IndexOwner != this)
-				value.IndexOwner = this;
-		}
-
-		static void ClearIndex(Local value) {
-			value.Index = -1;
-			value.IndexOwner = null;
-		}
+		void IListListener<Local>.OnRemove(int index, Local value) => value.Index = -1;
 
 		/// <inheritdoc/>
 		void IListListener<Local>.OnResize(int index) {
-			// The index is the one in the list that was edited last, also if the local was added to another list after it
-			// was added to this one: a copy of the list doesn't change what happens when this list is edited. That's why
-			// removing the first local (but not the last one, or Clear()) also changes the indexes of the locals after it
-			// if they're in another list.
 			for (int i = index; i < locals.Count_NoLock; i++)
-				SetIndex(i, locals.Get_NoLock(i));
+				locals.Get_NoLock(i).Index = i;
 		}
 
 		/// <inheritdoc/>
 		void IListListener<Local>.OnClear() {
-			foreach (var local in locals.GetEnumerable_NoLock()) {
-				local.ListCount--;
-				if (local.IndexOwner == this)
-					ClearIndex(local);
-			}
+			foreach (var local in locals.GetEnumerable_NoLock())
+				local.Index = -1;
 		}
 
 		/// <inheritdoc/>
@@ -173,16 +134,6 @@ namespace dnlib.DotNet.Emit {
 		/// Local index
 		/// </summary>
 		public int Index { get; internal set; }
-
-		/// <summary>
-		/// Number of times it's in a list, all lists are counted
-		/// </summary>
-		internal int ListCount { get; set; }
-
-		/// <summary>
-		/// The list that has set <see cref="Index"/> or <c>null</c> if it's not in a list
-		/// </summary>
-		internal LocalList? IndexOwner { get; set; }
 
 		/// <summary>
 		/// Gets the name. This property is obsolete, use <see cref="PdbLocal"/> to get/set the name stored in the PDB file.

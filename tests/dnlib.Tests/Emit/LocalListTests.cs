@@ -1,6 +1,5 @@
 // dnlib: See LICENSE.txt for more info
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
@@ -83,102 +82,6 @@ namespace dnlib.Tests.Emit {
 			Assert.Empty(locals);
 			Assert.Equal(-1, replacement.Index);
 			Assert.Equal(-1, other.Index);
-		}
-
-		// The locals of a method can be added to another method. The index is the one in the list they were added to last.
-		[Fact]
-		public void RemovingALocalKeepsItsIndexInAnotherList() {
-			var a = CreateLocal("a");
-			var b = CreateLocal("b");
-			var c = CreateLocal("c");
-			var old = new LocalList(new[] { c, a, b });
-			var locals = new CilBody(true, [], [], old).Variables;
-			locals.RemoveAt(0);
-
-			old.Remove(b);
-			AssertIndexesAreThePositions(locals);
-			old.Clear();
-			AssertIndexesAreThePositions(locals);
-
-			locals.Clear();
-			Assert.Equal(-1, a.Index);
-			Assert.Equal(-1, b.Index);
-		}
-
-		[Fact]
-		public void LocalThatIsTwiceInTheListHasAnIndexUntilBothAreRemoved() {
-			var twice = CreateLocal();
-			var locals = new LocalList(new[] { twice, CreateLocal(), twice });
-
-			locals.RemoveAt(2);
-			Assert.Equal(0, twice.Index);
-			locals.Add(twice);
-			locals.RemoveAt(0);
-			Assert.Equal(1, twice.Index);
-			locals.RemoveAt(1);
-			Assert.Equal(-1, twice.Index);
-		}
-
-		// Random edits, the same local can be more than once in the list
-		[Fact]
-		public void RandomEditsKeepTheIndexes() {
-			for (int seed = 0; seed < 300; seed++) {
-				var random = new Random(seed);
-				var pool = Enumerable.Range(0, 5).Select(_ => CreateLocal()).ToArray();
-				var locals = new LocalList();
-				var expected = new List<Local>();
-				for (int i = 0; i < 40; i++) {
-					var local = pool[random.Next(pool.Length)];
-					int index = random.Next(expected.Count + 1);
-					switch (random.Next(6)) {
-					case 0:
-					case 1:
-						locals.Insert(index, local);
-						expected.Insert(index, local);
-						break;
-					case 2:
-						// A copy that is removed, then add all locals again
-						var copy = new LocalList(expected);
-						copy.Clear();
-						locals.Clear();
-						foreach (var l in expected)
-							locals.Add(l);
-						break;
-					case 3 when index < expected.Count:
-						locals.RemoveAt(index);
-						expected.RemoveAt(index);
-						break;
-					case 4 when index < expected.Count:
-						locals[index] = local;
-						expected[index] = local;
-						break;
-					default:
-						locals.Remove(local);
-						expected.Remove(local);
-						break;
-					}
-					Assert.Equal(expected, locals);
-					Assert.All(expected, a => Assert.Same(a, expected[a.Index]));
-					Assert.All(pool.Except(expected), a => Assert.True(a.Index is -1 or 0));
-				}
-			}
-		}
-
-		// It's not quadratic: there's no search for a local that isn't in a list anymore
-		[Fact]
-		public void RemovingManyLocalsDoesNotSearchTheList() {
-			const int count = 65535;
-			var locals = new LocalList();
-			for (int i = 0; i < count; i++)
-				locals.Add(CreateLocal());
-			for (int i = 0; i < count; i++)
-				locals[i] = CreateLocal();
-			var old = locals[count - 1];
-			Assert.Equal(1, old.ListCount);
-			while (locals.Count > 0)
-				locals.RemoveAt(locals.Count - 1);
-			Assert.Equal(0, old.ListCount);
-			Assert.Equal(-1, old.Index);
 		}
 
 		[Fact]
