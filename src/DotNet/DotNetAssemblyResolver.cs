@@ -358,7 +358,7 @@ namespace dnlib.DotNet {
 			if (!SearchWebcilFiles || !WebcilFiles.IsWebcil(sourceModule))
 				return null;
 			var dirs = new List<string>();
-			if (GetDirectoryName(GetFullPath(GetLocation(sourceModule!))) is string dir)
+			if (GetDirectoryName(GetFullPath(GetLocation(sourceModule))) is string dir)
 				dirs.Add(dir);
 			if (AppDirectory is not null && !dirs.Contains(AppDirectory, pathComparer))
 				dirs.Add(AppDirectory);

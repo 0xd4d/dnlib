@@ -397,7 +397,7 @@ namespace dnlib.DotNet {
 		internal readonly WebcilFiles webcilFiles = new();
 
 		// The source module is a Webcil file: more files are searched than for another module
-		bool IsWebcilSearch(ModuleDef? sourceModule) => SearchWebcilFiles && WebcilFiles.IsWebcil(sourceModule);
+		bool IsWebcilSearch([NotNullWhen(true)] ModuleDef? sourceModule) => SearchWebcilFiles && WebcilFiles.IsWebcil(sourceModule);
 
 		/// <summary>
 		/// The directory of the .NET Framework application whose assemblies are resolved (its <c>.exe</c> file's

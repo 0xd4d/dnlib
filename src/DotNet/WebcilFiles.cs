@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using dnlib.PE;
@@ -26,14 +27,14 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// <c>true</c> if the module was read from a Webcil file. A disposed module has no metadata.
 		/// </summary>
-		public static bool IsWebcil(ModuleDef? module) => module is ModuleDefMD { Metadata.PEImage: PEImage { IsWebcil: true } };
+		public static bool IsWebcil([NotNullWhen(true)] ModuleDef? module) => module is ModuleDefMD { Metadata.PEImage: PEImage { IsWebcil: true } };
 
 		/// <summary>
 		/// Creates the options of a referenced assembly. If the module with the reference is a Webcil file, both are files of the
 		/// same app: they're read like the same runtime reads them.
 		/// </summary>
 		public static ModuleCreationOptions CreateOptions(ModuleContext? context, ModuleDef? sourceModule) =>
-			new(context) { SpecifiedRuntime = IsWebcil(sourceModule) ? ((ModuleDefMD)sourceModule!).SpecifiedRuntime : null };
+			new(context) { SpecifiedRuntime = IsWebcil(sourceModule) ? ((ModuleDefMD)sourceModule).SpecifiedRuntime : null };
 
 		public void Clear() => directories.Clear();
 
