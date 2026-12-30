@@ -30,9 +30,10 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public TypeDef? Resolve(TypeRef? typeRef, ModuleDef? sourceModule) =>
-			ResolveTypeRef(typeRef, sourceModule) ?? ResolveNestedTypeLikeMono(typeRef, sourceModule);
+			ResolveNestedTypeLikeMono(typeRef, sourceModule) ?? ResolveTypeRef(typeRef, sourceModule);
 
-		// Mono ignores the namespace of a reference to a nested type (mono_class_from_typeref_checked())
+		// Mono ignores the namespace of a reference to a nested type, the first type with the name is used
+		// (mono_class_from_typeref_checked())
 		TypeDef? ResolveNestedTypeLikeMono(TypeRef? typeRef, ModuleDef? sourceModule) {
 			if (typeRef is not { Module: ModuleDefMD { IsReadLikeMono: true }, ResolutionScope: TypeRef })
 				return null;

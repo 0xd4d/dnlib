@@ -119,6 +119,24 @@ namespace dnlib.Tests.Reading {
 			});
 		}
 
+		// Mono doesn't prefer the type with the same namespace
+		[Fact]
+		public void MonoUsesTheFirstNestedTypeWithTheName() {
+			// Mono compares the namespace of the enclosing type if it's not nested
+			foreach (var ns in new[] { "Other", "Ns" }) {
+				var outer = AddType("Outer", CorLib.Object.TypeDefOrRef);
+				outer.Namespace = ns;
+				foreach (var nestedNs in new[] { "A", "B" })
+					outer.NestedTypes.Add(new TypeDefUser(nestedNs, "Nested", CorLib.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic });
+			}
+			AddUser(new TypeRefUser(module, "B", "Nested", new TypeRefUser(module, "Ns", "Outer", module)));
+
+			Read((read, isMono) => {
+				var type = GetUsed<TypeRef>(read).Resolve();
+				Assert.Equal(isMono ? "Ns.Outer/A.Nested" : "Ns.Outer/B.Nested", type?.FullName);
+			});
+		}
+
 		[Fact]
 		public void MonoUsesALiteralInstanceFieldOfAnEnum() {
 			var type = AddType("Enum", CorLib.GetTypeRef("System", "Enum"));
