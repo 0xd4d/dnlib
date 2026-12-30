@@ -345,9 +345,10 @@ namespace dnlib.DotNet {
 			modifiedType is not null && !isMonoDotNet && ModifiedTypeReflection.modifiedType?.IsAssignableFrom(modifiedType.GetType()) == true;
 
 		static class ModifiedTypeReflection {
-			// The class is internal so typeof() can't be used. It's looked up in CoreLib so a user type with the same
-			// name can't match. It's null if the runtime doesn't have modified types (.NET Framework, < .NET 8).
-			public static readonly Type? modifiedType = Type.GetType("System.Reflection.ModifiedType, System.Private.CoreLib", throwOnError: false);
+			// The class is internal so typeof() can't be used. Without an assembly name, only dnlib and the core library are
+			// searched, so a user type with the same name can't match, and .NET Framework and Mono don't search for an assembly
+			// they don't have. It's null if the runtime doesn't have modified types (.NET Framework, < .NET 8).
+			public static readonly Type? modifiedType = Type.GetType("System.Reflection.ModifiedType");
 		}
 
 		/// <summary>
