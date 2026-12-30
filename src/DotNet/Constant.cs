@@ -118,21 +118,19 @@ namespace dnlib.DotNet {
 			value = GetValue(type, ref reader, out bool isUnknown);
 			if (isUnknown) {
 				unknownType = type;
-				unknownValueModule = readerModule;
+				unknownValue = readerModule.BlobStream.Read(row.Value) ?? [];
 			}
 		}
 
 		// Only set if the constant has a type that can't be the type of a constant
 		readonly ElementType unknownType;
-		readonly ModuleDefMD? unknownValueModule;
+		readonly byte[]? unknownValue;
 
 		/// <summary>
 		/// Gets the original data if the constant was read with a type that can't be the type of a constant, eg.
 		/// <see cref="ElementType.I"/>, and if it still has that type. <see cref="Constant.Value"/> is <c>null</c>.
 		/// </summary>
-		internal byte[]? GetUnknownValue() =>
-			unknownValueModule is not null && type == unknownType && unknownValueModule.TablesStream.TryReadConstantRow(OrigRid, out var row) ?
-			unknownValueModule.BlobStream.Read(row.Value) ?? [] : null;
+		internal byte[]? GetUnknownValue() => type == unknownType ? unknownValue : null;
 
 		static object? GetValue(ElementType etype, ref DataReader reader, out bool isUnknown) {
 			isUnknown = false;

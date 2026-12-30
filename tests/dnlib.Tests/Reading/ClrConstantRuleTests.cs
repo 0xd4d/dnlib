@@ -65,6 +65,24 @@ public static class Marker {
 			Assert.Throws<dnlib.DotNet.Writer.ModuleWriterException>(() => module.Write(new System.IO.MemoryStream()));
 		}
 
+		// Fixed in this commit: NullReferenceException
+		[Fact]
+		public void AConstantWithATypeThatIsNotAllowedCanBeUsedAfterItsModuleWasDisposed() {
+			Constant constant;
+			using (var original = ModuleDefMD.Load(CreateImage("Number", "18", "01 02 03")))
+				constant = original.Find("Marker", isReflectionName: true)!.FindField("Number")!.Constant!;
+
+			using var module = ModuleDefMD.Load(baseImage);
+			module.Find("Marker", isReflectionName: true)!.FindField("Number")!.Constant = constant;
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var writtenConstant = written.Find("Marker", isReflectionName: true)!.FindField("Number")!.Constant!;
+			Assert.Equal(ElementType.I, writtenConstant.Type);
+			Assert.True(written.TablesStream.TryReadConstantRow(writtenConstant.Rid, out var row));
+			Assert.Equal(new byte[] { 1, 2, 3 }, written.BlobStream.Read(row.Value));
+		}
+
 		// Writes another type (if it's not empty) and other bytes (if they're not null) to the constant of
 		// the field. The bytes are hex numbers; they're added to the end of the #Blob heap.
 		static byte[] CreateImage(string fieldName, string type, string? value) {
