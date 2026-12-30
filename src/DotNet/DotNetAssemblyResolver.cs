@@ -310,7 +310,7 @@ namespace dnlib.DotNet {
 		// The runtime's BaseAssemblySpec::IsCoreLib(): the name (a C string) is System.Private.CoreLib.dll (case
 		// insensitive, the invariant uppercase: U+0131 is I and U+017F is S), or starts with System.Private.CoreLib
 		// (ASCII case insensitive) followed by nothing or a comma
-		internal static bool IsCoreLibName(string name) {
+		static bool IsCoreLibName(string name) {
 			int nul = name.IndexOf('\0');
 			if (nul >= 0)
 				name = name.Substring(0, nul);
@@ -627,8 +627,8 @@ namespace dnlib.DotNet {
 		Dictionary<string, List<int>>? resourceRootsByEntry;
 		List<int>? unlistedResourceRoots;
 		// A real app's resource roots (the app directory, packages) have a few thousand entries. More roots aren't used.
-		internal const int MaxResourceRootEntries = 256 * 1024;
-		internal const int MaxUnlistedResourceRoots = 64;
+		const int MaxResourceRootEntries = 256 * 1024;
+		const int MaxUnlistedResourceRoots = 64;
 
 		void IndexResourceRoots(IList<string> roots) {
 			var byEntry = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
