@@ -36,6 +36,8 @@ namespace N {
 		event Action I.Ev { add { } remove { } }
 	}
 	public enum E : byte { V = 2, Big = 200 }
+	public enum Removed : byte { }
+	public class Owner<T> { public enum Nested : short { V = 0x0102 } }
 	public class User {
 		[A(typeof(Old))] public int Type;
 		[A(typeof(Old[]))] public int Array;
@@ -45,6 +47,7 @@ namespace N {
 		[A((object)E.V)] public int BoxedEnum;
 		[A(E.Big)] public int BigEnum;
 		[A(typeof(string))] public int CorLib;
+		[A((object)Owner<Removed>.Nested.V)] public int EnumOfGenericType;
 	}
 }
 ";
@@ -434,6 +437,15 @@ namespace N {
 			newEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int64), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
 			module.Types.Add(newEnum);
 			Assert.Equal(2L, GetValue(module, "BoxedEnum"));
+		}
+
+		// The value was read with the type of the generic argument
+		[Fact]
+		public void AnEnumThatIsAGenericArgumentCanBeRemoved() {
+			using var module = ModuleDefMD.Load(image);
+			module.Types.Remove(Find(module, "N.Removed"));
+			Assert.Equal((short)0x0102, GetValue(module, "EnumOfGenericType"));
+			Assert.Equal("N.Owner`1/Nested<N.Removed>", Find(module, "N.User").FindField("EnumOfGenericType")!.CustomAttributes[0].ConstructorArguments[0].Type.FullName);
 		}
 
 		// Only Mono uses a literal instance field as the enum's field. The enum wasn't changed, so its value isn't converted.

@@ -798,6 +798,10 @@ namespace dnlib.DotNet {
 			ownerModule.Assembly is AssemblyDef asm ? IsNameOf(asmRef, asm) : asmRef == AssemblyRef.CurrentAssembly;
 
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
+			// Type arguments are resolved before the generic type, and it could be a removed type
+			var finder = typeNameParserHelper as CAAssemblyRefFinder;
+			if (finder is not null)
+				finder.RemovedType = null;
 			var asm = ownerModule.Assembly;
 			if (asm is null) {
 				// A netmodule
@@ -805,11 +809,11 @@ namespace dnlib.DotNet {
 			}
 			if (isOtherAssembly || !IsNameOf(asmRef, asm))
 				return null;
-			if (typeNameParserHelper is CAAssemblyRefFinder { OriginalModule: ModuleDefMD originalModule } finder) {
+			if (finder?.OriginalModule is ModuleDefMD originalModule) {
 				var origType = originalModule.FindOriginalTypeDef(typeRef);
 				if (origType?.Module is not null)
 					return origType;
-				// It was removed: there could be a new type with the name. Type arguments are resolved before the generic type.
+				// It was removed: there could be a new type with the name
 				finder.RemovedType = origType;
 			}
 			// Finding a type is slow if the module's type cache isn't enabled (all types are checked),
