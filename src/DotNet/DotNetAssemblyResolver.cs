@@ -409,7 +409,7 @@ namespace dnlib.DotNet {
 					if (probe.Kind == ProbeKind.AppPaths && foundAppPathsCandidate)
 						continue;
 					// A mismatched TPA file is loaded again, it's needed if an AppPaths file has its name and culture
-					if (failedPaths.Contains(GetPathKey(path, options)) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(GetMismatchedKey(key, path))))
+					if (failedPaths.Contains(GetPathKey(path, options)) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(GetMismatchedKey(key, GetPathKey(path, options)))))
 						continue;
 					asm = TryLoad(path, options);
 					if (asm is null) {
@@ -427,7 +427,7 @@ namespace dnlib.DotNet {
 							asm = null;
 						}
 						else {
-							mismatchedPaths.Add(GetMismatchedKey(key, path));
+							mismatchedPaths.Add(GetMismatchedKey(key, GetPathKey(path, options)));
 							DisposeAndClear(ref asm);
 						}
 						continue;

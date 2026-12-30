@@ -1181,9 +1181,13 @@ namespace dnlib.DotNet {
 		protected virtual IEnumerable<string>? FindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
 			if (!IsFileName(UTF8String.ToSystemStringOrEmpty(assembly.Name)))
 				yield break;
-			// A WebAssembly app has its framework, the GAC's assemblies are another one's
-			foreach (var path in FindWebcilAssemblies(assembly, sourceModule, GetAllSearchPaths(sourceModule)))
+			// A WebAssembly app has its framework, the GAC's assemblies are another one's: the GAC isn't searched if the app has
+			// the file, also if it has another version (eg. a reference to netstandard 2.0 and the app has netstandard 2.1)
+			bool foundWebcilFile = false;
+			foreach (var path in FindWebcilAssemblies(assembly, sourceModule, GetAllSearchPaths(sourceModule))) {
+				foundWebcilFile = true;
 				yield return path;
+			}
 			if (assembly.IsContentTypeWindowsRuntime) {
 				string? path;
 				try {
@@ -1197,7 +1201,7 @@ namespace dnlib.DotNet {
 					yield return path;
 			}
 			else {
-				if (UseGAC) {
+				if (UseGAC && !foundWebcilFile) {
 					foreach (var path in FindAssembliesGac(assembly, sourceModule, matchExactly))
 						yield return path;
 				}

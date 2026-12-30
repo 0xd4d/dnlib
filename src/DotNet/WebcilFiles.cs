@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using dnlib.PE;
 
 namespace dnlib.DotNet {
@@ -37,7 +38,7 @@ namespace dnlib.DotNet {
 		public void Clear() => directories.Clear();
 
 		/// <summary>
-		/// Finds the files in a directory: <c>name.wasm</c>, then the ones with a fingerprint in name order
+		/// Finds the files in a directory: <c>name.wasm</c>, then the ones with a fingerprint, the newest one first
 		/// </summary>
 		/// <param name="dir">The directory</param>
 		/// <param name="culture">The culture (a subdirectory) or an empty string</param>
@@ -67,7 +68,7 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets the files in a directory that have a fingerprint (<c>name.fingerprint.ext</c>). The key is the file name without
-		/// the fingerprint and the extension, the files are sorted by name.
+		/// the fingerprint and the extension, the files are sorted by time (the newest one is first) and name.
 		/// </summary>
 		/// <param name="dir">The directory</param>
 		/// <param name="extension">The extension, eg. <c>.wasm</c></param>
@@ -90,7 +91,24 @@ namespace dnlib.DotNet {
 					result.Add(name, list = []);
 				list.Add(path);
 			}
+			// If an app is published to the same directory again, the files of the previous build aren't always deleted
+			foreach (var list in result.Values) {
+				if (list.Count == 1)
+					continue;
+				var sorted = list.OrderByDescending(GetLastWriteTime).ToArray();
+				list.Clear();
+				list.AddRange(sorted);
+			}
 			return result;
+		}
+
+		static DateTime GetLastWriteTime(string path) {
+			try {
+				return File.GetLastWriteTimeUtc(path);
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+				return DateTime.MinValue;
+			}
 		}
 
 		static string? GetNameWithoutFingerprint(string fileName, string extension) {

@@ -285,6 +285,8 @@ namespace dnlib.Tests.Resolving {
 				module.Write(stream);
 				var path = Path.Combine(AppDir, $"{LibName}.{fingerprint}.wasm");
 				File.WriteAllBytes(path, WebcilTests.Convert(stream.ToArray(), "v0-0"));
+				// They're searched in name order
+				File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 				return path;
 			}
 			var version1 = Write(Fingerprint1, "1.0.0.0");
@@ -297,11 +299,65 @@ namespace dnlib.Tests.Resolving {
 
 		[Theory]
 		[MemberData(nameof(Resolvers))]
-		public void SeveralFilesWithTheSameVersionAreInNameOrder(string kind) {
+		public void NewestFileWithTheSameVersionIsUsed(string kind) {
 			var source = LoadSource();
-			WriteApp($"{LibName}.{Fingerprint2}.wasm");
-			var first = WriteApp($"{LibName}.{Fingerprint1}.wasm");
-			Assert.Equal(first, Resolve(CreateResolver(kind), source));
+			var file2 = WriteApp($"{LibName}.{Fingerprint2}.wasm");
+			var file1 = WriteApp($"{LibName}.{Fingerprint1}.wasm");
+			// The app was published to the same directory again: the newest file is used
+			File.SetLastWriteTimeUtc(file1, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+			File.SetLastWriteTimeUtc(file2, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+			Assert.Equal(file2, Resolve(CreateResolver(kind), source));
+		}
+
+		[Theory]
+		[MemberData(nameof(Resolvers))]
+		public void SeveralFilesWithTheSameTimeAreInNameOrder(string kind) {
+			var source = LoadSource();
+			var file2 = WriteApp($"{LibName}.{Fingerprint2}.wasm");
+			var file1 = WriteApp($"{LibName}.{Fingerprint1}.wasm");
+			foreach (var file in new[] { file1, file2 })
+				File.SetLastWriteTimeUtc(file, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+			Assert.Equal(file1, Resolve(CreateResolver(kind), source));
+		}
+
+		// Accessibility.dll is in the GAC, see GacTests. If there's no GAC, only the app's file can be found.
+		[Fact]
+		public void AppsFileWithAnotherVersionIsUsedAndNotTheGacs() {
+			const string name = "Accessibility";
+			var source = LoadSource();
+			string? ResolveIt() {
+				var resolver = new AssemblyResolver();
+				resolvers.Add(resolver);
+				return resolver.Resolve(new AssemblyNameInfo(name + ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"), source)?.ManifestModule!.Location;
+			}
+			if (Path.DirectorySeparatorChar == '\\' || Type.GetType("Mono.Runtime") is not null)
+				Assert.NotNull(ResolveIt());
+			var file = WriteApp($"{name}.{Fingerprint1}.wasm", name, version: "4.0.9.9");
+			Assert.Equal(file, ResolveIt());
+		}
+
+		// Mono and the CLR use different data of this file, and the assembly has another name in Mono's
+		[Theory]
+		[MemberData(nameof(Resolvers))]
+		public void NameMismatchWithAnotherRuntimeIsNotUsed(string kind) {
+			const string name = "TestAssembly";
+			LoadSource();
+			var file = WebcilTests.CreateFileWithTwoSections(version: 0, monoHasEntryPoint: false);
+			int nameOffset;
+			using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono))) {
+				Assert.True(module.TablesStream.TryReadAssemblyRow(1, out var row));
+				nameOffset = (int)module.StringsStream.StartOffset + (int)row.Name;
+			}
+			file[nameOffset] = (byte)'X';
+			File.WriteAllBytes(Path.Combine(AppDir, name + ".wasm"), file);
+			var resolver = CreateResolver(kind);
+			AssemblyDef? ResolveIt(CLRRuntimeReaderKind runtime) {
+				var source = ModuleDefMD.Load(Path.Combine(AppDir, "App.wasm"), new ModuleCreationOptions(runtime));
+				disposables.Add(source);
+				return resolver.Resolve(new AssemblyRefUser(name, new Version(0, 0, 0, 0)), source);
+			}
+			Assert.Null(ResolveIt(CLRRuntimeReaderKind.Mono));
+			Assert.Equal(name, ResolveIt(CLRRuntimeReaderKind.CLR)?.Name);
 		}
 
 		[Theory]
