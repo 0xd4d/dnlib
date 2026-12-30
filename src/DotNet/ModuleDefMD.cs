@@ -797,6 +797,7 @@ namespace dnlib.DotNet {
 			context = options.Context;
 			// The PDB options aren't copied, they're for the PDB of this module. If TryToLoadPdbFromDisk is false, the
 			// caller can load that PDB later with LoadPdb(), and doesn't expect that the other modules have no PDB.
+			// The context isn't copied either: ReadModule() uses this module's current context, the user can change it.
 			otherModuleOptions = new ModuleCreationOptions {
 				CorLibAssemblyRef = options.CorLibAssemblyRef,
 				SpecifiedRuntime = options.SpecifiedRuntime,
@@ -2321,8 +2322,8 @@ namespace dnlib.DotNet {
 				module = null;
 			}
 			if (module is not null) {
-				// share context
-				module.context = context;
+				// share context (the property creates it if there's none)
+				module.context = Context;
 
 				var asm = module.Assembly;
 				if (asm is not null && asm != owner)

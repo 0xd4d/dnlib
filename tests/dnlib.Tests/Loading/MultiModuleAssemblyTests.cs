@@ -341,6 +341,28 @@ namespace dnlib.Tests.Loading {
 			return directory.GetPath(fileName);
 		}
 
+		// The other modules are read later, so they get the context that the main module has at that time
+		[Theory]
+		[InlineData("no context")]
+		[InlineData("options")]
+		[InlineData("set after the module was read")]
+		public void OtherModuleHasTheContextOfTheMainModule(string how) {
+			var context = ModuleDef.CreateModuleContext();
+			var mainModule = ModuleDefMD.Load(WriteAssembly(), how == "no context" ? null : how == "options" ? context : new ModuleContext());
+			try {
+				if (how == "set after the module was read")
+					mainModule.Context = context;
+				var otherModule = mainModule.Assembly!.Modules[1];
+				Assert.Equal("Other.netmodule", otherModule.Name.String);
+				Assert.Same(mainModule.Context, otherModule.Context);
+				if (how != "no context")
+					Assert.Same(context, otherModule.Context);
+			}
+			finally {
+				DisposeModules(mainModule.Assembly!);
+			}
+		}
+
 		// The assembly doesn't keep a module alive that was removed, and it must know that it was removed
 		[Fact]
 		public void RemovedModuleCanBeCollected() {
