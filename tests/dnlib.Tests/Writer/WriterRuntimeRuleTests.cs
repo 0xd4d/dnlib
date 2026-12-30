@@ -9,6 +9,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
+using dnlib.Tests.Loading;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -116,9 +117,11 @@ public class C {
 		// Fixed in this commit: the data of all fields was written to the read-only .text section, and fields with the same data had the
 		// same address. The runtime crashed if the program stored a new value in such a field (ilasm's .data).
 		[Theory]
-		[InlineData(false)]
-		[InlineData(true)]
-		public void WritableFieldDataStaysWritableAndIsNotShared(bool nativeWriter) {
+		[InlineData(false, false)]
+		[InlineData(true, false)]
+		// A Webcil file doesn't have the characteristics of the sections
+		[InlineData(false, true)]
+		public void WritableFieldDataStaysWritableAndIsNotShared(bool nativeWriter, bool isWebcil) {
 			var image = IlAssembler.Assemble(@"
 .assembly extern mscorlib { .publickeytoken = (B7 7A 5C 56 19 34 E0 89) .ver 4:0:0:0 }
 .assembly Data { }
@@ -134,6 +137,8 @@ public class C {
 	}
 }
 ").Image;
+			if (isWebcil)
+				image = WebcilTests.Convert(image, "v0-0");
 			byte[] written;
 			using (var module = ModuleDefMD.Load(image)) {
 				if (nativeWriter) {

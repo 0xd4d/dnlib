@@ -952,7 +952,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal bool IsOrigDataWritable =>
 			ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row) && row.RVA != 0 &&
-			(ReaderModule.Metadata.PEImage as PEImage)?.ToImageSectionHeader((RVA)row.RVA) is { } section && (section.Characteristics & 0x80000000) != 0;
+			ReaderModule.Metadata.PEImage is PEImage peImage && peImage.ToImageSectionHeader((RVA)row.RVA) is { } section &&
+			(peImage.IsWebcil ? IsWritableWebcilSection(peImage, section) : (section.Characteristics & 0x80000000) != 0);
+
+		// A Webcil file doesn't have the characteristics of its sections. Compilers write data that isn't writable to the section
+		// that has the .NET header (.text), and ilasm writes the data of a .data declaration to another one (.sdata).
+		static bool IsWritableWebcilSection(PEImage peImage, ImageSectionHeader section) =>
+			peImage.ToImageSectionHeader(peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress) != section;
 
 		/// <summary>
 		/// <c>true</c> if each thread has its own copy of the data of the field that was read, see
