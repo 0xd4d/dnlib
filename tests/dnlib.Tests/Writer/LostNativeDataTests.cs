@@ -129,27 +129,16 @@ namespace dnlib.Tests.Writer {
 
 		// .NET doesn't load the file, and .NET Framework crashes when the method is called
 		[Theory, InlineData(false), InlineData(true)]
-		public void ExportsInAnILOnlyFileAreAnError(bool isILOnly) {
+		public void ExportsInAnILOnlyFileAreAWarning(bool isILOnly) {
 			using var module = Load(Header + ".class public C { .method public static void M() cil managed { ret } }");
 			module.Find("C", isReflectionName: true)!.FindMethod("M")!.ExportInfo = new MethodExportInfo("M");
-			void Write(ILogger? logger) {
-				var options = new ModuleWriterOptions(module) { Logger = logger };
-				options.Cor20HeaderOptions.Flags = isILOnly ? ComImageFlags.ILOnly : 0;
-				module.Write(new MemoryStream(), options);
-			}
 
-			var logger = new LogCollector();
-			Write(logger);
+			var warnings = GetWarnings(module, changeOptions: options => options.Cor20HeaderOptions.Flags = isILOnly ? ComImageFlags.ILOnly : 0);
 
-			Assert.Empty(logger.Warnings);
-			if (isILOnly) {
-				Assert.Contains("exported methods", Assert.Single(logger.Errors), StringComparison.Ordinal);
-				Assert.Throws<ModuleWriterException>(() => Write(null));
-			}
-			else {
-				Assert.Empty(logger.Errors);
-				Write(null);
-			}
+			if (isILOnly)
+				Assert.Contains("exported methods", Assert.Single(warnings), StringComparison.Ordinal);
+			else
+				Assert.Empty(warnings);
 		}
 
 		[Theory]
