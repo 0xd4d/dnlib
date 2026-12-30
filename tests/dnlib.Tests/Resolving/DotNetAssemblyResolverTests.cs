@@ -889,6 +889,32 @@ namespace dnlib.Tests.Resolving {
 			Assert.Empty(r.GetCachedAssemblies());
 		}
 
+		// It was only removed from the cache with its current name, and the other name returned an assembly that the user could
+		// have disposed
+		[Fact]
+		public void RemovedAssemblyIsNotFoundWithItsOldName() {
+			AddNetCoreApp("8.0.1");
+			var r = Create(WriteFrameworkDependentApp());
+			var post = Path.Combine(temp.Path, "post");
+			WriteAssembly(Path.Combine(post, "Plugin.dll"), "Plugin", "2.0.0.0");
+			r.PostSearchPaths.Add(post);
+			var asm = r.Resolve(new AssemblyRefUser("Plugin"), null)!;
+			asm.Name = "Renamed";
+			Assert.True(r.AddToCache(asm));
+			Assert.Same(asm, r.Resolve(new AssemblyRefUser("Plugin"), null));
+			Assert.Same(asm, r.Resolve(new AssemblyRefUser("Renamed"), null));
+
+			Assert.True(r.Remove(asm));
+			Assert.Empty(r.GetCachedAssemblies());
+			Assert.False(r.Remove(asm));
+			Assert.Null(r.Resolve(new AssemblyRefUser("Renamed"), null));
+			var newAsm = r.Resolve(new AssemblyRefUser("Plugin"), null);
+			Assert.NotNull(newAsm);
+			Assert.NotSame(asm, newAsm);
+			asm.ManifestModule!.Dispose();
+			r.Clear();
+		}
+
 		// .NET 5 and later can't load WinMD files: a Windows Runtime reference isn't resolved (a framework assembly with
 		// its name isn't used)
 		[Fact]

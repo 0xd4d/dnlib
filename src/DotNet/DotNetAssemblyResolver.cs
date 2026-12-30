@@ -862,24 +862,16 @@ namespace dnlib.DotNet {
 		public bool Remove([NotNullWhen(true)] AssemblyDef? asm) {
 			if (asm is null)
 				return false;
-			string? key = GetKey(asm);
 			theLock.Enter();
 			try {
-				if (!cachedAssemblies.TryGetValue(key, out var cached) || cached != asm) {
-					// It can be cached under the requested name (eg. a satellite assembly found by the runtime's
-					// fallback, or a neutral request found in the AppPaths, has another name or culture)
-					key = null;
-					foreach (var kv in cachedAssemblies) {
-						if (kv.Value == asm) {
-							key = kv.Key;
-							break;
-						}
-					}
-					if (key is null)
-						return false;
-				}
+				// It can be cached under more than one name: the requested name (eg. a satellite assembly found by the runtime's
+				// fallback, or a neutral request found in the AppPaths, has another name or culture), and its name when AddToCache()
+				// was called
+				string[] keys = [.. cachedAssemblies.Where(a => a.Value == asm).Select(a => a.Key)];
+				foreach (var key in keys)
+					cachedAssemblies.Remove(key);
 				anyVersionAssemblies.Remove(asm);
-				return cachedAssemblies.Remove(key);
+				return keys.Length > 0;
 			}
 			finally {
 				theLock.Exit();
