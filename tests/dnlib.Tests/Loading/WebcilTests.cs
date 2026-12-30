@@ -130,6 +130,25 @@ public static class Program {
 		}
 
 		[Fact]
+		public void RvaOfAFileOffsetIsConvertedBack() {
+			foreach (var format in AllFormats) {
+				var webcil = Convert(smallImage, format);
+				using var peImage = new PEImage(webcil);
+				for (uint offset = 0; offset < webcil.Length; offset++) {
+					var rva = peImage.ToRVA((FileOffset)offset);
+					if (rva != 0)
+						Assert.Equal((FileOffset)offset, peImage.ToFileOffset(rva));
+				}
+				foreach (var section in peImage.ImageSectionHeaders) {
+					Assert.Equal(section.VirtualAddress + section.VirtualSize - 1, peImage.ToRVA((FileOffset)(section.PointerToRawData + section.VirtualSize - 1)));
+					// Only the CLR can load version 2, and it doesn't use the padding
+					if (format.StartsWith("v2-", StringComparison.Ordinal) && section.VirtualSize < section.SizeOfRawData)
+						Assert.Equal((RVA)0, peImage.ToRVA((FileOffset)(section.PointerToRawData + section.VirtualSize)));
+				}
+			}
+		}
+
+		[Fact]
 		public void HeadersHaveNoRva() {
 			foreach (var format in AllFormats) {
 				using var peImage = new PEImage(Convert(smallImage, format));
@@ -171,10 +190,12 @@ public static class Program {
 				using (var module = ModuleDefMD.Load(Convert(smallImage, format))) {
 					Assert.Equal(ModuleKind.Dll, module.Kind);
 					Assert.Null(module.EntryPoint);
+					Assert.Equal(0x10000000U, module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.ImageBase);
 				}
 				using (var module = ModuleDefMD.Load(Convert(smallExeImage, format))) {
 					Assert.Equal(ModuleKind.Console, module.Kind);
 					Assert.Equal("Main", module.EntryPoint!.Name);
+					Assert.Equal(0x00400000U, module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.ImageBase);
 				}
 			}
 			// An RVA and not a token
@@ -829,6 +850,59 @@ public static class Program {
 				// The section headers
 				byte[] file = [.. CreateSegments(PassiveSegment(sizeData), PassiveSegment([.. payload.Take(section + 16)])), .. payload.Skip(section + 16)];
 				CheckSplitError(file, canMonoLoadIt: true);
+			}
+		}
+
+		[Fact]
+		public void SectionWithAllDataAfterTheSegmentHasNoData() {
+			// Only Mono uses the data, and new PEImage() doesn't know the runtime
+			const uint rva = 0x100000;
+			var payload = AddSections(payload0, [[16, rva, 16, (uint)payload0.Length + 16 + 8]]);
+			byte[] file = [.. CreateSegments(PassiveSegment(sizeData), PassiveSegment(payload)), .. new byte[8], .. Enumerable.Range(1, 16).Select(a => (byte)a)];
+			using var peImage = new PEImage(file);
+			Assert.Equal(0U, peImage.CreateReader((RVA)rva).Length);
+			Assert.Equal(0U, peImage.CreateReader((RVA)rva, 16).Length);
+			using var module = ModuleDefMD.Load(file, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono));
+			Assert.Equal(Enumerable.Range(1, 16).Select(a => (byte)a), module.ReadDataAt((RVA)rva, 16));
+		}
+
+		// The file isn't mapped: the runtimes align the address of the data and not the RVA. The start of the payload is aligned.
+		[Theory]
+		[InlineData(0U)]
+		[InlineData(1U)]
+		[InlineData(2U)]
+		[InlineData(3U)]
+		public void ExceptionHandlersAreAlignedInThePayload(uint rvaAlign) {
+			var image = CSharpCompiler.Compile("public class C { public static int M(string s) { try { return int.Parse(s); } catch (System.FormatException) { return -1; } } }").Image;
+			foreach (int version in new[] { 0, 1 }) {
+				var original = WebcilBuilder.CreatePayload(image, version);
+				uint offset, rowOffset;
+				using (var module = ModuleDefMD.Load(original)) {
+					var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+					Assert.Single(method.Body!.ExceptionHandlers);
+					offset = (uint)module.Metadata.PEImage.ToFileOffset(method.RVA);
+					var table = module.TablesStream.MethodTable;
+					rowOffset = (uint)table.StartOffset + (method.Rid - 1) * table.RowSize;
+				}
+				Assert.Equal(0U, offset & 3);
+				// A new section has the method. The size of its header is 0x10 bytes.
+				uint rva = 0x100000 + rvaAlign;
+				var payload = AddSections(original, [[0x100, rva, 0x100, offset + 0x10]]);
+				LittleEndian.GetBytes(rva).CopyTo(payload, (int)rowOffset + 0x10);
+				byte[][] files = [
+					payload,
+					WebcilBuilder.Wrap(payload, WebcilWrapper.Version0),
+					WebcilBuilder.Wrap(payload, WebcilWrapper.Version2),
+					// The file offset of the payload isn't aligned
+					CreateSegments(PassiveSegment(sizeData), PassiveSegment(payload)),
+					CreateSegments(PassiveSegment([.. sizeData, 0]), PassiveSegment(payload)),
+				];
+				foreach (var file in files) {
+					using var module = ModuleDefMD.Load(file);
+					var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+					Assert.Equal((RVA)rva, method.RVA);
+					Assert.Equal("System.FormatException", Assert.Single(method.Body!.ExceptionHandlers).CatchType!.FullName);
+				}
 			}
 		}
 

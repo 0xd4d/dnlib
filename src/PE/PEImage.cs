@@ -64,6 +64,9 @@ namespace dnlib.PE {
 		/// </summary>
 		public bool IsWebcil => peInfo.IsWebcil;
 
+		/// <inheritdoc cref="PEInfo.WebcilPayloadOffset"/>
+		internal uint WebcilPayloadOffset => peInfo.WebcilPayloadOffset;
+
 		/// <summary>
 		/// <c>true</c> if it's a file that a runtime maps: zeros follow the data of a section up to its virtual size. A Webcil file
 		/// isn't mapped.
@@ -498,8 +501,11 @@ namespace dnlib.PE {
 			// ToFileOffset() returns 0 if there's no data in the file, but that's also the offset of the DOS header
 			if (!peInfo.TryToFileOffset(rva, out var offset) && (rva != 0 || IsWebcil))
 				return CreateReader((FileOffset)DataReaderFactory.Length, 0);
-			if (IsWebcil)
-				length = Math.Min(length, peInfo.WebcilPayloadOffset + peInfo.WebcilPayloadLength - (uint)offset);
+			if (IsWebcil) {
+				// Only Mono uses the section data after the end of the segment
+				uint end = peInfo.WebcilPayloadOffset + peInfo.WebcilPayloadLength;
+				length = (uint)offset < end ? Math.Min(length, end - (uint)offset) : 0;
+			}
 			return CreateReader(offset, length);
 		}
 

@@ -366,7 +366,12 @@ namespace dnlib.PE {
 			if (section is not null) {
 				// A bogus VirtualAddress can put the data past 4 GB: no RVA, it isn't wrapped to a small RVA (other data)
 				ulong rva = (ulong)section.VirtualAddress + (uint)(offset - section.PointerToRawData);
-				return rva <= uint.MaxValue ? (RVA)rva : 0;
+				if (rva > uint.MaxValue)
+					return 0;
+				// The CLR doesn't use the data of a Webcil section that is after its virtual size, eg. padding
+				if (IsWebcil && ToFileOffset((RVA)rva) != offset)
+					return 0;
+				return (RVA)rva;
 			}
 
 			// The headers of a Webcil file have no RVA

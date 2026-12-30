@@ -135,7 +135,7 @@ namespace dnlib.PE {
 			writer.WriteUInt32(0);              // AddressOfEntryPoint
 			writer.WriteUInt32(0);              // BaseOfCode
 			writer.WriteUInt32(0);              // BaseOfData
-			writer.WriteUInt32(0x00400000);     // ImageBase
+			writer.WriteUInt32(isExe ? 0x00400000U : 0x10000000);   // ImageBase
 			writer.WriteUInt32(1);              // SectionAlignment, the CLR doesn't align a section's size: WebcilDecoder::RvaToSection()
 			writer.WriteUInt32(0x200);          // FileAlignment
 			writer.WriteUInt16(4);              // MajorOperatingSystemVersion

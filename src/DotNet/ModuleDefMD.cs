@@ -1983,7 +1983,8 @@ namespace dnlib.DotNet {
 			// The section's raw data could extend past the end of the file
 			if ((uint)offset >= reader.Length)
 				return new CilBody();
-			uint rvaAlign = (uint)rva & 3;
+			// A Webcil file isn't mapped: the runtimes align the address in memory, and the start of the payload is aligned
+			uint rvaAlign = (metadata.PEImage is PEImage { IsWebcil: true } webcil ? (uint)offset - webcil.WebcilPayloadOffset : (uint)rva) & 3;
 			if (((uint)offset & 3) != rvaAlign && (uint)offset >= rvaAlign) {
 				reader = reader.Slice((uint)offset - rvaAlign);
 				reader.Position = rvaAlign;
