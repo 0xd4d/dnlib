@@ -379,6 +379,23 @@ namespace dnlib.Tests.Loading {
 		}
 
 		// The real path of a file is its full path (Unix: without symbolic links). A path that isn't valid has none.
+		// The native function returns UTF-8
+		[Fact]
+		public void RealPathOfAFileInADirectoryThatIsNotAscii() {
+			var dir = Directory.CreateDirectory(directory.GetPath("\u65E5\u672C\U0001F600")).FullName;
+			File.WriteAllBytes(Path.Combine(dir, "File.dll"), image);
+			var link = directory.GetPath("link");
+			Assert.SkipUnless(Fifo.TryCreateSymbolicLink(link, dir), "ln is needed");
+			var expected = Path.Combine(RegularFile.GetRealPath(dir)!, "File.dll");
+			Assert.Contains("\u65E5\u672C\U0001F600", expected, StringComparison.Ordinal);
+			Assert.Equal(expected, RegularFile.GetRealPath(Path.Combine(link, "File.dll")));
+
+			// The writer uses it too
+			using var module = ModuleDefMD.Load(Path.Combine(dir, "File.dll"));
+			Assert.Throws<IOException>(() => module.Write(Path.Combine(link, "File.dll")));
+			Assert.Equal(image, File.ReadAllBytes(Path.Combine(dir, "File.dll")));
+		}
+
 		[Fact]
 		public void RealPathOfAnInvalidPathIsNull() {
 			var file = WriteFile(image);

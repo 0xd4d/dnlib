@@ -92,18 +92,25 @@ namespace dnlib.IO {
 
 		static string? RealPath(string path) {
 			try {
-				var resolved = realpath(path, IntPtr.Zero);
-				if (resolved == IntPtr.Zero)
-					return null;
-				try {
-					return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(resolved);
-				}
-				finally {
-					free(resolved);
-				}
+				return CallRealPath(path);
 			}
 			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
 				return null;
+			}
+		}
+
+		// A separate method: the exceptions above can be thrown when a method that calls a native method is compiled
+		static string? CallRealPath(string path) {
+			// It allocates the returned string
+			var resolved = realpath(path, IntPtr.Zero);
+			if (resolved == IntPtr.Zero)
+				return null;
+			try {
+				// It's UTF-8 on Unix
+				return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(resolved);
+			}
+			finally {
+				free(resolved);
 			}
 		}
 
