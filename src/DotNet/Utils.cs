@@ -259,7 +259,7 @@ namespace dnlib.DotNet {
 			var low = new int[4];
 			var high = new int[4];
 			int count = 0;
-			if (requested is not null && requested != zeroVersion) {
+			if (requested is not null && requested != ZeroVersion) {
 				var parts = new int[] { requested.Major, requested.Minor, requested.Build, requested.Revision };
 				while (count < parts.Length && GetMetadataVersionValue(parts[count]) != ushort.MaxValue) {
 					low[count] = high[count] = parts[count];
@@ -271,7 +271,13 @@ namespace dnlib.DotNet {
 			lowest = new Version(low[0], low[1], low[2], low[3]);
 			highest = new Version(high[0], high[1], high[2], high[3]);
 		}
-		static readonly Version zeroVersion = new(0, 0, 0, 0);
+
+		/// <summary>
+		/// The version of an assembly whose version isn't set, eg. a <c>PersistedAssemblyBuilder</c> that was created without
+		/// one: .NET writes this version when it's saved, and also to references to it. A name without a version is
+		/// <see cref="NoAssemblyVersion"/>.
+		/// </summary>
+		internal static readonly Version ZeroVersion = new(0, 0, 0, 0);
 
 		/// <summary>
 		/// The version of a reference to an assembly that has no version: every number is 65535, "no value".

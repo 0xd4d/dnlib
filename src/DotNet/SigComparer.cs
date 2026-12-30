@@ -4592,7 +4592,7 @@ exit:;
 			var bAsmName = b.GetName();
 			bool result = UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bAsmName.Name, StringComparison.OrdinalIgnoreCase) &&
 				(!CompareAssemblyPublicKeyToken || PublicKeyBase.TokenEquals(a.PublicKeyOrToken, new PublicKeyToken(bAsmName.GetPublicKeyToken()))) &&
-				(!CompareAssemblyVersion || Utils.Equals(a.Version, bAsmName.Version)) &&
+				(!CompareAssemblyVersion || Utils.Equals(a.Version, bAsmName.Version ?? Utils.ZeroVersion)) &&
 				(!CompareAssemblyLocale || Utils.LocaleEquals(a.Culture, bAsmName.CultureInfo!.Name));
 
 			recursionCounter.Decrement();

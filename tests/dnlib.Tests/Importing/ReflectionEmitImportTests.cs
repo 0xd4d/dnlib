@@ -94,7 +94,9 @@ namespace dnlib.Tests.Importing {
 			var type = assembly.DefineDynamicModule("Persisted").DefineType("Ns.Class", RTypeAttributes.Public);
 
 			Check("Ns.Class", ElementType.Class, type);
-			Assert.Equal(new Version(0, 0, 0, 0), new Importer(CreateModule()).Import(type)!.DefinitionAssembly!.Version);
+			var imported = new Importer(CreateModule()).Import(type)!;
+			Assert.Equal(new Version(0, 0, 0, 0), imported.DefinitionAssembly!.Version);
+			Assert.True(new SigComparer(SigComparerOptions.CompareAssemblyVersion).Equals(imported, type));
 		}
 #endif
 

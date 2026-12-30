@@ -575,7 +575,7 @@ namespace dnlib.DotNet {
 				pkt = null;
 			if (TryToUseExistingAssemblyRefs && module.GetAssemblyRef(asmName.Name) is AssemblyRef asmRef)
 				return asmRef;
-			return module.UpdateRowId(new AssemblyRefUser(asmName.Name!, asmName.Version ?? new Version(0, 0, 0, 0), PublicKeyBase.CreatePublicKeyToken(pkt), asmName.CultureInfo?.Name ?? string.Empty) {
+			return module.UpdateRowId(new AssemblyRefUser(asmName.Name!, asmName.Version ?? Utils.ZeroVersion, PublicKeyBase.CreatePublicKeyToken(pkt), asmName.CultureInfo?.Name ?? string.Empty) {
 				ContentType = AssemblyNameInfo.GetContentType(asmName),
 			});
 		}
