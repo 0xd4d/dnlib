@@ -599,6 +599,7 @@ namespace dnlib.Tests.Resolving {
 
 		[Fact]
 		public void DirectoryNamesCanDifferOnlyInCase() {
+			CaseSensitiveDirectory.TryEnable(temp.GetPath("."));
 			var lower = WriteAssembly(temp.GetPath(Path.Combine("case", "Lower.wasm")), "Lower");
 			Assert.SkipWhen(Directory.Exists(temp.GetPath("CASE")), "The file system isn't case sensitive");
 			var upper = WriteAssembly(temp.GetPath(Path.Combine("CASE", "Upper.wasm")), "Upper");

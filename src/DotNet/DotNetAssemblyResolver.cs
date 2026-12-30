@@ -67,8 +67,9 @@ namespace dnlib.DotNet {
 		// Simple name + culture of assemblies that weren't found (like AssemblyResolver, they're not searched again,
 		// eg. many TypeRefs to a missing assembly with PreSearchPaths, unless the search paths or the cache are changed)
 		readonly HashSet<string> notFound = new(BinderNameComparer.Instance);
-		// Directory of a Webcil file (see GetPathKey()) -> same as notFound, but for the references of the Webcil files in the directory
-		readonly Dictionary<string, HashSet<string>> notFoundWebcil = new(pathComparer);
+		// Directory of a Webcil file (see GetPathKey()) -> same as notFound, but for the references of the Webcil files in the directory.
+		// It's case sensitive like WebcilFiles.directories: at worst, a failed search is repeated.
+		readonly Dictionary<string, HashSet<string>> notFoundWebcil = new(StringComparer.Ordinal);
 		// Assemblies whose version isn't checked: a framework's that doesn't match the roll forward settings (eg. .NET 9
 		// if the app needs .NET 10) and satellite assemblies found by the runtime's fallback (it doesn't check them)
 		readonly HashSet<AssemblyDef> anyVersionAssemblies = [];

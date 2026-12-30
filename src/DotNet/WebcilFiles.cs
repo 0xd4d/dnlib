@@ -18,7 +18,8 @@ namespace dnlib.DotNet {
 		// (Microsoft.NET.Sdk.StaticWebAssets.Tasks: FileHasher.ToBase36())
 		const int FingerprintLength = 10;
 
-		// Directory -> assembly name -> files with a fingerprint. A directory is only listed once.
+		// Directory -> assembly name -> files with a fingerprint. A directory is only listed once. The names of two directories can
+		// differ only in case, also on Windows and macOS, so they're case sensitive: at worst, a directory is listed again.
 		readonly Dictionary<string, Dictionary<string, List<string>>> directories = new(StringComparer.Ordinal);
 
 		// For tests: the number of directories that were listed
