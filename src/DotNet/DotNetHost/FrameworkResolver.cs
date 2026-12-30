@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using dnlib.IO;
 
 namespace dnlib.DotNet.DotNetHost {
 	/// <summary>
@@ -61,7 +62,7 @@ namespace dnlib.DotNet.DotNetHost {
 		// The frameworks' runtimeconfig.json files (and deps.json files later)
 		readonly JsonReadBudget? budget;
 		// The frameworks' directories, another name of a resolved framework is ignored
-		readonly HashSet<string> fxDirectories = new(DotNetAssemblyResolver.pathComparer);
+		readonly HashSet<string> fxDirectories = new(PathUtils.PathComparer);
 		// A real app has at most 3 frameworks (eg. the app, Microsoft.AspNetCore.App, Microsoft.NETCore.App). A
 		// hostile .NET directory can have frameworks that reference each other in a wide tree.
 		internal const int MaxFrameworks = 16;
@@ -201,15 +202,9 @@ namespace dnlib.DotNet.DotNetHost {
 			return Status.Success;
 		}
 
-		// The full path without a trailing separator (the set compares the case on Windows)
-		static string GetDirectoryKey(string dir) {
-			try {
-				dir = Path.GetFullPath(dir);
-			}
-			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
-			}
-			return dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-		}
+		// The full path without a trailing separator (the set ignores the case on Windows and macOS)
+		static string GetDirectoryKey(string dir) =>
+			(PathUtils.GetFullPathOrNull(dir) ?? dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
 		internal static void GetRuntimeConfigPaths(string dir, string name, out string configFile, out string devConfigFile) {
 			configFile = DepsJson.Join(dir, name + ".runtimeconfig.json");

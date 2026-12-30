@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using dnlib.DotNet;
+using dnlib.IO;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -545,7 +546,7 @@ namespace dnlib.Tests.Resolving {
 		[InlineData(@"a\b", false)]
 		[InlineData(@"..\Lib", false)]
 		public void AssemblyNameMustBeAFileName(string name, bool isFileName) =>
-			Assert.Equal(isFileName, AssemblyResolver.IsFileName(name));
+			Assert.Equal(isFileName, PathUtils.IsFileName(name));
 
 		// AUD-15: the culture and the name are part of a path in the GAC. A directory in them opened a file outside the
 		// GAC, and on .NET Framework, an invalid path char threw. (There's only a GAC on Windows.)

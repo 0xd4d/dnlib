@@ -6,6 +6,7 @@ using System.IO;
 #if NETSTANDARD || NETCOREAPP
 using System.Runtime.InteropServices;
 #endif
+using dnlib.IO;
 
 namespace dnlib.DotNet.DotNetHost {
 	enum HostOS {
@@ -547,13 +548,13 @@ namespace dnlib.DotNet.DotNetHost {
 			switch (os) {
 			case HostOS.Windows: {
 				if (arch == "x86" && current != "x86")
-					return CombineOrNull(GetSystemEnvironmentVariable(settings, "ProgramFiles(x86)"), "dotnet");
+					return PathUtils.CombineOrNull(GetSystemEnvironmentVariable(settings, "ProgramFiles(x86)"), "dotnet");
 				// A 32-bit process gets the 32-bit dir in ProgramFiles
 				var programFiles = GetSystemEnvironmentVariable(settings, "ProgramW6432") ?? GetSystemEnvironmentVariable(settings, "ProgramFiles");
-				var dir = CombineOrNull(programFiles, "dotnet");
+				var dir = PathUtils.CombineOrNull(programFiles, "dotnet");
 				// An x64 install on Arm64 Windows is in a subdirectory
 				if (dir is not null && arch == "x64" && current == "arm64")
-					dir = CombineOrNull(dir, "x64");
+					dir = PathUtils.CombineOrNull(dir, "x64");
 				return dir;
 			}
 			case HostOS.MacOS:
@@ -564,17 +565,6 @@ namespace dnlib.DotNet.DotNetHost {
 				return "/usr/local/share/dotnet";
 			default:
 				return "/usr/share/dotnet";
-			}
-		}
-
-		static string? CombineOrNull(string? a, string b) {
-			if (a is null)
-				return null;
-			try {
-				return Path.Combine(a, b);
-			}
-			catch (ArgumentException) {
-				return null;
 			}
 		}
 

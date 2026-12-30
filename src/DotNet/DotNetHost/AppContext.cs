@@ -114,7 +114,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (HostEnvironment.GetOS(null) == HostOS.Windows || String2.IsNullOrEmpty(path))
 				return null;
 			var real = RegularFile.GetRealPath(path);
-			if (real is null || StringComparer.Ordinal.Equals(real, GetFullPath(path)))
+			if (real is null || StringComparer.Ordinal.Equals(real, PathUtils.GetFullPathOrNull(path)))
 				return null;
 			return HasRuntimeConfig(real) ? real : null;
 		}
@@ -139,15 +139,6 @@ namespace dnlib.DotNet.DotNetHost {
 			if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
 				return name.Substring(0, name.Length - 4);
 			return name;
-		}
-
-		static string? GetFullPath(string path) {
-			try {
-				return Path.GetFullPath(path);
-			}
-			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
-			}
-			return null;
 		}
 
 		/// <summary>
@@ -210,7 +201,7 @@ namespace dnlib.DotNet.DotNetHost {
 			var ctx = new DotNetAppContext();
 
 			string? appDir = null, configPath = null, devConfigPath = null, depsPath = null;
-			if (!String2.IsNullOrEmpty(appPath) && GetFullPath(appPath) is string fullAppPath) {
+			if (!String2.IsNullOrEmpty(appPath) && PathUtils.GetFullPathOrNull(appPath) is string fullAppPath) {
 				// An app host next to its app: the app's main assembly
 				ctx.AppPath = GetAppDllPath(fullAppPath) is string dllPath && File2.Exists(dllPath) ? dllPath : fullAppPath;
 				appDir = Path.GetDirectoryName(fullAppPath);
@@ -260,7 +251,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (!isSelfContained) {
 				var dotnetRoot = options.DotNetRoot;
 				if (!String2.IsNullOrEmpty(dotnetRoot))
-					dotnetRoot = GetFullPath(dotnetRoot);
+					dotnetRoot = PathUtils.GetFullPathOrNull(dotnetRoot);
 				else {
 					// The app host's .NET search options (.NET 9+): an app-relative .NET directory is searched first.
 					// dnlib: if it doesn't exist, the normal search is used (the host may skip DOTNET_ROOT or the global location).
@@ -426,7 +417,7 @@ namespace dnlib.DotNet.DotNetHost {
 		static List<string> GetProbePaths(RuntimeConfig appConfig, DotNetAppContext ctx) {
 			var result = new List<string>();
 			// A path that's already in the list can't find anything new (the first match is used)
-			var unique = new HashSet<string>(DotNetAssemblyResolver.pathComparer);
+			var unique = new HashSet<string>(PathUtils.PathComparer);
 			void Add(string full) {
 				if (result.Count < MaxProbePaths && unique.Add(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
 					result.Add(full);
@@ -469,14 +460,14 @@ namespace dnlib.DotNet.DotNetHost {
 		static string? GetExistingFullPath(string path, DotNetAppContext ctx) {
 			if (path.Length == 0)
 				return null;
-			var full = GetFullPath(path);
+			var full = PathUtils.GetFullPathOrNull(path);
 			// Linux and macOS: a path in /net/<host>/ mounts a network share (not if the app is on that host)
 			if (full is not null && HostEnvironment.IsOtherAutomountPath(full, new[] { ctx.AppDirectory }))
 				return null;
 			// A runtimeconfig.json file is untrusted (the host runs a trusted app). On Windows a network path
 			// (\\server\share, //server/share, \\?\UNC\..., \??\UNC\...) would connect to the server, which can
 			// leak the user's NTLM hash. Only a path on a drive (X:\) is used.
-			if (full is not null && HostEnvironment.GetOS(null) == HostOS.Windows && !IsDrivePath(full))
+			if (full is not null && HostEnvironment.GetOS(null) == HostOS.Windows && !PathUtils.IsDrivePath(full))
 				return null;
 			try {
 				return full is not null && Directory.Exists(full) ? full : null;
@@ -485,11 +476,6 @@ namespace dnlib.DotNet.DotNetHost {
 				return null;
 			}
 		}
-
-		// X:\ or X:/ (and not \\server, \\?\, \??\, a relative path, ...)
-		internal static bool IsDrivePath(string path) =>
-			path.Length >= 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
-			path[1] == ':' && (path[2] == '\\' || path[2] == '/');
 
 		static RuntimeIdentifier GetRuntimeIdentifier(DotNetAssemblyResolverOptions options, HostSettings settings, JsonValue? appDepsJson, LazyModule module) {
 			string GetArch() => (module.Module is ModuleDef mod ? GetArchitecture(mod) : null) ?? HostEnvironment.GetOSArchitecture(settings);
@@ -792,7 +778,7 @@ namespace dnlib.DotNet.DotNetHost {
 				return;
 			}
 			Array.Sort(files, StringComparer.Ordinal);
-			var versions = ReadFrameworkList(GetDirectory(GetDirectory(refDir)));
+			var versions = ReadFrameworkList(PathUtils.GetDirectoryNameOrNull(PathUtils.GetDirectoryNameOrNull(refDir)));
 			foreach (var file in files) {
 				var fileName = Path.GetFileName(file);
 				// The pattern also matches "x.dllx" on Windows
@@ -936,7 +922,7 @@ namespace dnlib.DotNet.DotNetHost {
 				}
 			}
 			// The root framework's directory (eg. its deps.json is missing the native assets)
-			string? dir = coreClrPath is not null ? GetDirectory(coreClrPath) :
+			string? dir = coreClrPath is not null ? PathUtils.GetDirectoryNameOrNull(coreClrPath) :
 				ctx.Frameworks.Count != 0 ? ctx.Frameworks[ctx.Frameworks.Count - 1].Directory :
 				ctx.IsSelfContained ? appDir : null;
 			if (dir is null)
@@ -963,7 +949,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var path = ProbeDepsEntry(entry, depsDir, fxLevel);
 				if (path is null)
 					return;
-				Add(GetDirectory(GetDirectory(path)));
+				Add(PathUtils.GetDirectoryNameOrNull(PathUtils.GetDirectoryNameOrNull(path)));
 			}
 
 			var appDeps = allDeps[0];
@@ -974,21 +960,6 @@ namespace dnlib.DotNet.DotNetHost {
 			for (int i = 0; i < ctx.Frameworks.Count; i++) {
 				foreach (var entry in allDeps[i + 1].GetEntries(DepsAssetType.Resources))
 					AddEntry(entry, ctx.Frameworks[i].Directory, i + 1);
-			}
-		}
-
-		static string? GetDirectory(string? path) {
-			if (String2.IsNullOrEmpty(path))
-				return null;
-			try {
-				return Path.GetDirectoryName(path);
-			}
-			catch (ArgumentException) {
-				return null;
-			}
-			catch (PathTooLongException) {
-				// .NET Framework
-				return null;
 			}
 		}
 	}

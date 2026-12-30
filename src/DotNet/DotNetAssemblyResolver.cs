@@ -113,9 +113,9 @@ namespace dnlib.DotNet {
 			assemblyPaths = appContext.TpaPaths.AsReadOnly();
 			resourceDirectories = appContext.ResourceRoots.AsReadOnly();
 			tpa = appContext.Tpa;
-			isAppInTpa = AppPath is not null && tpa.TryGetValue(Path.GetFileNameWithoutExtension(AppPath), out var tpaAppPath) && pathComparer.Equals(GetFullPath(tpaAppPath), GetFullPath(AppPath));
+			isAppInTpa = AppPath is not null && tpa.TryGetValue(Path.GetFileNameWithoutExtension(AppPath), out var tpaAppPath) && PathUtils.PathComparer.Equals(PathUtils.GetFullPathOrNull(tpaAppPath), PathUtils.GetFullPathOrNull(AppPath));
 			appPaths = appContext.AppPaths;
-			olderFrameworkDirs = [.. appContext.Frameworks.Where(a => !a.IsRollForwardMatch).Select(a => GetFullPath(a.Directory)).
+			olderFrameworkDirs = [.. appContext.Frameworks.Where(a => !a.IsRollForwardMatch).Select(a => PathUtils.GetFullPathOrNull(a.Directory)).
 				OfType<string>().Select(a => a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar)];
 			// The resolved modules resolve their references with this resolver (a source module's default context
 			// would use the .NET Framework AssemblyResolver: the GAC and framework redirects)
@@ -126,24 +126,13 @@ namespace dnlib.DotNet {
 		// another case) or a satellite assembly. Both are full paths (GetFullPath() also removes "." and "..", eg.
 		// from a deps.json file's relative path).
 		bool IsInOlderFramework(string path) {
-			if (olderFrameworkDirs.Length == 0 || GetFullPath(path) is not string fullPath)
+			if (olderFrameworkDirs.Length == 0 || PathUtils.GetFullPathOrNull(path) is not string fullPath)
 				return false;
 			foreach (var dir in olderFrameworkDirs) {
-				if (fullPath.StartsWith(dir, pathComparison))
+				if (fullPath.StartsWith(dir, PathUtils.PathComparison))
 					return true;
 			}
 			return false;
-		}
-
-		static string? GetFullPath(string? path) {
-			if (String2.IsNullOrEmpty(path))
-				return null;
-			try {
-				return Path.GetFullPath(path);
-			}
-			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
-				return null;
-			}
 		}
 
 		internal static string? GetLocation(ModuleDef module) {
@@ -280,10 +269,10 @@ namespace dnlib.DotNet {
 				culture = string.Empty;
 				version = null;
 			}
-			if (simpleName.Length == 0 || !IsFileName(simpleName))
+			if (simpleName.Length == 0 || !PathUtils.IsValidFileName(simpleName))
 				return null;
 			// The culture is a directory name
-			if (culture.Length != 0 && !IsFileName(culture))
+			if (culture.Length != 0 && !PathUtils.IsValidFileName(culture))
 				return null;
 
 			// A reference to the module's own assembly: the runtime has already loaded it. It's not always in the cache
@@ -359,9 +348,9 @@ namespace dnlib.DotNet {
 			if (!SearchWebcilFiles || !WebcilFiles.IsWebcil(sourceModule))
 				return null;
 			var dirs = new List<string>();
-			if (GetDirectoryName(GetFullPath(GetLocation(sourceModule))) is string dir)
+			if (PathUtils.GetDirectoryNameOrNull(PathUtils.GetFullPathOrNull(GetLocation(sourceModule))) is string dir)
 				dirs.Add(dir);
-			if (AppDirectory is not null && !dirs.Contains(AppDirectory, pathComparer))
+			if (AppDirectory is not null && !dirs.Contains(AppDirectory, PathUtils.PathComparer))
 				dirs.Add(AppDirectory);
 			return dirs;
 		}
@@ -384,8 +373,8 @@ namespace dnlib.DotNet {
 					return cached;
 				// The runtime's satellite fallback loads the same file again (eg. it was found in a resource root and
 				// a later reference wants a higher version). Location can be any path to the file (it has a setter).
-				if (culture.Length != 0 && GetFullPath(cached.ManifestModule?.Location) is string location &&
-					GetSatelliteFallbackPaths(simpleName, culture, options, webcilDirs).Any(a => string.Equals(GetFullPath(a), location, pathComparison))) {
+				if (culture.Length != 0 && PathUtils.GetFullPathOrNull(cached.ManifestModule?.Location) is string location &&
+					GetSatelliteFallbackPaths(simpleName, culture, options, webcilDirs).Any(a => string.Equals(PathUtils.GetFullPathOrNull(a), location, PathUtils.PathComparison))) {
 					anyVersionAssemblies.Add(cached);
 					return cached;
 				}
@@ -506,9 +495,6 @@ namespace dnlib.DotNet {
 				module?.Dispose();
 		}
 
-		static bool IsFileName(string name) => name.IndexOfAny(invalidNameChars) < 0 && name != "." && name != "..";
-		static readonly char[] invalidNameChars = [.. Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' }).Distinct()];
-
 		enum ProbeKind : byte {
 			Normal,
 			// The app's main assembly
@@ -553,13 +539,13 @@ namespace dnlib.DotNet {
 			else {
 				// Satellite assemblies: <resource root>/<culture>/<name>.dll
 				foreach (var root in GetResourceRoots(culture)) {
-					var path = Combine(Combine(root, culture), simpleName + ".dll");
+					var path = PathUtils.CombineOrNull(PathUtils.CombineOrNull(root, culture), simpleName + ".dll");
 					ResourceRootChecks++;
 					if (path is not null && File2.Exists(path))
 						yield return new ProbePath(path, ProbeKind.Normal);
 				}
 				foreach (var dir in appPaths) {
-					var path = Combine(Combine(dir, culture), simpleName + ".dll");
+					var path = PathUtils.CombineOrNull(PathUtils.CombineOrNull(dir, culture), simpleName + ".dll");
 					if (path is not null && File2.Exists(path))
 						yield return new ProbePath(path, ProbeKind.Normal);
 				}
@@ -594,16 +580,16 @@ namespace dnlib.DotNet {
 			const string satelliteSuffix = ".resources";
 			if (simpleName.Length > satelliteSuffix.Length && simpleName.EndsWith(satelliteSuffix, StringComparison.Ordinal) &&
 				ResolveLocked(simpleName.Substring(0, simpleName.Length - satelliteSuffix.Length), string.Empty, null, options, webcilDirs) is AssemblyDef parent &&
-				GetDirectoryName(parent.ManifestModule?.Location) is string parentDir) {
+				PathUtils.GetDirectoryNameOrNull(parent.ManifestModule?.Location) is string parentDir) {
 				// The runtime uses AssemblyName.CultureName, the culture's name (eg. DE-de is de-DE)
 				var cultureName = GetCultureInfoName(culture);
-				var path = Combine(Combine(parentDir, cultureName), simpleName + ".dll");
+				var path = PathUtils.CombineOrNull(PathUtils.CombineOrNull(parentDir, cultureName), simpleName + ".dll");
 				if (path is not null && File2.Exists(path))
 					yield return path;
 #pragma warning disable CA1862 // Not a case-insensitive comparison: it checks whether the name has an upper case char
-				else if (!isCaseInsensitiveFileSystem && cultureName.ToLowerInvariant() != cultureName) {
+				else if (!PathUtils.IsCaseInsensitive && cultureName.ToLowerInvariant() != cultureName) {
 #pragma warning restore CA1862
-					path = Combine(Combine(parentDir, cultureName.ToLowerInvariant()), simpleName + ".dll");
+					path = PathUtils.CombineOrNull(PathUtils.CombineOrNull(parentDir, cultureName.ToLowerInvariant()), simpleName + ".dll");
 					if (path is not null && File2.Exists(path))
 						yield return path;
 				}
@@ -685,23 +671,17 @@ namespace dnlib.DotNet {
 
 		static IEnumerable<string> GetSearchPathFiles(ICollection<string> dirs, string simpleName, string culture) {
 			foreach (var dir in dirs.ToArray()) {
-				var dir2 = culture.Length == 0 ? dir : Combine(dir, culture);
+				var dir2 = culture.Length == 0 ? dir : PathUtils.CombineOrNull(dir, culture);
 				if (dir2 is null)
 					continue;
 				foreach (var ext in extensions) {
-					var path = Combine(dir2, simpleName + ext);
+					var path = PathUtils.CombineOrNull(dir2, simpleName + ext);
 					if (path is not null && File2.Exists(path))
 						yield return path;
 				}
 			}
 		}
 		static readonly string[] extensions = [".dll", ".exe"];
-
-		// Windows and macOS (by default) don't compare names case sensitively (the runtime's PathInternal.IsCaseSensitive)
-		static readonly bool isCaseInsensitiveFileSystem = HostEnvironment.GetOS(null) is HostOS.Windows or HostOS.MacOS;
-		// After isCaseInsensitiveFileSystem: static fields are initialized in the order they're declared
-		internal static readonly StringComparison pathComparison = isCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-		internal static readonly StringComparer pathComparer = isCaseInsensitiveFileSystem ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
 		// The casing of a culture's name (CultureInfo.Name, eg. DE-de is de-DE): BCP-47 rules, a lowercase language,
 		// a title-case 4-letter script and an uppercase 2-letter region; after a 1-letter subtag (an extension, eg.
@@ -735,29 +715,6 @@ namespace dnlib.DotNet {
 					return false;
 			}
 			return true;
-		}
-
-		static string? GetDirectoryName(string? path) {
-			if (String2.IsNullOrEmpty(path))
-				return null;
-			try {
-				var dir = Path.GetDirectoryName(path);
-				return String2.IsNullOrEmpty(dir) ? null : dir;
-			}
-			catch (Exception ex) when (ex is ArgumentException or PathTooLongException) {
-				return null;
-			}
-		}
-
-		static string? Combine(string? dir, string name) {
-			if (dir is null)
-				return null;
-			try {
-				return Path.Combine(dir, name);
-			}
-			catch (ArgumentException) {
-				return null;
-			}
 		}
 
 		static AssemblyDef? TryLoad(string path, ModuleCreationOptions options) {

@@ -156,7 +156,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var full = Path.GetFullPath(Path.Combine(dir, relPath));
 				// Windows: not a network path (it would connect to the server) unless the app is on the same share.
 				// Linux/macOS: not another host's /net/<host>/.
-				if (HostEnvironment.GetOS(null) == HostOS.Windows ? !AppContextBuilder.IsDrivePath(full) && !IsOnSameShare(full, dir) : HostEnvironment.IsOtherAutomountPath(full, new[] { dir }))
+				if (HostEnvironment.GetOS(null) == HostOS.Windows ? !PathUtils.IsDrivePath(full) && !IsOnSameShare(full, dir) : HostEnvironment.IsOtherAutomountPath(full, new[] { dir }))
 					return null;
 				return Directory.Exists(Path.Combine(full, "shared")) ? full : null;
 			}

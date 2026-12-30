@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using dnlib.IO;
 
 namespace dnlib.DotNet.DotNetHost {
 	/// <summary>
@@ -39,11 +40,8 @@ namespace dnlib.DotNet.DotNetHost {
 		static readonly HashSet<string> unlistable = [];
 
 		public FileExistenceCache() {
-			// Windows and macOS (by default) don't compare names case sensitively
-			var os = HostEnvironment.GetOS(null);
-			bool ignoreCase = os is HostOS.Windows or HostOS.MacOS;
-			nameComparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-			nameComparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+			nameComparer = PathUtils.PathComparer;
+			nameComparison = PathUtils.PathComparison;
 			listings = new Dictionary<string, HashSet<string>>(nameComparer);
 		}
 
@@ -70,15 +68,9 @@ namespace dnlib.DotNet.DotNetHost {
 			}
 		}
 
-		static string? Normalize(string path) {
-			try {
-				// GetFullPath() removes "." and ".." and repeated separators (eg. from a joined deps.json path)
-				return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-			}
-			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
-				return null;
-			}
-		}
+		// GetFullPath() removes "." and ".." and repeated separators (eg. from a joined deps.json path)
+		static string? Normalize(string path) =>
+			PathUtils.GetFullPathOrNull(path)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
 		/// <summary>
 		/// <c>true</c> if the path is in a Linux/macOS automount directory (<c>/net/&lt;host&gt;/</c>) that no root is in
@@ -101,7 +93,7 @@ namespace dnlib.DotNet.DotNetHost {
 
 			// The parent directory was already listed: one lookup (many files are in the same directory)
 			int nameStart = full.Length;
-			while (nameStart > 0 && !IsSeparator(full[nameStart - 1]))
+			while (nameStart > 0 && !PathUtils.IsSeparator(full[nameStart - 1]))
 				nameStart--;
 			if (nameStart > 0 && nameStart < full.Length) {
 				int dirEnd = nameStart - 1;
@@ -120,7 +112,7 @@ namespace dnlib.DotNet.DotNetHost {
 				if (full.Length <= root.Length || !full.StartsWith(root, nameComparison))
 					continue;
 				// A root that ends with a separator ("/", "C:\") or a separator after it
-				if (!IsSeparator(root[root.Length - 1]) && !IsSeparator(full[root.Length]))
+				if (!PathUtils.IsSeparator(root[root.Length - 1]) && !PathUtils.IsSeparator(full[root.Length]))
 					continue;
 				if (start is null || root.Length > start.Length)
 					start = root;
@@ -148,7 +140,7 @@ namespace dnlib.DotNet.DotNetHost {
 			// from start: a binary search finds the deepest one.
 			var seps = new List<int>();
 			for (int i = pos + 1; i < nameStart - 1; i++) {
-				if (IsSeparator(full[i]))
+				if (PathUtils.IsSeparator(full[i]))
 					seps.Add(i);
 			}
 			int lo = 0, hi = seps.Count - 1, deepest = -1;
@@ -172,12 +164,12 @@ namespace dnlib.DotNet.DotNetHost {
 			}
 			for (; ; ) {
 				WalkSteps++;
-				while (pos < full.Length && IsSeparator(full[pos]))
+				while (pos < full.Length && PathUtils.IsSeparator(full[pos]))
 					pos++;
 				if (pos >= full.Length)
 					return false;
 				int end = pos;
-				while (end < full.Length && !IsSeparator(full[end]))
+				while (end < full.Length && !PathUtils.IsSeparator(full[end]))
 					end++;
 				var name = full.Substring(pos, end - pos);
 				var names = GetListing(dir);
@@ -194,8 +186,6 @@ namespace dnlib.DotNet.DotNetHost {
 				pos = end;
 			}
 		}
-
-		static bool IsSeparator(char c) => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
 
 		// The names in a directory (it's in its parent's listing or it's a root), or unlistable
 		HashSet<string> GetListing(string dir) {

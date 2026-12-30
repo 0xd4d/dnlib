@@ -564,21 +564,10 @@ namespace dnlib.DotNet {
 			Is64BitProcess = is64Bit;
 		}
 
-		// A relative path is relative to the current directory now, not when the path is first used
-		static string? GetFullPathOrNull(string? path) {
-			if (String2.IsNullOrEmpty(path))
-				return null;
-			try {
-				return Path.GetFullPath(path);
-			}
-			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
-				return null;
-			}
-		}
-
 		void SetApplicationCore(string? baseDirectory, string? configurationFile, string? runtimeVersion) {
-			baseDirectory = GetFullPathOrNull(baseDirectory);
-			configurationFile = GetFullPathOrNull(configurationFile);
+			// A relative path is relative to the current directory now, not when the path is first used
+			baseDirectory = PathUtils.GetFullPathOrNull(baseDirectory);
+			configurationFile = PathUtils.GetFullPathOrNull(configurationFile);
 			theLock.Enter();
 			try {
 				application = baseDirectory is null && configurationFile is null ? null : new Application(baseDirectory, configurationFile, runtimeVersion);
@@ -1101,7 +1090,7 @@ namespace dnlib.DotNet {
 		static IEnumerable<string> FindAssemblies2(IAssembly assembly, IEnumerable<string>? paths) {
 			if (paths is not null) {
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-				if (!IsFileName(asmSimpleName))
+				if (!PathUtils.IsFileName(asmSimpleName))
 					yield break;
 				var exts = assembly.IsContentTypeWindowsRuntime ? winMDAssemblyExtensions : assemblyExtensions;
 				// An assembly with a culture is in a directory with the name of the culture
@@ -1130,7 +1119,7 @@ namespace dnlib.DotNet {
 			if (assembly.IsContentTypeWindowsRuntime || !IsWebcilSearch(sourceModule))
 				yield break;
 			var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-			if (asmSimpleName.Length == 0 || !IsFileName(asmSimpleName))
+			if (asmSimpleName.Length == 0 || !PathUtils.IsFileName(asmSimpleName))
 				yield break;
 			var culture = GetCultureDirectory(assembly);
 			foreach (var path in paths) {
@@ -1179,7 +1168,7 @@ namespace dnlib.DotNet {
 		/// <param name="matchExactly">We're trying to find an exact match</param>
 		/// <returns><c>null</c> or an enumerable of full paths to try</returns>
 		protected virtual IEnumerable<string>? FindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
-			if (!IsFileName(UTF8String.ToSystemStringOrEmpty(assembly.Name)))
+			if (!PathUtils.IsFileName(UTF8String.ToSystemStringOrEmpty(assembly.Name)))
 				yield break;
 			// A WebAssembly app has its framework, the GAC's assemblies are another one's: the GAC isn't searched if the app has
 			// the file, also if it has another version (eg. a reference to netstandard 2.0 and the app has netstandard 2.1)
@@ -1263,7 +1252,7 @@ namespace dnlib.DotNet {
 				}
 				else
 					path = href.Replace('\\', Path.DirectorySeparatorChar);
-				if (IsNetworkOrDevicePath(href) || IsNetworkOrDevicePath(path))
+				if (PathUtils.IsNetworkOrDevicePath(href) || PathUtils.IsNetworkOrDevicePath(path))
 					return null;
 				if (!Path.IsPathRooted(path)) {
 					if (baseDirectory is null)
@@ -1271,37 +1260,15 @@ namespace dnlib.DotNet {
 					path = Path.Combine(baseDirectory, path);
 				}
 				path = Path.GetFullPath(path);
-				if (IsNetworkOrDevicePath(path))
+				if (PathUtils.IsNetworkOrDevicePath(path))
 					return null;
-				if (mustBeInBaseDirectory && (baseDirectory is null || !IsInDirectory(path, baseDirectory)))
+				if (mustBeInBaseDirectory && (baseDirectory is null || !PathUtils.IsInDirectory(path, baseDirectory)))
 					return null;
 				return path;
 			}
 			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UriFormatException or System.Security.SecurityException) {
 				return null;
 			}
-		}
-
-		// \\server\share, \\?\C:\, \\.\pipe\name, \??\UNC\server\share (an NT path, Windows passes it on as it is)
-		// (also with '/')
-		static bool IsNetworkOrDevicePath(string path) {
-			static bool IsSeparator(char c) => c is '\\' or '/';
-			if (path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]))
-				return true;
-			return path.Length >= 4 && IsSeparator(path[0]) && path[1] == '?' && path[2] == '?' && IsSeparator(path[3]);
-		}
-
-		// true if the file or directory is in the directory (or in a subdirectory of it). Both are full paths. The
-		// characters are compared (no culture: it ignores some characters), without case on Windows.
-		static bool IsInDirectory(string fullPath, string directory) {
-			if (directory.Length == 0)
-				return false;
-			// A root directory ("/", "C:\\") ends with a separator
-			char last = directory[directory.Length - 1];
-			if (last != Path.DirectorySeparatorChar && last != Path.AltDirectorySeparatorChar)
-				directory += Path.DirectorySeparatorChar;
-			bool isWindows = Path.DirectorySeparatorChar == '\\';
-			return fullPath.Length > directory.Length && fullPath.StartsWith(directory, isWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 		}
 
 		IEnumerable<string> FindAssembliesGac(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
@@ -1344,7 +1311,7 @@ namespace dnlib.DotNet {
 			if (directories.Length == 0)
 				yield break;
 			var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-			if (!IsFileName(asmSimpleName))
+			if (!PathUtils.IsFileName(asmSimpleName))
 				yield break;
 			foreach (var dir in directories) {
 				var file = Path.Combine(dir, asmSimpleName + ".dll");
@@ -1371,7 +1338,7 @@ namespace dnlib.DotNet {
 				// The name and the culture are part of the path: a directory or an invalid path char in them must not
 				// open a file outside the GAC or throw
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-				if (!IsFileName(asmSimpleName))
+				if (!PathUtils.IsFileName(asmSimpleName))
 					yield break;
 				string cultureString;
 				if (UTF8String.IsNullOrEmpty(assembly.Culture) || UTF8String.ToSystemStringOrEmpty(assembly.Culture).Equals("neutral", StringComparison.OrdinalIgnoreCase))
@@ -1409,7 +1376,7 @@ namespace dnlib.DotNet {
 		IEnumerable<string> FindAssembliesGacAny(GacInfo gacInfo, IAssembly assembly, ModuleDef? sourceModule) {
 			if (gacInfo is not null) {
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-				if (!IsFileName(asmSimpleName))
+				if (!PathUtils.IsFileName(asmSimpleName))
 					yield break;
 				foreach (var subDir in gacInfo.GetSubDirs(IsGac64Bit(sourceModule))) {
 					var baseDir = Path.Combine(Path.Combine(gacInfo.Path, subDir), asmSimpleName);
@@ -1437,25 +1404,6 @@ namespace dnlib.DotNet {
 			return dirs;
 		}
 
-		// The name of an assembly is used as the name of its file (and of a directory). Returns false if the name
-		// has a directory, is a full path (it could also be a path to another computer) or only has periods and
-		// spaces: the CLR never loads such a file, and no file outside the search paths must be opened. A directory
-		// with the name . or .. is the directory itself or its parent, and .NET Framework removes the periods and
-		// spaces at the end of a name first: "..." and ".. " are the parent directory too.
-		internal static bool IsFileName(string asmSimpleName) {
-			if (asmSimpleName.IndexOf('/') >= 0 || asmSimpleName.IndexOf('\\') >= 0)
-				return false;
-			if (asmSimpleName.Length != 0 && asmSimpleName.Trim('.', ' ').Length == 0)
-				return false;
-			try {
-				return !Path.IsPathRooted(asmSimpleName);
-			}
-			catch (ArgumentException) {
-				// Invalid path chars
-				return false;
-			}
-		}
-
 		// Returns the culture of the assembly if it has one and it can be the name of a directory, else null
 		static string? GetCultureDirectory(IAssembly assembly) {
 			var culture = UTF8String.ToSystemStringOrEmpty(assembly.Culture);
@@ -1470,7 +1418,7 @@ namespace dnlib.DotNet {
 
 		IEnumerable<string> FindAssembliesModuleSearchPaths(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
 			string asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-			if (!IsFileName(asmSimpleName))
+			if (!PathUtils.IsFileName(asmSimpleName))
 				yield break;
 			var searchPaths = GetAllSearchPaths(sourceModule);
 			var exts = assembly.IsContentTypeWindowsRuntime ? winMDAssemblyExtensions : assemblyExtensions;
@@ -1626,7 +1574,7 @@ namespace dnlib.DotNet {
 				try {
 					// A path (relative to the application's directory) or a file: URL, like a <codeBase href>
 					var newPath = GetCodeBasePath(path, dirName, mustBeInBaseDirectory: false);
-					if (newPath is not null && IsInDirectory(newPath, baseDir) && !seen.Contains(newPath) && Directory.Exists(newPath)) {
+					if (newPath is not null && PathUtils.IsInDirectory(newPath, baseDir) && !seen.Contains(newPath) && Directory.Exists(newPath)) {
 						seen.Add(newPath);
 						searchPaths.Add(newPath);
 					}

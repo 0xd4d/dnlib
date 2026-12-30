@@ -163,7 +163,7 @@ namespace dnlib.DotNet {
 					var app = searchApp ? FindApp(filename, jsonCache) : AppContextBuilder.GetRealAppPath(filename) ?? (AppContextBuilder.HasRuntimeConfig(filename) ? filename : AppHost.TryGetAppPath(filename));
 					jsonCache.RemoveReadBudget();
 					if (app is not null) {
-						if (IsSameFile(app, filename))
+						if (PathUtils.IsSameFile(app, filename))
 							return module is not null ? new DotNetAssemblyResolver(DotNetAssemblyResolver.GetLocation(module), module, dotNetOptions, jsonCache) : new DotNetAssemblyResolver(app, null, dotNetOptions, jsonCache);
 						// A .NET Framework file that the app's deps.json doesn't have (eg. a .NET Framework exe next to a
 						// .NET helper app) isn't the app's (the runtime wouldn't use it): its target framework decides.
@@ -216,26 +216,14 @@ namespace dnlib.DotNet {
 				return false;
 			// A subdirectory (eg. runtimes/<rid>/lib/<tfm>/)
 			// A root directory ("/", "C:\\") ends with a separator
-			bool endsWithSeparator = appDir.Length > 0 && IsSeparator(appDir[appDir.Length - 1]);
+			bool endsWithSeparator = appDir.Length > 0 && PathUtils.IsSeparator(appDir[appDir.Length - 1]);
 			int relStart = endsWithSeparator ? appDir.Length : appDir.Length + 1;
 			// The file must be in appDir (C:\x\binX.exe isn't in C:\x\bin)
-			if (fullPath.Length > relStart && fullPath.StartsWith(appDir, DotNetAssemblyResolver.pathComparison) &&
-				(endsWithSeparator || IsSeparator(fullPath[appDir.Length])) &&
+			if (fullPath.Length > relStart && fullPath.StartsWith(appDir, PathUtils.PathComparison) &&
+				(endsWithSeparator || PathUtils.IsSeparator(fullPath[appDir.Length])) &&
 				DepsJsonHasRelativePath(depsPath, fullPath.Substring(relStart).Replace('\\', '/'), jsonCache))
 				return false;
 			return true;
-		}
-
-		static bool IsSeparator(char c) => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
-
-		static bool IsSameFile(string a, string b) {
-			try {
-				return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), DotNetAssemblyResolver.pathComparison) ||
-					(RegularFile.GetRealPath(a) is string realA && string.Equals(realA, RegularFile.GetRealPath(b), DotNetAssemblyResolver.pathComparison));
-			}
-			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
-				return false;
-			}
 		}
 
 		// A directory with mscorlib.dll (and without a .NET app, that's checked first), eg. Unity's Managed directory

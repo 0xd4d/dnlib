@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using dnlib.IO;
 using dnlib.PE;
 
 namespace dnlib.DotNet {
@@ -75,7 +76,7 @@ namespace dnlib.DotNet {
 		/// <param name="dir">The directory</param>
 		/// <param name="extension">The extension, eg. <c>.wasm</c></param>
 		public static Dictionary<string, List<string>> GetFilesWithFingerprint(string dir, string extension) {
-			var result = new Dictionary<string, List<string>>(DotNetAssemblyResolver.pathComparer);
+			var result = new Dictionary<string, List<string>>(PathUtils.PathComparer);
 			string[] paths;
 			try {
 				if (!Directory.Exists(dir))

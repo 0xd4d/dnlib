@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
+using dnlib.IO;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -531,8 +532,8 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void PathsAreComparedWithoutCaseOnWindowsAndMacOS() {
 			bool ignoreCase = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
-			Assert.Equal(ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, DotNetAssemblyResolver.pathComparison);
-			Assert.Same(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, DotNetAssemblyResolver.pathComparer);
+			Assert.Equal(ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, PathUtils.PathComparison);
+			Assert.Same(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, PathUtils.PathComparer);
 		}
 
 		// The satellite assembly's Location names the file another way (it has a setter, and it's not a full path if
@@ -1793,7 +1794,7 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("1:\\nuget", false)]
 		[InlineData("/home/x/.nuget", false)]
 		public void OnlyADrivePathIsAProbePathOnWindows(string path, bool expected) =>
-			Assert.Equal(expected, dnlib.DotNet.DotNetHost.AppContextBuilder.IsDrivePath(path));
+			Assert.Equal(expected, PathUtils.IsDrivePath(path));
 
 		// A hostile runtimeconfig.json could make Windows connect to a server (and send the user's NTLM hash)
 		[Fact]
