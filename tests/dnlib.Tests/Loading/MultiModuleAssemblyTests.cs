@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
@@ -338,6 +339,56 @@ namespace dnlib.Tests.Loading {
 			module.Types.Add(new TypeDefUser("Ns", typeName, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
 			module.Write(directory.GetPath(fileName));
 			return directory.GetPath(fileName);
+		}
+
+		// The assembly doesn't keep a module alive that was removed, and it must know that it was removed
+		[Fact]
+		public void RemovedModuleCanBeCollected() {
+			var mainModule = ModuleDefMD.Load(WriteAssemblyWithTwoOtherModules(), ModuleDef.CreateModuleContext());
+			try {
+				var assembly = mainModule.Assembly!;
+				var weakRef = RemoveModule(assembly);
+				for (int i = 0; i < 3; i++) {
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+				}
+				// Mono's GC can find an old reference on the stack
+				if (!TestRuntime.IsMono)
+					Assert.False(weakRef.IsAlive);
+
+				Assert.Null(assembly.FindModule(mainModule.ResolveFile(1)));
+				Assert.Null(assembly.Find("Ns.InA", isReflectionName: true));
+				Assert.Equal("B.netmodule", assembly.FindModule(mainModule.ResolveFile(2))?.Name.String);
+				Assert.Equal("Ns.InB", assembly.Find("Ns.InB", isReflectionName: true)?.FullName);
+				// It's found by its file name
+				using (var replacement = ModuleDefMD.Load(directory.GetPath("A.netmodule"))) {
+					assembly.Modules.Add(replacement);
+					Assert.Same(replacement, assembly.FindModule(mainModule.ResolveFile(1)));
+					assembly.Modules.Remove(replacement);
+				}
+
+				// The rows of the removed module's file are only written if something else needs them
+				mainModule.ExportedTypes.Clear();
+				var stream = new MemoryStream();
+				mainModule.Write(stream);
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				Assert.Equal(1U, written.TablesStream.FileTable.Rows);
+				Assert.Equal("B.netmodule", written.ResolveFile(1)!.Name.String);
+			}
+			finally {
+				DisposeModules(mainModule.Assembly!);
+			}
+		}
+
+		// Not inlined: no reference to the module may be left on the stack of the caller
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static WeakReference RemoveModule(AssemblyDef assembly) {
+			var module = assembly.Modules[1];
+			Assert.Equal("A.netmodule", module.Name.String);
+			Assert.NotNull(assembly.Find("Ns.InA", isReflectionName: true));
+			assembly.Modules.RemoveAt(1);
+			module.Dispose();
+			return new WeakReference(module);
 		}
 
 		// Fixed in this commit: the module of a File row was the one at the row's original index in Modules, so after

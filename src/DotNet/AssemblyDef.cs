@@ -1106,8 +1106,9 @@ namespace dnlib.DotNet {
 		AssemblyDef? originalAssembly;
 
 		// The module that was read from the file of every row in readerModule.GetModuleRidList(), or null if it hasn't
-		// been read yet. Modules can't be used to find it: the user can add, remove and move modules.
-		ModuleDef?[]? modulesOfFiles;
+		// been read yet. Modules can't be used to find it: the user can add, remove and move modules. Modules keeps them
+		// alive, so if there's no target, the module was removed.
+		WeakReference?[]? modulesOfFiles;
 
 		private protected override ModuleDef? FindModuleOfFile(FileDef file) {
 			if (!file.ContainsMetadata)
@@ -1133,7 +1134,7 @@ namespace dnlib.DotNet {
 			// A module that was inserted moves the elements that haven't been read yet
 			for (int i = 0; modulesOfFiles[index] is null && i < modules.Count; i++)
 				_ = modules[i];
-			return modulesOfFiles[index];
+			return modulesOfFiles[index]?.Target as ModuleDef;
 		}
 
 		/// <summary>
@@ -1148,8 +1149,11 @@ namespace dnlib.DotNet {
 				return false;
 			var list = readerModule.GetModuleRidList();
 			for (int i = 0; i < list.Count; i++) {
-				if (list[i] == fileRid)
-					return modulesOfFiles?[i] is not ModuleDef fileModule || (fileModule.Assembly == this && !HasLostAllTypes(fileModule));
+				if (list[i] != fileRid)
+					continue;
+				if (modulesOfFiles?[i] is not WeakReference weakRef)
+					return true;
+				return weakRef.Target is ModuleDef fileModule && fileModule.Assembly == this && !HasLostAllTypes(fileModule);
 			}
 			return true;
 		}
@@ -1204,7 +1208,7 @@ namespace dnlib.DotNet {
 		protected override void InitializeModules() {
 			var list = readerModule.GetModuleRidList();
 			// Only the elements of the list that is used are read, so it's the only one that writes to the array
-			var newModulesOfFiles = new ModuleDef?[list.Count];
+			var newModulesOfFiles = new WeakReference?[list.Count];
 			newModulesOfFiles = Interlocked.CompareExchange(ref modulesOfFiles, newModulesOfFiles, null) ?? newModulesOfFiles;
 			var tmp = new LazyList<ModuleDef, RidList>(list.Count + 1, this, list, (list2, index) => {
 				ModuleDef? module;
@@ -1215,7 +1219,7 @@ namespace dnlib.DotNet {
 				module ??= new ModuleDefUser("INVALID", Guid.NewGuid());
 				module.Assembly = this;
 				if (index != 0)
-					newModulesOfFiles[index - 1] = module;
+					newModulesOfFiles[index - 1] = new WeakReference(module);
 				return module;
 			});
 			Interlocked.CompareExchange(ref modules, tmp, null);
