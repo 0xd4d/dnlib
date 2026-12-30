@@ -181,6 +181,29 @@ namespace N {
 			Assert.Equal("New", ((TypeSig)Find(read, "User").CustomAttributes[0].ConstructorArguments[0].Value!).ReflectionFullName);
 		}
 
+		[Fact]
+		public void AnEnumOfANetModuleCanBeReplacedWithAnEnumOfAnotherType() {
+			var netModule = CSharpCompiler.Compile("public class A : System.Attribute { public A(object o) { } } public enum E : byte { V = 2 } [A(E.V)] public class User { }",
+				new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
+			using var module = ModuleDefMD.Load(netModule);
+			Assert.Null(module.Assembly);
+			ReplaceEnum(module, "", "E");
+			Assert.Equal(2L, Find(module, "User").CustomAttributes[0].ConstructorArguments[0].Value);
+
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(2L, Find(read, "User").CustomAttributes[0].ConstructorArguments[0].Value);
+		}
+
+		// The new enum's type is Int64
+		static void ReplaceEnum(ModuleDef module, string ns, string name) {
+			module.Types.Remove(Find(module, ns.Length == 0 ? name : ns + "." + name));
+			var newEnum = new TypeDefUser(ns, name, new TypeRefUser(module, "System", "Enum", module.CorLibTypes.AssemblyRef)) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+			newEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int64), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			module.Types.Add(newEnum);
+		}
+
 		// The manifest module has an ExportedType row with the name and token of each public type of its netmodules
 		[Theory]
 		[InlineData(false, false)]
@@ -432,10 +455,7 @@ namespace N {
 		[Fact]
 		public void AnEnumCanBeReplacedWithAnEnumOfAnotherType() {
 			using var module = ModuleDefMD.Load(image);
-			module.Types.Remove(Find(module, "N.E"));
-			var newEnum = new TypeDefUser("N", "E", new TypeRefUser(module, "System", "Enum", module.CorLibTypes.AssemblyRef)) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
-			newEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int64), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
-			module.Types.Add(newEnum);
+			ReplaceEnum(module, "N", "E");
 			Assert.Equal(2L, GetValue(module, "BoxedEnum"));
 		}
 

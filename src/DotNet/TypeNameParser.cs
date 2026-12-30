@@ -805,7 +805,14 @@ namespace dnlib.DotNet {
 			var asm = ownerModule.Assembly;
 			if (asm is null) {
 				// A netmodule
-				return asmRef == AssemblyRef.CurrentAssembly && OriginalModule?.FindOriginalTypeDef(typeRef) is TypeDef type && type.Module == ownerModule ? type : null;
+				if (asmRef != AssemblyRef.CurrentAssembly || OriginalModule?.FindOriginalTypeDef(typeRef) is not TypeDef type)
+					return null;
+				if (type.Module is not null)
+					return type.Module == ownerModule ? type : null;
+				// It was removed: there could be a new type with the name
+				if (finder is not null)
+					finder.RemovedType = type;
+				return ownerModule.Find(typeRef);
 			}
 			if (isOtherAssembly || !IsNameOf(asmRef, asm))
 				return null;
