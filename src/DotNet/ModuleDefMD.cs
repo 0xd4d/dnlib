@@ -1847,7 +1847,9 @@ namespace dnlib.DotNet {
 				return null;
 			uint rid = MDToken.ToRID(token);
 			return MDToken.ToTable(token) switch {
-				Table.Module => ResolveModule(rid),
+				// The runtimes search this module, any Module row can be the scope.
+				// See coreclr: vm/assembly.cpp / Assembly::FindModuleByTypeRef()
+				Table.Module => ResolveModule(rid) is null ? null : this,
 				Table.ModuleRef => ResolveModuleRef(rid),
 				Table.AssemblyRef => ResolveAssemblyRef(rid),
 				Table.TypeRef => ResolveTypeRef(rid),

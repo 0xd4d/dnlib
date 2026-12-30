@@ -2,9 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -78,6 +80,65 @@ namespace dnlib.Tests.Reading {
 				Assert.Null(pair.Value(afterLastRow));
 				Assert.True(codedToken.Encode(new MDToken(table, 0), out uint rowZero));
 				Assert.Null(pair.Value(rowZero));
+			}
+		}
+
+		// A file should only have one Module row, but the runtimes load a file with two of them. The scope of a TypeRef can be any
+		// of them: the type is in the module that has the TypeRef.
+		[Fact]
+		public void EveryModuleRowIsTheScopeOfTheCurrentModule() {
+			const string source = "public static class Program { public static int Main() => Target.Get(); } public static class Target { public static int Get() => 42; }";
+			byte[] image;
+			using (var original = ModuleDefMD.Load(CSharpCompiler.Compile(source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image)) {
+				var call = original.EntryPoint!.Body!.Instructions.Single(a => a.Operand is IMethod);
+				call.Operand = new MemberRefUser(original, "Get", MethodSig.CreateStatic(original.CorLibTypes.Int32), new TypeRefUser(original, string.Empty, "Target", original));
+				var options = new ModuleWriterOptions(original);
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.MDEndCreateTables)
+						return;
+					var tables = e.Writer.Metadata.TablesHeap;
+					var row = tables.ModuleTable[1];
+					Assert.Equal(2U, tables.ModuleTable.Create(new RawModuleRow(0, row.Name, row.Mvid, 0, 0)));
+					uint rid = Enumerable.Range(1, tables.TypeRefTable.Rows).Select(a => (uint)a).Single(a => tables.TypeRefTable[a].ResolutionScope == 1 << 2);
+					tables.TypeRefTable[rid] = new RawTypeRefRow(2 << 2, tables.TypeRefTable[rid].Name, tables.TypeRefTable[rid].Namespace);
+				};
+				var stream = new MemoryStream();
+				original.Write(stream, options);
+				image = stream.ToArray();
+			}
+			Assert.Equal(42, AssemblyRunner.RunEntryPoint(image));
+
+			using var module = ModuleDefMD.Load(image, ModuleDef.CreateModuleContext());
+			Assert.Equal(2U, module.TablesStream.ModuleTable.Rows);
+			// It's another object if the row is needed and not the scope
+			Assert.NotSame(module, module.ResolveModule(2));
+			var typeRef = module.GetTypeRefs().Single(a => a.Name == "Target");
+			Assert.Equal(2U << 2, module.TablesStream.TryReadTypeRefRow(typeRef.Rid, out var typeRefRow) ? typeRefRow.ResolutionScope : 0);
+			Assert.Same(module, typeRef.ResolutionScope);
+			var target = module.Find("Target", isReflectionName: true);
+			Assert.Same(target, typeRef.Resolve());
+			Assert.Same(target!.FindMethod("Get"), module.EntryPoint!.Body!.Instructions.Select(a => a.Operand).OfType<MemberRef>().Single().ResolveMethod());
+
+			// They failed: "must be referenced with a ModuleRef"
+			foreach (var flags in new[] { default, MetadataFlags.PreserveAll }) {
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.Flags |= flags;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				CheckWrittenFile(stream.ToArray());
+
+				var nativeOptions = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				nativeOptions.MetadataOptions.Flags |= flags;
+				stream = new MemoryStream();
+				module.NativeWrite(stream, nativeOptions);
+				CheckWrittenFile(stream.ToArray());
+			}
+
+			static void CheckWrittenFile(byte[] file) {
+				Assert.Equal(42, AssemblyRunner.RunEntryPoint(file));
+				using var written = ModuleDefMD.Load(file);
+				Assert.Equal(1U, written.TablesStream.ModuleTable.Rows);
+				Assert.Same(written, written.GetTypeRefs().Single(a => a.Name == "Target").ResolutionScope);
 			}
 		}
 
