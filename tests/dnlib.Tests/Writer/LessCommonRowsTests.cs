@@ -132,13 +132,12 @@ namespace dnlib.Tests.Writer {
 		}
 
 		// The data of a read field whose type has no known size (a struct with a field of a type that can't be resolved)
-		// can't be read, so InitialValue is null. The writer copies all data up to the next known address: without the
-		// FieldRVA row, the runtime wouldn't load the type. .NET Framework's reference assembly ISymWrapper.dll has such
-		// fields. The native writer keeps the RVA and the data.
+		// can't be read, so InitialValue is null. That's a warning and not an error: the rest of the module can be used.
+		// .NET Framework's reference assembly ISymWrapper.dll has such fields. The native writer keeps the RVA and the data.
 		[Theory]
 		[InlineData(false)]
 		[InlineData(true)]
-		public void TheDataOfAReadFieldWhoseSizeIsNotKnownIsWritten(bool nativeWrite) {
+		public void AReadFieldWhoseDataCanNotBeReadIsWrittenWithoutAnRva(bool nativeWrite) {
 			var created = new CreatedModule();
 			var module = created.Module;
 			var dataType = new TypeDefUser("Ns", "Data", module.CorLibTypes.GetTypeRef("System", "ValueType")) {
@@ -150,7 +149,7 @@ namespace dnlib.Tests.Writer {
 			var field = created.AddField("Field", new ValueTypeSig(dataType));
 			field.InitialValue = [1, 2, 3, 4, 5, 6, 7, 8];
 			field.HasFieldRVA = true;
-			// The next known address
+			// It's still written
 			var nextField = created.AddField("NextField", module.CorLibTypes.Int64);
 			nextField.InitialValue = [9, 10, 11, 12, 13, 14, 15, 16];
 			nextField.HasFieldRVA = true;
@@ -170,14 +169,7 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, written.Metadata.PEImage.CreateReader(writtenField.RVA).ReadBytes(8));
 			}
 			else {
-				var logger = new CollectingLogger();
-				read.Write(stream, new ModuleWriterOptions(read) { Logger = logger });
-				Assert.Contains("the size of its type is unknown", Assert.Single(logger.Messages), StringComparison.Ordinal);
-				using var written = ModuleDefMD.Load(stream.ToArray());
-				var type = CreatedModule.GetType(written);
-				Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, written.ReadDataAt(type.FindField("Field")!.RVA, 8));
-				Assert.Equal(nextField.InitialValue, type.FindField("NextField")!.InitialValue);
-				Assert.Equal((uint)original.Length, (uint)stream.Length);
+				VerifyFieldIsWrittenWithoutAnRva(read);
 
 				// There's no data
 				var patcher = new MetadataPatcher(original.ToArray());
@@ -206,92 +198,10 @@ namespace dnlib.Tests.Writer {
 				Assert.Contains("has an RVA but no initial value", message, StringComparison.Ordinal);
 				using var written = ModuleDefMD.Load(stream.ToArray());
 				Assert.Equal(1U, written.TablesStream.FieldRVATable.Rows);
-				Assert.Equal((dnlib.PE.RVA)0, CreatedModule.GetType(written).FindField("Field")!.RVA);
+				var type = CreatedModule.GetType(written);
+				Assert.Equal((dnlib.PE.RVA)0, type.FindField("Field")!.RVA);
+				Assert.Equal(CreatedModule.GetType(module).FindField("NextField")!.InitialValue, type.FindField("NextField")!.InitialValue);
 			}
-		}
-
-		static byte[] CreateModuleWithAMissingType(byte[] data, int fieldCount = 1) {
-			var created = new CreatedModule();
-			var module = created.Module;
-			var missing = new ValueTypeSig(new TypeRefUser(module, "Ns", "Missing", new AssemblyRefUser("Missing")));
-			for (int i = 0; i < fieldCount; i++) {
-				var field = created.AddField("Field" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), missing);
-				field.InitialValue = data;
-				field.HasFieldRVA = true;
-			}
-			var stream = new MemoryStream();
-			module.Write(stream);
-			return stream.ToArray();
-		}
-
-		// The address in the security directory is a file offset. Here it's also the address of a byte of the field.
-		[Theory]
-		[InlineData(false)]
-		[InlineData(true)]
-		public void DataOfUnknownSizeInAFileWithACertificate(bool hasCertificate) {
-			var data = Enumerable.Range(0, 0x6000).Select(a => (byte)(a * 7)).ToArray();
-			var image = CreateModuleWithAMissingType(data);
-			if (hasCertificate) {
-				int offset = (image.Length + 7) & ~7;
-				uint directoryOffset, fieldRva = GetFieldRva(image);
-				using (var module = ModuleDefMD.Load(image))
-					directoryOffset = (uint)module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[4].StartOffset;
-				Assert.InRange((uint)offset, fieldRva + 1, fieldRva + (uint)data.Length - 1);
-				Array.Resize(ref image, offset + 0x100);
-				LittleEndian.GetBytes(offset).CopyTo(image, (int)directoryOffset);
-				LittleEndian.GetBytes(0x100).CopyTo(image, (int)directoryOffset + 4);
-			}
-
-			using var read = ModuleDefMD.Load(image);
-			var stream = new MemoryStream();
-			read.Write(stream);
-			using var written = ModuleDefMD.Load(stream.ToArray());
-			Assert.Equal(data, written.ReadDataAt(CreatedModule.GetType(written).FindField("Field0")!.RVA, data.Length));
-		}
-
-		// The size is unknown when InitialValue is read, but the type can be resolved when the module is written
-		[Fact]
-		public void DataIsReadAgainIfTheTypeCanBeResolvedLater() {
-			using var read = ModuleDefMD.Load(CreateModuleWithAMissingType([1, 2, 3, 4]));
-			var field = CreatedModule.GetType(read).FindField("Field0")!;
-			Assert.Null(field.InitialValue);
-
-			var other = new ModuleDefUser("Missing.dll") { Kind = ModuleKind.Dll };
-			var assembly = new AssemblyDefUser("Missing", new Version(0, 0, 0, 0));
-			assembly.Modules.Add(other);
-			var type = new TypeDefUser("Ns", "Missing", other.CorLibTypes.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.SequentialLayout };
-			type.Fields.Add(new FieldDefUser("Field", new FieldSig(other.CorLibTypes.Int32), FieldAttributes.Public));
-			other.Types.Add(type);
-			var resolver = new AssemblyResolver();
-			Assert.True(resolver.AddToCache(assembly));
-			read.Context = new ModuleContext(resolver);
-			Assert.Equal(4U, field.GetFieldSize());
-			var stream = new MemoryStream();
-			read.Write(stream);
-
-			using var written = ModuleDefMD.Load(stream.ToArray());
-			Assert.Equal(new byte[] { 1, 2, 3, 4 }, written.ReadDataAt(CreatedModule.GetType(written).FindField("Field0")!.RVA, 4));
-		}
-
-		// The data was copied for each field
-		[Fact]
-		public void FieldsOfUnknownSizeShareTheirData() {
-			const int fieldCount = 300, size = 1000000;
-			var image = CreateModuleWithAMissingType(new byte[size], fieldCount);
-			// Data in a writable section isn't merged by its content
-			using (var module = ModuleDefMD.Load(image)) {
-				var section = module.Metadata.PEImage.ImageSectionHeaders[0];
-				int offset = (int)section.EndOffset - 4;
-				LittleEndian.GetBytes(section.Characteristics | 0x80000000).CopyTo(image, offset);
-			}
-
-			using var read = ModuleDefMD.Load(image);
-			var stream = new MemoryStream();
-			read.Write(stream);
-			Assert.InRange(stream.Length, size, size * 2);
-			using var written = ModuleDefMD.Load(stream.ToArray());
-			Assert.Equal((uint)fieldCount, written.TablesStream.FieldRVATable.Rows);
-			Assert.Single(CreatedModule.GetType(written).Fields.Select(a => a.RVA).Distinct());
 		}
 
 		sealed class CollectingLogger : ILogger {

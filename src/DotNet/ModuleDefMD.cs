@@ -2585,57 +2585,6 @@ namespace dnlib.DotNet {
 		// the same time: many rows of a tiny file can reference the same 16 MB of zeros, so the total size is limited.
 		internal byte[]? ReadDataAtOnce(RVA rva, int size) => ReadDataAt(rva, size, isReadOnce: true);
 
-		// Reads the data of a field whose size isn't known: everything up to the next thing with a known address or the end
-		// of the section's data
-		internal byte[]? ReadDataUpToNextItem(RVA rva) {
-			if ((Metadata.PEImage as PEImage)?.ToImageSectionHeader(rva) is not { } section)
-				return null;
-			ulong start = (uint)rva;
-			ulong end = (ulong)(uint)section.VirtualAddress + Math.Min(section.SizeOfRawData, section.LoadedVirtualSize);
-			// The rest of the section is zeros. A Webcil file has no zeros, but the runtimes can use data after the virtual size.
-			if (start >= end)
-				end = (ulong)(uint)section.VirtualAddress + (Metadata.PEImage is PEImage { IsWebcil: true } ? section.SizeOfRawData : section.LoadedVirtualSize);
-			var rvas = itemRvas ??= GetItemRvas();
-			int index = Array.BinarySearch(rvas, (uint)rva);
-			// Several things can have the same address
-			for (index = index < 0 ? ~index : index; index < rvas.Length; index++) {
-				if (rvas[index] > start) {
-					end = Math.Min(end, rvas[index]);
-					break;
-				}
-			}
-			return start < end && end - start < int.MaxValue ? ReadDataAtOnce(rva, (int)(end - start)) : null;
-		}
-		volatile uint[]? itemRvas;
-
-		// Gets the sorted addresses of the data of the fields, the method bodies and the data directories
-		uint[] GetItemRvas() {
-			var rvas = new List<uint>();
-			for (uint rid = 1; rid <= TablesStream.FieldRVATable.Rows; rid++) {
-				if (TablesStream.TryReadFieldRVARow(rid, out var fieldRow))
-					rvas.Add(fieldRow.RVA);
-			}
-			for (uint rid = 1; rid <= TablesStream.MethodTable.Rows; rid++) {
-				if (TablesStream.TryReadMethodRow(rid, out var methodRow))
-					rvas.Add(methodRow.RVA);
-			}
-			var directories = Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories;
-			for (int i = 0; i < directories.Length; i++) {
-				// The address of the certificates is a file offset
-				const int securityDirectory = 4;
-				if (i != securityDirectory && directories[i].Size != 0)
-					rvas.Add((uint)directories[i].VirtualAddress);
-			}
-			var header = Metadata.ImageCor20Header;
-			foreach (var directory in new[] { header.Metadata, header.Resources, header.StrongNameSignature, header.CodeManagerTable, header.VTableFixups, header.ExportAddressTableJumps, header.ManagedNativeHeader }) {
-				if (directory.Size != 0)
-					rvas.Add((uint)directory.VirtualAddress);
-			}
-			var result = rvas.ToArray();
-			Array.Sort(result);
-			return result;
-		}
-
 		// Returns false if too much data that isn't in the file has been read. Call it when nothing else can fail: the size
 		// is added to the total size.
 		bool CanAllocateZeroFilledData(ulong size, bool isReadOnce) {

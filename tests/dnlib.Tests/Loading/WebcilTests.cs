@@ -859,7 +859,6 @@ public static class Program {
 					Assert.Null(module.ReadDataAt((RVA)end - 4, 5));
 					Assert.Null(module.ReadDataAt((RVA)end, 1));
 					Assert.Null(module.ReadDataAt(0, 1));
-					Assert.Null(module.ReadDataUpToNextItem((RVA)end));
 				}
 				// The code of a method ends after the end of the file
 				using (var module = ModuleDefMD.Load(original)) {
@@ -887,7 +886,7 @@ public static class Program {
 					CheckSmallModule(payload);
 					using var module = ModuleDefMD.Load(payload);
 					var field = module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA);
-					Assert.Equal((byte)1, module.ReadDataUpToNextItem(field.RVA)![0]);
+					Assert.Equal((byte)1, field.InitialValue![0]);
 					// The CLR doesn't, and Mono can't load a file with 3 segments
 					Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(CreateSegments(PassiveSegment(sizeData), PassiveSegment(sizeData), PassiveSegment(payload))));
 				}

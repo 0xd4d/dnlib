@@ -524,8 +524,6 @@ namespace dnlib.DotNet.Writer {
 		bool addingCustomAttributes;
 		Queue<PendingCustomAttributes>? pendingCustomAttributes;
 		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = [];
-		// The data of the module's fields whose size isn't known. The key is the original address.
-		readonly Dictionary<RVA, ByteArrayChunk> copiedFieldData = [];
 		readonly Rows<PdbDocument> pdbDocumentInfos = new();
 		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new();
 		readonly Rows<PdbLocal> localVariableInfos = new();
@@ -3281,45 +3279,17 @@ namespace dnlib.DotNet.Writer {
 					fieldRVAInfos.Add(field, new RawFieldRVARow(0, GetRid(field)));
 					return;
 				}
-				ByteArrayChunk? sharedData = null;
-				RVA copiedDataRva = 0;
 				if (ivBytes is null) {
-					if (!field.HasFieldRVA || field.RVA == 0)
-						return;
-					// A read field's data is null if the size of its type is unknown (eg. .NET Framework's reference
-					// assemblies CustomMarshalers.dll and ISymWrapper.dll have no TypeDefs for the types of their
-					// fields) or if its RVA is invalid. Writing no FieldRVA row would lose the data and the runtime
-					// wouldn't load the type.
-					var readField = field as FieldDefMD;
-					if (readField?.HasDataOfUnknownSize(out var dataRva) == true) {
-						// Fields can share the data, don't copy it for each of them
-						if (readField.ReaderModule == module && copiedFieldData.TryGetValue(dataRva, out sharedData))
-							ivBytes = sharedData.Data;
-						else
-							ivBytes = readField.ReadDataOfUnknownSize();
-						if (ivBytes is not null)
-							Warning("Field '{0}' (0x{1:X8}) has data but the size of its type is unknown. {2} bytes were copied: all data up to the next known address.", field, field.MDToken.Raw, ivBytes.Length);
-						copiedDataRva = dataRva;
-					}
-					else
-						ivBytes = readField?.ReadInitialValueAgain();
-					if (ivBytes is null) {
-						// Not an error: the rest of the module can be used
-						Warning("Field '{0}' (0x{1:X8}) has an RVA but no initial value, so it's written without an RVA: its value was set to null, the size of its type is unknown or its RVA is invalid. The runtime can't load its type. Set its InitialValue or clear HasFieldRVA.", field, field.MDToken.Raw);
-						return;
-					}
-				}
-				else {
-					// Else CanKeepFieldRVA() has checked it
-					if (!isKeptData)
-						VerifyInitialValue(field, ivBytes, Error);
-				}
-				uint rid = GetRid(field);
-				if (sharedData is not null) {
-					fieldToInitialValue[field] = sharedData;
-					fieldRVAInfos.Add(field, new RawFieldRVARow(0, rid));
+					// Not an error: the rest of the module can be used. The types can also be missing in the original file, eg. .NET
+					// Framework's reference assemblies CustomMarshalers.dll and ISymWrapper.dll.
+					if (field.HasFieldRVA && field.RVA != 0)
+						Warning("Field '{0}' (0x{1:X8}) has an RVA but no initial value, so it's written without an RVA: its value was set to null, the size of its type is unknown (eg. the type can't be resolved) or its RVA is invalid. The runtime can't load its type. Set its InitialValue or clear HasFieldRVA.", field, field.MDToken.Raw);
 					return;
 				}
+				// Else CanKeepFieldRVA() has checked it
+				if (!isKeptData)
+					VerifyInitialValue(field, ivBytes, Error);
+				uint rid = GetRid(field);
 
 				uint alignment = Math.Max(ModuleWriterBase.DEFAULT_CONSTANTS_ALIGNMENT, field.GetDataAlignment());
 				var iv = new ByteArrayChunk(ivBytes, alignment);
@@ -3337,8 +3307,6 @@ namespace dnlib.DotNet.Writer {
 				else
 					iv = constants.Add(iv, alignment);
 				fieldToInitialValue[field] = iv;
-				if (copiedDataRva != 0 && ((FieldDefMD)field).ReaderModule == module)
-					copiedFieldData[copiedDataRva] = iv;
 				var row = new RawFieldRVARow(0, rid);
 				fieldRVAInfos.Add(field, row);
 			}
