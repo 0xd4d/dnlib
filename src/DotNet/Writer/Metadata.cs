@@ -4112,6 +4112,8 @@ namespace dnlib.DotNet.Writer {
 						blobHeap.Add(caBlob));
 			if (hasUnusedAttributeError)
 				return;
+			if (ca.HasOldEnumValue)
+				Warning("Custom attribute '{0}' of row 0x{1:X8} has the value of an enum whose type was changed, but the attribute can't be converted to the new type. The original data is written: it's another value or invalid.", ca.TypeFullName, token.Raw);
 			customAttributeInfos.Add(ca, row);
 		}
 

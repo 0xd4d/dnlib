@@ -249,6 +249,10 @@ namespace dnlib.DotNet {
 		// name now
 		TypeDefMD? removedEnum;
 		TypeSig? removedEnumReplacement;
+		// true if the blob has the value of an enum whose type was changed: it can't be written again
+		bool hasOldEnumValue;
+		// true if such a value can't be converted to the new type
+		bool isInvalidEnumValue;
 
 		/// <summary>
 		/// Reads a custom attribute
@@ -289,7 +293,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		readonly CustomAttribute CreateRaw(ICustomAttributeType? ctor) => new(ctor, GetRawBlob());
+		readonly CustomAttribute CreateRaw(ICustomAttributeType? ctor) => new(ctor, GetRawBlob()) { HasOldEnumValue = hasOldEnumValue };
 
 		/// <summary>
 		/// Reads a custom attribute
@@ -452,7 +456,7 @@ namespace dnlib.DotNet {
 				try {
 					namedArgs = ReadNamedArguments(numNamedArgs);
 				}
-				catch (Exception ex) when (ex is CABlobParserException or IOException) {
+				catch (Exception ex) when (ex is CABlobParserException or IOException && !isInvalidEnumValue) {
 					reader.Position = namedArgsPosition;
 					verifyReadAllBytes = oldVerifyReadAllBytes;
 					namedArgs = [];
@@ -719,28 +723,58 @@ namespace dnlib.DotNet {
 			var underlyingType = GetEnumUnderlyingType(typeDef);
 			if (isOriginalData && underlyingType is not null) {
 				// The value was written with the underlying type that the enum had then. If that's not its type anymore, the
-				// value gets the new type, or the blob is kept if the value doesn't fit.
+				// value gets the new type, or the blob is kept if the value can't be converted.
 				var origEnum = (object?)type == removedEnumReplacement ? removedEnum : typeDef as TypeDefMD;
 				var origType = origEnum?.GetOriginalEnumElementType() ?? ElementType.End;
 				if (origType != ElementType.End && origType != underlyingType.ElementType) {
-					var origValue = ReadValue((SerializationType)origType, null, out _);
-					return ConvertEnumValue(origValue, underlyingType.ElementType) ?? throw new CABlobParserException("The enum's type was changed and the value doesn't fit");
+					hasOldEnumValue = true;
+					// The byte of a Boolean can have any value
+					var origValue = ReadValue(origType == ElementType.Boolean ? SerializationType.U1 : (SerializationType)origType, null, out _);
+					if (ConvertEnumValue(origValue, underlyingType.ElementType) is { } newValue)
+						return newValue;
+					isInvalidEnumValue = true;
+					throw new CABlobParserException("The enum's type was changed and the value can't be converted");
 				}
 			}
 			return ReadEnumValue(underlyingType);
 		}
 
-		// Returns null if it isn't an integer or if it doesn't fit
-		static object? ConvertEnumValue(object? value, ElementType type) {
-			decimal number;
+		// Returns null if the new type can't have exactly the same value. The CLR also allows enums with the types Boolean, Char,
+		// R4 and R8. A Boolean is 0 or 1.
+		internal static object? ConvertEnumValue(object? value, ElementType type) {
+			// The value if it's an integer, and the value if a double can have it
+			decimal? integer;
+			double? real;
 			switch (value) {
+			case float or double:
+				real = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+				integer = ToInteger(real.Value);
+				break;
+			case char c:
+				return ConvertEnumValue((ushort)c, type);
 			case sbyte or byte or short or ushort or int or uint or long or ulong:
-				number = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+				integer = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+				real = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+				if (ToInteger(real.Value) != integer)
+					real = null;
 				break;
 			default:
 				return null;
 			}
+
+			if (type == ElementType.R8)
+				return real;
+			if (type == ElementType.R4) {
+				if (real is not double d)
+					return null;
+				float f = (float)d;
+				return f == d || double.IsNaN(d) ? f : null;
+			}
+			if (integer is not decimal number)
+				return null;
 			return type switch {
+				ElementType.Boolean when number is 0 or 1 => number == 1,
+				ElementType.Char when number is >= char.MinValue and <= char.MaxValue => (char)(ushort)number,
 				ElementType.I1 when number is >= sbyte.MinValue and <= sbyte.MaxValue => (sbyte)number,
 				ElementType.U1 when number is >= byte.MinValue and <= byte.MaxValue => (byte)number,
 				ElementType.I2 when number is >= short.MinValue and <= short.MaxValue => (short)number,
@@ -751,6 +785,15 @@ namespace dnlib.DotNet {
 				ElementType.U8 when number is >= ulong.MinValue and <= ulong.MaxValue => (ulong)number,
 				_ => (object?)null,
 			};
+		}
+
+		// Returns null if it isn't an integer that fits in 64 bits. The conversion from double to decimal isn't used: it rounds
+		// the value to 15 digits.
+		static decimal? ToInteger(double value) {
+			const double minInt64 = -9223372036854775808.0, maxUInt64 = 18446744073709551616.0;
+			if (!(value >= minInt64 && value < maxUInt64) || Math.Floor(value) != value)
+				return null;
+			return value < 0 ? (long)value : (ulong)value;
 		}
 
 		object? ReadEnumValue(TypeSig? underlyingType) {

@@ -102,6 +102,11 @@ namespace dnlib.DotNet {
 		public byte[]? RawData => rawData;
 
 		/// <summary>
+		/// <c>true</c> if <see cref="RawData"/> has the value of an enum whose type was changed after the module was loaded
+		/// </summary>
+		internal bool HasOldEnumValue { get; set; }
+
+		/// <summary>
 		/// Gets all constructor arguments
 		/// </summary>
 		public IList<CAArgument> ConstructorArguments { get; }

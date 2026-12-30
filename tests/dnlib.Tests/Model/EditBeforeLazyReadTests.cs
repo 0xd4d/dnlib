@@ -272,10 +272,158 @@ namespace N {
 		public void TheTypeOfAnEnumCanBeChangedToATypeThatIsTooSmall() {
 			using var module = ModuleDefMD.Load(image);
 			Find(module, "N.E").Fields.Single(a => !a.IsStatic).FieldType = module.CorLibTypes.SByte;
-			using var written = ModuleDefMD.Load(Write(module));
+			// The new value of BigEnum isn't 200
+			using var written = WriteWithWarningsAndRead(module, warnings: 1);
 			Assert.Equal((sbyte)2, GetValue(module, "Enum"));
 			Assert.Equal([1, 0, 200, 0, 0], Find(module, "N.User").FindField("BigEnum")!.CustomAttributes[0].RawData);
 			Assert.Equal((sbyte)2, GetValue(written, "BoxedEnum"));
+		}
+
+		static object?[][] GetEnumConversions() => [
+			// The old value and the new value. It's the type if the value can't be converted to it.
+			[(byte)1, true], [0L, false], [1f, true], [2, ElementType.Boolean], [0.5, ElementType.Boolean], [double.NaN, ElementType.Boolean],
+			[(byte)0, false], [true, 1], [false, 0UL], [true, 1f], [true, '\x0001'],
+			['a', (byte)97], ['a', 97L], ['a', 97f], ['\uFFFF', (ushort)0xFFFF], ['\uFFFF', ElementType.I2], ['\x0002', ElementType.Boolean],
+			[97, 'a'], [97.0, 'a'], [-1, ElementType.Char], [0x10000, ElementType.Char],
+			[200, ElementType.I1], [(short)-1, ElementType.U8], [ulong.MaxValue, ElementType.I8],
+			// The biggest integer without gaps
+			[1 << 24, (float)(1 << 24)], [(1 << 24) + 1, ElementType.R4], [(1 << 24) + 1, (double)((1 << 24) + 1)],
+			[1L << 53, (double)(1L << 53)], [(1L << 53) + 1, ElementType.R8], [-(1L << 53) - 1, ElementType.R8], [(1L << 53) + 1, ElementType.R4],
+			[long.MinValue, (double)long.MinValue], [long.MinValue, (float)long.MinValue], [long.MaxValue, ElementType.R8], [ulong.MaxValue, ElementType.R8], [ulong.MaxValue, ElementType.R4],
+			[1UL << 63, (double)(1UL << 63)],
+			[(double)long.MinValue, long.MinValue], [(double)(1UL << 63), ElementType.I8], [(double)(1UL << 63), 1UL << 63], [18446744073709551616.0, ElementType.U8],
+			// It has more digits than a decimal gets from a double
+			[1234567890123456789.0, 1234567890123456768L],
+			[-3f, (sbyte)-3], [-3.0, ElementType.U4], [2.5f, ElementType.I4], [256.0, ElementType.U1], [255.0, (byte)255],
+			[1.5f, 1.5], [1.5, 1.5f], [0.1, ElementType.R4], [0.1f, (double)0.1f], [1e300, ElementType.R4], [1e300, ElementType.I8], [-1e300, ElementType.U8],
+			[double.NaN, float.NaN], [float.NaN, double.NaN], [double.NaN, ElementType.I4],
+			[double.PositiveInfinity, float.PositiveInfinity], [float.NegativeInfinity, double.NegativeInfinity], [double.PositiveInfinity, ElementType.I8], [float.NegativeInfinity, ElementType.U8],
+		];
+
+		static ElementType GetElementType(object value) => value switch {
+			ElementType type => type,
+			bool => ElementType.Boolean,
+			char => ElementType.Char,
+			sbyte => ElementType.I1,
+			byte => ElementType.U1,
+			short => ElementType.I2,
+			ushort => ElementType.U2,
+			int => ElementType.I4,
+			uint => ElementType.U4,
+			long => ElementType.I8,
+			ulong => ElementType.U8,
+			float => ElementType.R4,
+			double => ElementType.R8,
+			_ => throw new ArgumentOutOfRangeException(nameof(value)),
+		};
+
+		static void SetEnumType(ModuleDef module, ElementType type) =>
+			Find(module, "N.E").Fields.Single(a => !a.IsStatic).FieldType = type switch {
+				ElementType.Boolean => module.CorLibTypes.Boolean,
+				ElementType.Char => module.CorLibTypes.Char,
+				ElementType.I1 => module.CorLibTypes.SByte,
+				ElementType.U1 => module.CorLibTypes.Byte,
+				ElementType.I2 => module.CorLibTypes.Int16,
+				ElementType.U2 => module.CorLibTypes.UInt16,
+				ElementType.I4 => module.CorLibTypes.Int32,
+				ElementType.U4 => module.CorLibTypes.UInt32,
+				ElementType.I8 => module.CorLibTypes.Int64,
+				ElementType.U8 => module.CorLibTypes.UInt64,
+				ElementType.R4 => module.CorLibTypes.Single,
+				_ => module.CorLibTypes.Double,
+			};
+
+		// C# only allows integers but the CLR also allows Boolean, Char, R4 and R8
+		[Fact]
+		public void TheValueOfAnEnumIsConvertedIfItsTypeIsChanged() {
+			foreach (var info in GetEnumConversions()) {
+				object oldValue = info[0]!, newValue = info[1]!;
+				byte[] original;
+				using (var module = ModuleDefMD.Load(image)) {
+					module.LoadEverything();
+					SetEnumType(module, GetElementType(oldValue));
+					foreach (var name in new[] { "Enum", "BoxedEnum", "BigEnum" }) {
+						var args = Find(module, "N.User").FindField(name)!.CustomAttributes[0].ConstructorArguments;
+						args[0] = args[0].Value is CAArgument boxed ? new CAArgument(args[0].Type, new CAArgument(boxed.Type, oldValue)) : new CAArgument(args[0].Type, oldValue);
+					}
+					original = Write(module);
+				}
+
+				using var changed = ModuleDefMD.Load(original);
+				SetEnumType(changed, GetElementType(newValue));
+				bool isConverted = newValue is not ElementType;
+				using var written = WriteWithWarningsAndRead(changed, isConverted ? 0 : 3);
+				foreach (var name in new[] { "Enum", "BoxedEnum" }) {
+					var ca = Find(changed, "N.User").FindField(name)!.CustomAttributes[0];
+					Assert.True(ca.IsRawBlob == !isConverted, $"{oldValue.GetType()} {oldValue} -> {GetElementType(newValue)}");
+					if (isConverted) {
+						Assert.Equal(newValue, GetValue(changed, name));
+						Assert.Equal(newValue, GetValue(written, name));
+					}
+				}
+			}
+		}
+
+		// data: the new value of the attribute of N.User.Enum
+		static byte[] CreateImage(byte[] data, Action<ModuleDefMD, MemberRefUser> edit) {
+			using var module = ModuleDefMD.Load(image);
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void), Find(module, "A"));
+			edit(module, ctor);
+			var field = Find(module, "N.User").FindField("Enum")!;
+			field.CustomAttributes.Clear();
+			field.CustomAttributes.Add(new CustomAttribute(ctor, data));
+			return Write(module);
+		}
+
+		// The enum value can be converted, but another argument can't be read, so the attribute can't be converted
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AnAttributeThatCanNotBeReadHasTheOldEnumValue(bool changeType) {
+			byte[] data = [1, 0, 2, 7, 0, 0];
+			using var module = ModuleDefMD.Load(CreateImage(data, (m, ctor) => {
+				ctor.MethodSig!.Params.Add(Find(m, "N.E").ToTypeSig()!);
+				ctor.MethodSig!.Params.Add(new ValueTypeSig(new TypeRefUser(m, "X", "Unknown", new AssemblyRefUser("Missing"))));
+			}));
+			if (changeType)
+				SetEnumType(module, ElementType.I4);
+			using var written = WriteWithWarningsAndRead(module, changeType ? 1 : 0);
+			Assert.Equal(data, Find(module, "N.User").FindField("Enum")!.CustomAttributes[0].RawData);
+			Assert.Equal(data, Find(written, "N.User").FindField("Enum")!.CustomAttributes[0].RawData);
+		}
+
+		// If there are more than 0x7FFF named arguments and they can't be read, there are none, but not if it's because of the enum
+		[Theory]
+		[InlineData(ElementType.I1, true)]
+		[InlineData(ElementType.I4, false)]
+		public void ManyNamedArgumentsWithAnOldEnumValue(ElementType type, bool isRaw) {
+			byte[] data = [1, 0, 0x00, 0x80, 0x53, 0x55, 3, (byte)'N', (byte)'.', (byte)'E', 1, (byte)'F', 200, .. new byte[0x8000 * 4]];
+			using var module = ModuleDefMD.Load(CreateImage(data, (m, ctor) => { }));
+			SetEnumType(module, type);
+			// The attribute of BigEnum has the value 200 too
+			using var written = WriteWithWarningsAndRead(module, isRaw ? 2 : 0);
+			var ca = Find(module, "N.User").FindField("Enum")!.CustomAttributes[0];
+			Assert.Equal(isRaw, ca.IsRawBlob);
+			Assert.Empty(ca.NamedArguments);
+		}
+
+		// The byte of a Boolean can have any value, and .NET returns it if it's the value of an enum
+		[Fact]
+		public void TheByteOfABooleanEnumIsNotChanged() {
+			byte[] original;
+			using (var module = ModuleDefMD.Load(image)) {
+				SetEnumType(module, ElementType.Boolean);
+				original = Write(module);
+			}
+			using (var module = ModuleDefMD.Load(original)) {
+				// It couldn't be converted, so it still has the original byte
+				var ca = Find(module, "N.User").FindField("BigEnum")!.CustomAttributes[0];
+				Assert.True((bool)ca.ConstructorArguments[0].Value!);
+			}
+			using var changed = ModuleDefMD.Load(original);
+			SetEnumType(changed, ElementType.I4);
+			Assert.Equal(200, GetValue(changed, "BigEnum"));
+			Assert.Equal(2, GetValue(changed, "BoxedEnum"));
 		}
 
 		[Fact]
