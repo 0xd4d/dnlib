@@ -3876,6 +3876,7 @@ namespace dnlib.DotNet
     public enum SignatureAlgorithm : uint
     {
         CALG_RSA_SIGN = 9216u,
+        CALG_RSA_KEYX = 41984u,
     }
     public sealed class SignatureEqualityComparer : System.Collections.Generic.IEqualityComparer<dnlib.DotNet.CallingConventionSig>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.FieldSig>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.GenericInstMethodSig>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.LocalSig>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.MethodBaseSig>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.MethodSig>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.PropertySig>
     {
@@ -6936,13 +6937,20 @@ namespace dnlib.DotNet.Pdb
     public static class PdbDocumentConstants
     {
         public static readonly System.Guid DocumentTypeText;
+        public static readonly System.Guid HashMD5;
         public static readonly System.Guid HashSHA1;
         public static readonly System.Guid HashSHA256;
         public static readonly System.Guid HashSHA384;
         public static readonly System.Guid HashSHA512;
+        public static readonly System.Guid LanguageC;
         public static readonly System.Guid LanguageCPlusPlus;
         public static readonly System.Guid LanguageCSharp;
+        public static readonly System.Guid LanguageCobol;
         public static readonly System.Guid LanguageFSharp;
+        public static readonly System.Guid LanguageIL;
+        public static readonly System.Guid LanguageJScript;
+        public static readonly System.Guid LanguageJava;
+        public static readonly System.Guid LanguagePascal;
         public static readonly System.Guid LanguageVendorMicrosoft;
         public static readonly System.Guid LanguageVisualBasic;
     }
