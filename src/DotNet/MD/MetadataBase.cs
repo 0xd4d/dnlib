@@ -67,6 +67,8 @@ namespace dnlib.DotNet.MD {
 		public override bool IsStandalonePortablePdb => isStandalonePortablePdb;
 		/// <summary><c>true</c> if this is standalone Portable PDB metadata</summary>
 		protected readonly bool isStandalonePortablePdb;
+		/// <summary>The runtime whose rules are used to read the metadata</summary>
+		private protected readonly CLRRuntimeReaderKind runtime;
 
 		uint[]? fieldRidToTypeDefRid;
 		uint[]? methodRidToTypeDefRid;
@@ -220,12 +222,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="peImage">The PE image</param>
 		/// <param name="cor20Header">The .NET header</param>
 		/// <param name="mdHeader">The MD header</param>
-		protected MetadataBase(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader) {
+		/// <param name="runtime">The runtime whose rules are used to read the metadata</param>
+		protected MetadataBase(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader, CLRRuntimeReaderKind runtime) {
 			try {
 				allStreams = [];
 				this.peImage = peImage;
 				this.cor20Header = cor20Header;
 				this.mdHeader = mdHeader;
+				this.runtime = runtime;
 				isStandalonePortablePdb = false;
 			}
 			catch {
@@ -234,12 +238,13 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal MetadataBase(MetadataHeader mdHeader, bool isStandalonePortablePdb) {
+		internal MetadataBase(MetadataHeader mdHeader, bool isStandalonePortablePdb, CLRRuntimeReaderKind runtime) {
 			allStreams = [];
 			peImage = null;
 			cor20Header = null;
 			this.mdHeader = mdHeader;
 			this.isStandalonePortablePdb = isStandalonePortablePdb;
+			this.runtime = runtime;
 		}
 
 		/// <summary>
@@ -389,6 +394,7 @@ namespace dnlib.DotNet.MD {
 		}
 
 		public override RidList GetGenericParamConstraintRidList(uint genericParamRid) =>
+			runtime == CLRRuntimeReaderKind.Mono ? MonoGetGenericParamConstraintRidList(genericParamRid) :
 			FindAllRowsUnsorted(tablesStream.GenericParamConstraintTable, 0, genericParamRid);
 
 		/// <summary>
@@ -398,7 +404,7 @@ namespace dnlib.DotNet.MD {
 		/// See mono: metadata/metadata.c / get_constraints()
 		/// </summary>
 		/// <param name="genericParamRid"><c>GenericParam</c> rid</param>
-		protected RidList MonoGetGenericParamConstraintRidList(uint genericParamRid) {
+		RidList MonoGetGenericParamConstraintRidList(uint genericParamRid) {
 			if (monoConstraintSortedTable is null)
 				Interlocked.CompareExchange(ref monoConstraintSortedTable, new SortedTable(tablesStream, tablesStream.GenericParamConstraintTable, 0), null);
 			var list = monoConstraintSortedTable.FindAllRows(genericParamRid);
@@ -451,6 +457,11 @@ namespace dnlib.DotNet.MD {
 		public override uint GetNestedClassRid(uint typeDefRid) => FindRowUnsorted(tablesStream.NestedClassTable, 0, typeDefRid);
 
 		public override uint GetEventMapRid(uint typeDefRid) {
+			// Mono does a binary search in the EventMap and the PropertyMap table too. The CLR doesn't: it uses the
+			// first row of a type.
+			// See mono: metadata/metadata.c / mono_metadata_events_from_typedef(), mono_metadata_properties_from_typedef()
+			if (runtime == CLRRuntimeReaderKind.Mono)
+				return MonoBinarySearch(tablesStream.EventMapTable, 0, typeDefRid);
 			// The EventMap and PropertyMap tables can only be trusted to be sorted if it's
 			// an NGen image and it's the normal #- stream. The IsSorted bit must not be used
 			// to check whether the tables are sorted. See coreclr: md/inc/metamodel.h / IsVerified()
@@ -461,6 +472,8 @@ namespace dnlib.DotNet.MD {
 		}
 
 		public override uint GetPropertyMapRid(uint typeDefRid) {
+			if (runtime == CLRRuntimeReaderKind.Mono)
+				return MonoBinarySearch(tablesStream.PropertyMapTable, 0, typeDefRid);
 			// Always unsorted, see comment in GetEventMapRid() above
 			if (propertyMapSortedTable is null)
 				Interlocked.CompareExchange(ref propertyMapSortedTable, new SortedTable(tablesStream, tablesStream.PropertyMapTable, 0), null);

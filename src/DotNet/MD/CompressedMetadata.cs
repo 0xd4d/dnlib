@@ -10,18 +10,18 @@ namespace dnlib.DotNet.MD {
 	/// Used when a #~ stream is present in the metadata
 	/// </summary>
 	sealed class CompressedMetadata : MetadataBase {
-		readonly CLRRuntimeReaderKind runtime;
-
 		/// <inheritdoc/>
 		public override bool IsCompressed => true;
 
 		/// <inheritdoc/>
 		public CompressedMetadata(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader, CLRRuntimeReaderKind runtime)
-			: base(peImage, cor20Header, mdHeader) => this.runtime = runtime;
+			: base(peImage, cor20Header, mdHeader, runtime) {
+		}
 
 		/// <inheritdoc/>
 		internal CompressedMetadata(MetadataHeader mdHeader, bool isStandalonePortablePdb, CLRRuntimeReaderKind runtime)
-			: base(mdHeader, isStandalonePortablePdb) => this.runtime = runtime;
+			: base(mdHeader, isStandalonePortablePdb, runtime) {
+		}
 
 		/// <inheritdoc/>
 		protected override void InitializeInternal(DataReaderFactory mdReaderFactory, uint metadataBaseOffset) {
@@ -165,21 +165,6 @@ namespace dnlib.DotNet.MD {
 				endRid = lastRid;
 			return RidList.Create(startRid, endRid - startRid);
 		}
-
-		// Mono does a binary search in the EventMap and the PropertyMap table too. The CLR doesn't: it uses the
-		// first row of a type.
-		// See mono: metadata/metadata.c / mono_metadata_events_from_typedef(), mono_metadata_properties_from_typedef()
-		/// <inheritdoc/>
-		public override uint GetEventMapRid(uint typeDefRid) =>
-			runtime == CLRRuntimeReaderKind.Mono ? MonoBinarySearch(tablesStream.EventMapTable, 0, typeDefRid) : base.GetEventMapRid(typeDefRid);
-
-		/// <inheritdoc/>
-		public override uint GetPropertyMapRid(uint typeDefRid) =>
-			runtime == CLRRuntimeReaderKind.Mono ? MonoBinarySearch(tablesStream.PropertyMapTable, 0, typeDefRid) : base.GetPropertyMapRid(typeDefRid);
-
-		/// <inheritdoc/>
-		public override RidList GetGenericParamConstraintRidList(uint genericParamRid) =>
-			runtime == CLRRuntimeReaderKind.Mono ? MonoGetGenericParamConstraintRidList(genericParamRid) : base.GetGenericParamConstraintRidList(genericParamRid);
 
 		/// <inheritdoc/>
 		protected override uint FindRowUnsorted(MDTable tableSource, int keyColIndex, uint key) {
