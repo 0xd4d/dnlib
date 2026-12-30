@@ -4695,9 +4695,7 @@ namespace dnlib.DotNet.Writer {
 			var writer = bwctx.Writer;
 			outStream.SetLength(0);
 			outStream.Position = 0;
-			// Nothing is reported if it was read from a file and wasn't changed
-			LocalConstantSigBlobWriter.Write(this, this, writer, type, constant.Value,
-				constant.IsOriginal ? null : CreateConstantWarning(constant));
+			LocalConstantSigBlobWriter.Write(this, this, writer, type, constant.Value, CreateConstantWarning(constant), constant.IsOriginal);
 			var signature = outStream.ToArray();
 			Free(ref bwctx);
 

@@ -319,6 +319,12 @@ namespace dnlib.Tests.Pdb {
 			return new ValueTypeSig(type);
 		}
 
+		static TypeSig CreateStruct(ModuleDef module, string name) {
+			var type = new TypeDefUser("Ns", name, module.CorLibTypes.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+			module.Types.Add(type);
+			return new ValueTypeSig(type);
+		}
+
 		// The value of an enum constant is stored as its underlying type, followed by the enum type
 		[Fact]
 		public void ConstantsOfEnumsWithEveryUnderlyingType() {
@@ -484,9 +490,64 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The CLR allows enums with a floating point type, but the enum constants of a portable PDB can't have such a value
+		[Theory]
+		[InlineData(1.5f, false)]
+		[InlineData(1.5f, true)]
+		[InlineData(-2.5, false)]
+		[InlineData(-2.5, true)]
+		public void AFloatingPointEnumConstantHasTheTypeOfItsValue(object value, bool isOriginal) {
+			using var otherModule = new ModuleDefUser("Other.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Other", new Version(1, 0, 0, 0)).Modules.Add(otherModule);
+			using var module = DebugInfoSource.Load();
+			var assemblyResolver = new AssemblyResolver();
+			assemblyResolver.AddToCache(otherModule);
+			module.Context = new ModuleContext(assemblyResolver);
+			TypeSig GetPrimitive(ModuleDef m) => value is float ? m.CorLibTypes.Single : m.CorLibTypes.Double;
+			CreateEnum(otherModule, "OtherEnum", GetPrimitive(otherModule));
+			var otherEnum = new TypeRefUser(module, "Ns", "OtherEnum", new AssemblyRefUser(otherModule.Assembly!));
+			Assert.NotNull(otherEnum.Resolve());
+			var unknownEnum = new TypeRefUser(module, "Ns", "Unknown", new AssemblyRefUser("Missing"));
+			TypeSig[] types = [
+				CreateEnum(module, "Enum", GetPrimitive(module)),
+				new GenericInstSig((ValueTypeSig)CreateEnum(module, "GenericEnum", GetPrimitive(module)), module.CorLibTypes.Int32),
+				CreateEnum(module, "EnumOfUnknownEnum", new ValueTypeSig(unknownEnum)),
+				new ValueTypeSig(otherEnum),
+				new ValueTypeSig(unknownEnum),
+			];
+			var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+			constants.Clear();
+			for (int i = 0; i < types.Length; i++)
+				constants.Add(new PdbConstant("C" + i, types[i], value) { IsOriginal = isOriginal });
+
+			var logger = new WarningLogger();
+			var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.MetadataLogger = logger);
+			// The type is lost, so it's also reported if it was read from a Windows PDB and wasn't changed
+			Assert.Equal(types.Length, logger.Warnings.Count(a => a.Contains("can't store a floating point value of an enum", StringComparison.Ordinal)));
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var writtenConstants = DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants;
+			Assert.Equal(types.Length, writtenConstants.Count);
+			Assert.All(writtenConstants, a => {
+				Assert.Equal(value, a.Value);
+				Assert.Equal(value is float ? ElementType.R4 : ElementType.R8, a.Type!.ElementType);
+			});
+		}
+
+		sealed class WarningLogger : ILogger {
+			public readonly List<string> Warnings = [];
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.NotEqual(LoggerEvent.Error, loggerEvent);
+				if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;
+		}
+
 		public static TheoryData<string, string> InvalidConstants => new() {
-			{ "enum with a Single underlying type", "Invalid enum underlying type" },
-			{ "generic enum with a Single underlying type", "Invalid enum underlying type" },
+			{ "enum with a String underlying type", "Invalid enum underlying type" },
+			{ "enum with an Int32 underlying type and a Single value", "Expected an Int32 constant" },
+			{ "struct with a Single value", "Unsupported constant: System.Single" },
+			{ "array as a value type with a Single value", "Unsupported constant: System.Single" },
 			{ "class with a string value", "Expected a null constant" },
 			{ "sentinel", "Unsupported element type in LocalConstant sig blob" },
 		};
@@ -498,8 +559,10 @@ namespace dnlib.Tests.Pdb {
 			using var module = DebugInfoSource.Load();
 			var types = module.CorLibTypes;
 			var (type, value) = kind switch {
-				"enum with a Single underlying type" => (CreateEnum(module, "FloatEnum", types.Single), (object?)1.5f),
-				"generic enum with a Single underlying type" => (new GenericInstSig((ValueTypeSig)CreateEnum(module, "GenericFloatEnum", types.Single), types.Int32), 1.5f),
+				"enum with a String underlying type" => (CreateEnum(module, "StringEnum", types.String), (object?)1.5f),
+				"enum with an Int32 underlying type and a Single value" => (CreateEnum(module, "IntEnum", types.Int32), 1.5f),
+				"struct with a Single value" => (CreateStruct(module, "Struct"), 1.5f),
+				"array as a value type with a Single value" => (new ValueTypeSig(new TypeSpecUser(new SZArraySig(types.Int32))), 1.5f),
 				"class with a string value" => (CoreLibraryType(module, "Version", isValueType: false), "text"),
 				"sentinel" => ((TypeSig)new SentinelSig(), null),
 				_ => throw new ArgumentException(kind),

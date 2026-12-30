@@ -8,16 +8,19 @@ namespace dnlib.DotNet.Pdb.Portable {
 	readonly struct LocalConstantSigBlobWriter {
 		readonly IWriterError helper;
 		readonly Metadata systemMetadata;
-		readonly Action<string>? warning;
+		readonly Action<string> warning;
+		readonly bool isOriginal;
 
-		LocalConstantSigBlobWriter(IWriterError helper, Metadata systemMetadata, Action<string>? warning) {
+		LocalConstantSigBlobWriter(IWriterError helper, Metadata systemMetadata, Action<string> warning, bool isOriginal) {
 			this.warning = warning;
+			this.isOriginal = isOriginal;
 			this.helper = helper;
 			this.systemMetadata = systemMetadata;
 		}
 
-		public static void Write(IWriterError helper, Metadata systemMetadata, DataWriter writer, TypeSig? type, object? value, Action<string>? warning) {
-			var sigWriter = new LocalConstantSigBlobWriter(helper, systemMetadata, warning);
+		// isOriginal: true if the constant was read from a file and wasn't changed. Only lost data is reported.
+		public static void Write(IWriterError helper, Metadata systemMetadata, DataWriter writer, TypeSig? type, object? value, Action<string> warning, bool isOriginal) {
+			var sigWriter = new LocalConstantSigBlobWriter(helper, systemMetadata, warning, isOriginal);
 			sigWriter.Write(writer, type, value);
 		}
 
@@ -29,8 +32,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var et = type.ElementType;
 				if (type is CorLibTypeSig corLibType && IsGeneralConstant(et, value)) {
 					// Roslyn's expression evaluator ignores such a constant and all constants after it
-					if (IsNullPrimitiveConstant(type, value))
-						warning?.Invoke(GetNullPrimitiveConstantMessage(type));
+					if (!isOriginal && IsNullPrimitiveConstant(type, value))
+						warning(GetNullPrimitiveConstantMessage(type));
 					writer.WriteByte((byte)ElementType.ValueType);
 					WriteTypeDefOrRef(writer, corLibType.TypeDefOrRef);
 					WriteValueTypeValue(writer, value);
@@ -226,6 +229,20 @@ namespace dnlib.DotNet.Pdb.Portable {
 			// A Windows PDB stores a small enum value as an Int16 or UInt16. PdbState converts the value when it reads the PDB, but
 			// it doesn't resolve types, so it can't convert the value of an enum that's defined in another assembly.
 			value = PdbState.FixWindowsPdbEnumValue(underlyingEt, value);
+			// The CLR allows enums with a floating point type, but an EnumConstant can only have an integer, a Boolean or a Char
+			if (value is float or double && ((td is null && tdr is TypeRef) || (isEnum && underlyingEt is ElementType.R4 or ElementType.R8 or ElementType.End))) {
+				warning($"A portable PDB can't store a floating point value of an enum. The type {enumType?.FullName} isn't written, only the value");
+				writer.Position--;
+				if (value is float r4) {
+					writer.WriteByte((byte)ElementType.R4);
+					writer.WriteSingle(r4);
+				}
+				else {
+					writer.WriteByte((byte)ElementType.R8);
+					writer.WriteDouble((double)value);
+				}
+				return true;
+			}
 			// The value says what the type code is, also if the type can be resolved and has another underlying type or
 			// isn't an enum: the reader doesn't resolve the type, so it can read such a constant
 			var et = GetPrimitiveElementType(value);
@@ -239,7 +256,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				// It's an error, the value isn't an integer
 				et = underlyingEt;
 			}
-			else if (warning is not null && et != underlyingEt && IsPrimitive(underlyingEt)) {
+			else if (!isOriginal && et != underlyingEt && IsPrimitive(underlyingEt)) {
 				// Roslyn's expression evaluator ignores such a constant and all constants after it
 				warning($"The type of the value is {et}, but the underlying type of the enum is {underlyingEt}");
 			}
