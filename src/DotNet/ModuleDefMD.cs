@@ -2038,7 +2038,7 @@ namespace dnlib.DotNet {
 
 		// true if the method at the start of the reader ends after the end of the reader's data, but not more than zeros
 		// bytes after it. rvaAlign is the method's RVA mod 4. See MethodBodyReader for the format.
-		static bool MethodEndsAfterData(DataReader reader, uint rvaAlign, uint zeros) {
+		bool MethodEndsAfterData(DataReader reader, uint rvaAlign, uint zeros) {
 			byte b = reader.ReadByte();
 			ulong end;
 			switch (b & 7) {
@@ -2049,7 +2049,7 @@ namespace dnlib.DotNet {
 			case 3:
 				if (reader.Length < 12)
 					return true;
-				uint headerSize = ((uint)reader.ReadByte() >> 4) * 4;
+				uint headerSize = IsReadLikeMono ? 12 : ((uint)reader.ReadByte() >> 4) * 4;
 				reader.Position = 4;
 				end = (ulong)headerSize + reader.ReadUInt32();
 				if (end > reader.Length)
@@ -2085,6 +2085,10 @@ namespace dnlib.DotNet {
 				_ => null,
 			};
 		}
+
+		// Reads the signature of a method's locals like Mono: the token's table and the first byte of the signature are ignored
+		internal LocalSig? ReadMonoLocalSig(uint token, GenericParamContext gpContext) =>
+			TablesStream.TryReadStandAloneSigRow(MDToken.ToRID(token), out var row) ? SignatureReader.ReadMonoLocalSig(this, row.Signature, gpContext) : null;
 
 		// Rows in tables whose MD instances aren't cached when they contain generic parameters (TypeSpec,
 		// MemberRef, MethodSpec, StandAloneSig) can be represented by more than one instance. Their custom

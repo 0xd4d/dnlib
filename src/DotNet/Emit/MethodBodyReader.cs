@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using dnlib.IO;
 
 namespace dnlib.DotNet.Emit {
@@ -97,6 +98,7 @@ namespace dnlib.DotNet.Emit {
 		DataReader? exceptionsReader;
 		readonly GenericParamContext gpContext;
 		readonly MethodBodyReaderOptions options;
+		readonly bool readLikeMono;
 
 		/// <summary>
 		/// Creates a CIL method body or returns an empty one if <paramref name="reader"/> doesn't
@@ -389,6 +391,7 @@ namespace dnlib.DotNet.Emit {
 			: base(codeReader, parameters, context) {
 			this.opResolver = opResolver;
 			module = opResolver as ModuleDefMD;
+			readLikeMono = module?.IsReadLikeMono == true;
 			exceptionsReader = ehReader;
 			this.gpContext = gpContext;
 			this.options = options;
@@ -460,7 +463,8 @@ namespace dnlib.DotNet.Emit {
 				if ((startOfHeader & 3) != 0 && (options & MethodBodyReaderOptions.DontAllowUnalignedFatHeader) != 0)
 					return false;
 				flags = (ushort)((reader.ReadByte() << 8) | b);
-				headerSize = (byte)(flags >> 12);
+				// Mono ignores the size: the code is always after the 3 dwords
+				headerSize = readLikeMono ? (byte)3 : (byte)(flags >> 12);
 				maxStack = reader.ReadUInt16();
 				codeSize = reader.ReadUInt32();
 				localVarSigTok = reader.ReadUInt32();
@@ -493,12 +497,14 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <returns>All locals or <c>null</c> if there are none</returns>
 		IList<TypeSig>? ReadLocals() {
-			if (opResolver.ResolveToken(localVarSigTok, gpContext) is not StandAloneSig standAloneSig)
-				return null;
-			var localSig = standAloneSig.LocalSig;
-			if (localSig is null)
-				return null;
-			return localSig.Locals;
+			var localSig = (opResolver.ResolveToken(localVarSigTok, gpContext) as StandAloneSig)?.LocalSig;
+			if (readLikeMono && (localSig is null || localSig.IsInvalid)) {
+				localSig = module!.ReadMonoLocalSig(localVarSigTok, gpContext);
+				// The module couldn't be written if a type is invalid
+				if (localSig is not null && localSig.Locals.Any(a => a.IsInvalid))
+					return null;
+			}
+			return localSig?.Locals;
 		}
 
 		/// <summary>
@@ -553,8 +559,13 @@ namespace dnlib.DotNet.Emit {
 				ehReader = reader;
 				ehReader.Position = (ehReader.Position + 3) & ~3U;
 			}
-			// Only read the first one. Any others aren't used.
+			if (readLikeMono)
+				SkipToLastMonoHandlerSection(ref ehReader);
+			// Only read this one. Any others aren't used.
 			byte b = ehReader.ReadByte();
+			// Mono only checks the lowest bit of the kind
+			if (readLikeMono)
+				b &= 0x41;
 			if ((b & 0x3F) != 1) {
 				totalBodySize = startOfHeader == uint.MaxValue ? 0 : reader.Position - startOfHeader;
 				return; // Not exception handler clauses
@@ -567,6 +578,25 @@ namespace dnlib.DotNet.Emit {
 				totalBodySize = startOfHeader == uint.MaxValue ? 0 : ehReader.Position - startOfHeader;
 			else
 				totalBodySize = 0;
+		}
+
+		// Mono reads all sections. Those whose kind is an odd number have exception handlers, only the last ones are used.
+		// See mono: metadata/metadata.c / parse_section_data()
+		static void SkipToLastMonoHandlerSection(ref DataReader ehReader) {
+			uint result = ehReader.Position;
+			for (uint start = result; start < ehReader.Length;) {
+				ehReader.Position = start;
+				byte kind = ehReader.ReadByte();
+				bool isFat = (kind & 0x40) != 0;
+				if ((kind & 1) != 0)
+					result = start;
+				ehReader.Position = start;
+				uint size = isFat ? ehReader.ReadUInt32() >> 8 : (uint)ehReader.ReadUInt16() >> 8;
+				if ((kind & 0x80) == 0 || size < 4)
+					break;
+				start = (start + (isFat ? size : size - 2) + 3) & ~3U;
+			}
+			ehReader.Position = result;
 		}
 
 		void ReadFatExceptionHandlers(ref DataReader ehReader) {

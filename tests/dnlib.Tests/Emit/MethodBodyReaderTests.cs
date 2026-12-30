@@ -35,6 +35,11 @@ namespace dnlib.Tests.Emit {
 			return MethodBodyReader.CreateCilBody(module.Value, reader, null, [], new GenericParamContext(), null, options);
 		}
 
+		static readonly Lazy<ModuleDefMD> monoModule = new(() => ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)));
+
+		static CilBody ReadLikeMono(byte[] body) =>
+			MethodBodyReader.CreateCilBody(monoModule.Value, ByteArrayDataReaderFactory.CreateReader(body), null, [], new GenericParamContext(), null, MethodBodyReaderOptions.None);
+
 		static byte[] Concat(params byte[][] parts) => [.. parts.SelectMany(a => a)];
 
 		static byte[] UInt16(int value) => LittleEndian.GetBytes((ushort)value);
@@ -571,6 +576,149 @@ public static class C {
 				Assert.Null(module.ReadCalliSig(new MDToken(table, 0x00FFFFFF).Raw, new GenericParamContext()));
 				Assert.Null(module.ReadCalliSig(new MDToken(Table.MemberRef, 1).Raw, new GenericParamContext()));
 			}
+		}
+
+		// The locals are ignored if they have an invalid type: Mono can't use them and the module couldn't be written
+		[Fact]
+		public void MonoLocalsWithAnInvalidTypeAreIgnored() {
+			var image = CreateImageWithLocalsToken(0x11000001, (patcher, signatureRid) =>
+				patcher.SetBytes(patcher.GetStreamFileOffset("#Blob") + patcher.GetCell(Table.StandAloneSig, signatureRid, "Signature") + 1, 0, 2, 0x08, 0x40));
+
+			Assert.Empty(ReadMarkerMethod(image, CLRRuntimeReaderKind.Mono).Variables);
+		}
+
+		static CilBody ReadMarkerMethod(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
+			return module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.Body!;
+		}
+
+		// A method with the locals int and string. setSignature gets the row of their signature, and the new token of the
+		// method's locals is written to its header.
+		static byte[] CreateImageWithLocalsToken(uint newToken, Action<MetadataPatcher, uint> setSignature) {
+			var compiled = CSharpCompiler.Compile(@"
+public class G<T> { public static int F; }
+public static class Marker {
+	static int field;
+	public static string Method() {
+		int number;
+		string text;
+		Fill(out number, out text);
+		return text + number;
+	}
+	static void Fill(out int number, out string text) {
+		number = G<int>.F + field;
+		text = null;
+	}
+}").Image;
+			uint token;
+			int bodyOffset;
+			using (var module = ModuleDefMD.Load(compiled)) {
+				var method = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!;
+				Assert.Equal(2, method.Body!.Variables.Count);
+				token = method.Body.LocalVarSigTok;
+				bodyOffset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
+			}
+			var patcher = new MetadataPatcher(compiled);
+			setSignature(patcher, new MDToken(token).Rid);
+			var image = patcher.ToArray();
+			Assert.Equal(token, LittleEndian.ToUInt32(image, bodyOffset + 8));
+			LittleEndian.GetBytes(newToken == 0 ? new MDToken(token).Rid : newToken).CopyTo(image, bodyOffset + 8);
+			return image;
+		}
+
+		static void AssertHasIntAndStringLocals(CilBody body) {
+			Assert.Equal(new[] { "System.Int32", "System.String" }, body.Variables.Select(a => a.Type.FullName));
+			Assert.All(body.Instructions.Where(a => a.OpCode.OperandType is OperandType.ShortInlineVar or OperandType.InlineVar), a => Assert.IsType<Local>(a.Operand));
+		}
+
+		// Mono ignores the table of the token
+		[Fact]
+		public void MonoOnlyUsesTheRowNumberOfTheLocalsToken() {
+			var image = CreateImageWithLocalsToken(0, (_, _) => { });
+
+			AssertHasIntAndStringLocals(ReadMarkerMethod(image, CLRRuntimeReaderKind.Mono));
+			Assert.Empty(ReadMarkerMethod(image).Variables);
+		}
+
+		// Mono ignores the first byte of the signature, it's 7 (locals)
+		[Theory]
+		[InlineData(0x00)]
+		[InlineData(0x06)]
+		[InlineData(0x0F)]
+		[InlineData(0x17)]
+		public void MonoIgnoresTheFirstByteOfTheLocalsSignature(byte firstByte) {
+			var image = CreateImageWithLocalsToken(0x11000001, (patcher, signatureRid) => {
+				Assert.Equal(1U, signatureRid);
+				// The first byte is after the blob's size
+				patcher.SetBytes(patcher.GetStreamFileOffset("#Blob") + patcher.GetCell(Table.StandAloneSig, signatureRid, "Signature") + 1, firstByte);
+			});
+
+			AssertHasIntAndStringLocals(ReadMarkerMethod(image, CLRRuntimeReaderKind.Mono));
+		}
+
+		// Mono: the code always starts after the 12 bytes of the fat header, the size in the header is ignored. The CLR
+		// rejects a size less than 3 dwords, and with a bigger one it's where the code starts.
+		[Theory]
+		[InlineData(0)]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(4)]
+		public void MonoIgnoresTheSizeOfTheHeader(int headerDwords) {
+			byte[] code = [0x16, 0x26, nop, nop, ret, nop];
+			byte[] data = Concat(FatHeader(code.Length, headerDwords, hasMoreSections: true), code, new byte[2],
+				FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, 0, 2, 2, 1)));
+
+			var body = ReadLikeMono(data);
+
+			Assert.Equal([Code.Ldc_I4_0, Code.Pop, Code.Nop, Code.Nop, Code.Ret, Code.Nop], body.Instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal(12, body.HeaderSize);
+			Assert.Single(body.ExceptionHandlers);
+		}
+
+		// Mono reads all sections. The CLR only reads the first one, and only if its kind is 1 (exception handlers).
+		[Fact]
+		public void MonoUsesTheLastSectionWithExceptionHandlers() {
+			const byte otherKind = 2, moreSections = 0x80;
+			static byte[] SetKind(byte[] section, int kind) => [(byte)kind, .. section.Skip(1)];
+			var small = SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, 0, 1, 1, 1));
+			var fat = FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Fault, 0, 2, 2, 2));
+			byte[] smallOther = [otherKind | moreSections, 8, 0, 0, 1, 2, 3, 4];
+			byte[] fatOther = [otherKind | 0x40 | moreSections, 8, 0, 0, 1, 2, 3, 4];
+
+			static void Check(ExceptionHandlerType expected, params byte[][] sections) {
+				var body = ReadLikeMono(FatBodyWithHandlers(sixNopsAndRet, Concat(sections)));
+				Assert.Equal(expected, Assert.Single(body.ExceptionHandlers).HandlerType);
+			}
+			Check(ExceptionHandlerType.Finally, small);
+			Check(ExceptionHandlerType.Finally, smallOther, small);
+			Check(ExceptionHandlerType.Fault, fatOther, smallOther, fat);
+			Check(ExceptionHandlerType.Fault, SetKind(small, 1 | moreSections), fat);
+			Check(ExceptionHandlerType.Finally, SetKind(fat, 1 | 0x40 | moreSections), small);
+			Check(ExceptionHandlerType.Finally, SetKind(small, 5));
+			// The last section with handlers isn't the last section
+			Check(ExceptionHandlerType.Finally, SetKind(small, 1 | moreSections), SetKind(smallOther, otherKind));
+
+			// No other section
+			Assert.Empty(ReadLikeMono(FatBodyWithHandlers(sixNopsAndRet, smallOther)).ExceptionHandlers);
+			Assert.Empty(Read(FatBodyWithHandlers(sixNopsAndRet, Concat(smallOther, small))).ExceptionHandlers);
+		}
+
+		// Mono doesn't check the ranges of a handler, but the module couldn't always be written if they were read
+		[Theory]
+		[InlineData(0, 4, 2, 2)]
+		[InlineData(0, 2, 2, 100)]
+		public void MonoHandlersWithInvalidRangesAreLeftOut(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength) =>
+			Assert.Empty(ReadLikeMono(FatBodyWithHandlers(sixNopsAndRet, FatHandlerTable(4 + 24,
+				FatHandler(ExceptionHandlerType.Finally, tryStart, tryLength, handlerStart, handlerLength)))).ExceptionHandlers);
+
+		// The locals are only read from the file if there's no StandAloneSig with locals, eg. an edited one is used
+		[Fact]
+		public void MonoUsesTheLocalsOfAnEditedStandAloneSig() {
+			using var module = ModuleDefMD.Load(CreateImageWithLocalsToken(0x11000001, (_, _) => { }), new ModuleCreationOptions(CLRRuntimeReaderKind.Mono));
+			module.ResolveStandAloneSig(1)!.LocalSig!.Locals[0] = module.CorLibTypes.Int64;
+
+			var body = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.Body!;
+			Assert.Equal(["System.Int64", "System.String"], body.Variables.Select(a => a.Type.FullName));
 		}
 
 		// ldnull; calli method 0x06000001; ret
