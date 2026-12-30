@@ -16,8 +16,9 @@ namespace dnlib.DotNet {
 		static readonly Type runtimeType = typeof(object).GetType();
 
 		// true if it's .NET with the Mono VM (eg. on s390x, Android, iOS, WebAssembly). It doesn't have the class Mono.Runtime of
-		// the Mono that implements .NET Framework. (It must be before the fields that use it.)
-		static readonly bool isMonoDotNet = Type.GetType("Mono.RuntimeStructs, System.Private.CoreLib", throwOnError: false) is not null;
+		// the Mono that implements .NET Framework, which also has Mono.RuntimeStructs. There's no assembly name: .NET Framework
+		// and Mono would search for System.Private.CoreLib and raise AssemblyResolve. (It must be before the fields that use it.)
+		static readonly bool isMonoDotNet = Type.GetType("Mono.Runtime") is null && Type.GetType("Mono.RuntimeStructs") is not null;
 
 		public static void GetTypeNamespaceAndName_TypeDefOrRef(this Type type, out string @namespace, out string name) {
 			Debug2.Assert(type.IsTypeDef());
