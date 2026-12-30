@@ -338,8 +338,8 @@ namespace dnlib.DotNet.DotNetHost {
 
 		static string? GetRuntimeInformationOSArchitecture() {
 			try {
-				var type = Type.GetType("System.Runtime.InteropServices.RuntimeInformation, mscorlib") ??
-					Type.GetType("System.Runtime.InteropServices.RuntimeInformation, System.Runtime.InteropServices.RuntimeInformation");
+				// .NET's mscorlib.dll forwards it. Don't search for another assembly: that raises AppDomain.AssemblyResolve if it doesn't exist.
+				var type = Type.GetType("System.Runtime.InteropServices.RuntimeInformation, mscorlib");
 				var value = type?.GetProperty("OSArchitecture")?.GetValue(null, null);
 				if (value is null)
 					return null;
