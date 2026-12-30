@@ -362,10 +362,10 @@ namespace dnlib.DotNet.Emit {
 						eh.HandlerType = (ExceptionHandlerType)reader.ReadUInt16();
 						int offs = reader.ReadUInt16();
 						eh.TryStart = GetInstructionOrThrow((uint)offs);
-						eh.TryEnd = GetEndInstruction((uint)offs, (uint)(reader.ReadByte() + offs));
+						eh.TryEnd = GetInstruction((uint)(reader.ReadByte() + offs));
 						offs = reader.ReadUInt16();
 						eh.HandlerStart = GetInstructionOrThrow((uint)offs);
-						eh.HandlerEnd = GetEndInstruction((uint)offs, (uint)(reader.ReadByte() + offs));
+						eh.HandlerEnd = GetInstruction((uint)(reader.ReadByte() + offs));
 
 						if (eh.IsCatch)
 							eh.CatchType = ReadToken(reader.ReadUInt32()) as ITypeDefOrRef;
@@ -388,10 +388,10 @@ namespace dnlib.DotNet.Emit {
 						eh.HandlerType = unchecked((ExceptionHandlerType)reader.ReadUInt32());
 						var offs = reader.ReadUInt32();
 						eh.TryStart = GetInstructionOrThrow((uint)offs);
-						eh.TryEnd = GetEndInstruction(offs, unchecked(reader.ReadUInt32() + offs));
+						eh.TryEnd = GetInstruction(unchecked(reader.ReadUInt32() + offs));
 						offs = reader.ReadUInt32();
 						eh.HandlerStart = GetInstructionOrThrow((uint)offs);
-						eh.HandlerEnd = GetEndInstruction(offs, unchecked(reader.ReadUInt32() + offs));
+						eh.HandlerEnd = GetInstruction(unchecked(reader.ReadUInt32() + offs));
 
 						if (eh.IsCatch)
 							eh.CatchType = ReadToken(reader.ReadUInt32()) as ITypeDefOrRef;
@@ -425,9 +425,6 @@ namespace dnlib.DotNet.Emit {
 				}
 			}
 		}
-
-		// The end can be inside an instruction, see GetInstructionAtOrAfter(). It's before the start if it wrapped around.
-		Instruction? GetEndInstruction(uint start, uint end) => end < start ? GetInstruction(end) : GetInstructionAtOrAfter(end);
 
 		// DynamicILInfo.SetCode() doesn't check the value, it can be negative
 		static ushort GetMaxStack(int maxStack) => (ushort)Math.Min(unchecked((uint)maxStack), ushort.MaxValue);
