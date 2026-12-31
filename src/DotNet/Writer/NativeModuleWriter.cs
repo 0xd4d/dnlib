@@ -934,6 +934,11 @@ namespace dnlib.DotNet.Writer {
 			// updated. The original sections (eg. an export directory) are input data.
 			if (IsDeterministic)
 				WriteDeterministicTimeDateStamp(writer, imageLength, [timeDateStampOffset]);
+			// The NT headers of tiny files can start in the DOS header: e_lfanew is then also one of the updated fields, eg. SizeOfCode
+			if (peImage.ImageDosHeader.NTHeadersOffset < 0x40) {
+				writer.Position = destStreamBaseOffset + 0x3C;
+				writer.WriteUInt32(peImage.ImageDosHeader.NTHeadersOffset);
+			}
 			if (Options.StrongNameKey is not null && CanHaveStrongNameSignature)
 				StrongNameSign((long)strongNameSignature!.FileOffset);
 			OnWriterEvent(ModuleWriterEvent.EndStrongNameSign);
