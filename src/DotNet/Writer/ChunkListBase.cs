@@ -120,7 +120,7 @@ namespace dnlib.DotNet.Writer {
 				rva2 += virtualGap;
 				// Must use the same alignment code as SetOffset() (eg. alignment 0)
 				uint padding = (uint)OffsetUtils.AlignUp(rva2, elem.alignment) - (uint)rva2;
-				writer.WriteZeros((int)(fileGap + padding));
+				writer.WriteZeros(fileGap + padding);
 				elem.chunk.VerifyWriteTo(writer);
 				rva2 += padding + elem.chunk.GetVirtualSize();
 				GetGaps(elem.chunk.GetFileLength(), elem.chunk.GetVirtualSize(), out fileGap, out virtualGap);

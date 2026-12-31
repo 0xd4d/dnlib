@@ -1211,7 +1211,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					localsToken = metadata.GetToken(emptyLocalSig).Raw;
 				foreach (var hoistedLocal in scopeHoistedLocals) {
 					if (localsToken != 0 && IsValidLocalName(info.Method, hoistedLocal.Name, vbError))
-						writer.DefineLocalVariable(hoistedLocal.Name, 0, localsToken, 1, (uint)hoistedLocal.Slot, 0, 0, (uint)startOffset, (uint)endOffset);
+						// The number can be negative if the PDB that was read is invalid
+						writer.DefineLocalVariable(hoistedLocal.Name, 0, localsToken, 1, unchecked((uint)hoistedLocal.Slot), 0, 0, (uint)startOffset, (uint)endOffset);
 				}
 			}
 			if (scope.Constants.Count > 0) {

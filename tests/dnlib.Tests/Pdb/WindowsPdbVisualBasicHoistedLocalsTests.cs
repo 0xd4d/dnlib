@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.SymbolStore;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -10,6 +11,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Symbols;
+using dnlib.DotNet.Pdb.WindowsPdb;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using dnlib.Tests.Writer;
@@ -201,6 +203,44 @@ namespace dnlib.Tests.Pdb {
 			var compiled = PortableToWindowsPdbTests.CompileVisualBasic(PdbKind.Windows, optimize, "Root");
 			using var module = Load(compiled, options);
 			Assert.Equal(PortableToWindowsPdbTests.Dump(compiled), PortableToWindowsPdbTests.Dump(PortableToWindowsPdbTests.Write(module)));
+		}
+
+		static ModuleDefMD LoadWithNegativeIndex() =>
+			LoadCrafted(VisualBasic, offset => Scope(ref offset, 1, 3, Local(Prefix + "a$0", 0), Local(Prefix + "b$1", -2)));
+
+		// It was an OverflowException in a checked build
+		[Fact]
+		public void NegativeIndexIsWritten() {
+			using var module = LoadWithNegativeIndex();
+			var metadata = Metadata.Create(module, new UniqueChunkList<ByteArrayChunk>(), new MethodBodyChunks(false), new NetResources(4));
+			metadata.CreateTables();
+			var symbolWriter = new LocalsSymbolWriter();
+			using (var writer = new WindowsPdbWriter(symbolWriter, module.PdbState!, metadata) { Logger = new Logger() })
+				writer.Write();
+			Assert.Equal([(Prefix + "a$0", 0U), (Prefix + "b$1", 0xFFFFFFFE)], symbolWriter.Locals);
+		}
+
+		sealed class LocalsSymbolWriter : WindowsPdbWriterDisposeTests.FakeSymbolWriter {
+			public readonly List<(string, uint)> Locals = [];
+			public override ISymbolDocumentWriter? DefineDocument(string? url, Guid language, Guid languageVendor, Guid documentType) => new Document();
+			public override void DefineLocalVariable(string name, uint attributes, uint sigToken, uint addrKind, uint addr1, uint addr2, uint addr3, uint startOffset, uint endOffset) =>
+				Locals.Add((name, addr1));
+
+			sealed class Document : ISymbolDocumentWriter {
+				public void SetCheckSum(Guid algorithmId, byte[] checkSum) { }
+				public void SetSource(byte[] source) { }
+			}
+		}
+
+		// The same with the real writer
+		[Fact]
+		public void NegativeIndexIsWrittenToAWindowsPdb() {
+			SkipUnlessWindows();
+			using var module = LoadWithNegativeIndex();
+			var logger = new Logger();
+			var written = PortableToWindowsPdbTests.Write(module, logger);
+			Assert.Empty(logger.Messages);
+			Assert.Equal(["Type -2:" + Prefix + "b$1", "Type 0:" + Prefix + "a$0"], GetHoistedLocals(written));
 		}
 
 		// The names and indexes of the hoisted locals in the PDB file, and not only those that have an IL local

@@ -23,6 +23,21 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <summary>
+		/// Write zeros. There can be more than 2 GB, eg. if a chunk's virtual size is much bigger than its data.
+		/// </summary>
+		/// <param name="writer">this</param>
+		/// <param name="count">Number of zeros</param>
+		internal static void WriteZeros(this DataWriter writer, uint count) {
+			const int BufferSize = 0x10000;
+			if (count >= BufferSize) {
+				var zeros = new byte[BufferSize];
+				for (; count >= BufferSize; count -= BufferSize)
+					writer.WriteBytes(zeros);
+			}
+			writer.WriteZeros((int)count);
+		}
+
+		/// <summary>
 		/// Write zeros
 		/// </summary>
 		/// <param name="writer">this</param>

@@ -20,7 +20,7 @@ namespace dnlib.Tests.Pdb {
 		sealed class TestException : Exception {
 		}
 
-		sealed class FakeSymbolWriter : SymbolWriter {
+		internal class FakeSymbolWriter : SymbolWriter {
 			public bool InitializeThrows;
 			public bool CloseThrows;
 			public int CloseCount;

@@ -4650,9 +4650,10 @@ namespace dnlib.DotNet.Writer {
 			// It's not possible to write the index, it would be another local. It has been reported that the method has too many locals.
 			if (local.Index > ushort.MaxValue)
 				return;
-			if ((uint)local.Attributes > ushort.MaxValue)
-				Warning("PDB local '{0}' has attributes with more than 16 bits: 0x{1:X}", local.Name, (uint)local.Attributes);
-			var row = new RawLocalVariableRow(unchecked((ushort)local.Attributes), (ushort)local.Index, debugMetadata.stringsHeap.Add(local.Name));
+			uint attributes = unchecked((uint)local.Attributes);
+			if (attributes > ushort.MaxValue)
+				Warning("PDB local '{0}' has attributes with more than 16 bits: 0x{1:X}", local.Name, attributes);
+			var row = new RawLocalVariableRow(unchecked((ushort)attributes), (ushort)local.Index, debugMetadata.stringsHeap.Add(local.Name));
 			uint rid = debugMetadata.tablesHeap.LocalVariableTable.Create(row);
 			// It can be written more than once, eg. if two methods have the same body
 			debugMetadata.localVariableInfos.SetRid(local, rid);

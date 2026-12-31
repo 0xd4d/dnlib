@@ -1423,12 +1423,14 @@ public class Members {
 		}
 
 		// The attributes have 16 bits in the file. More bits are lost, that's a warning.
-		[Fact]
-		public void AttributesOfALocalWithMoreThan16Bits() {
-			static void Change(ModuleDefMD module) => DebugInfoSource.GetLocal(module, "Sum", "sum").Attributes = (PdbLocalAttributes)0x10001;
+		[Theory]
+		[InlineData(0x10001)]
+		[InlineData(int.MinValue + 1)]
+		public void AttributesOfALocalWithMoreThan16Bits(int attributes) {
+			void Change(ModuleDefMD module) => DebugInfoSource.GetLocal(module, "Sum", "sum").Attributes = (PdbLocalAttributes)attributes;
 			var warnings = new List<string>();
 			var written = ChangeAndWrite(Change, options => options.Logger = new WarningCollector(warnings));
-			Assert.Contains("PDB local 'sum' has attributes with more than 16 bits: 0x10001", Assert.Single(warnings), StringComparison.Ordinal);
+			Assert.Contains(FormattableString.Invariant($"PDB local 'sum' has attributes with more than 16 bits: 0x{attributes:X}"), Assert.Single(warnings), StringComparison.Ordinal);
 
 			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
 			Assert.Equal(PdbLocalAttributes.DebuggerHidden, DebugInfoSource.GetLocal(writtenModule, "Sum", "sum").Attributes);

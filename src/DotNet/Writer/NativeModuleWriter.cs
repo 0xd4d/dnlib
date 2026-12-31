@@ -680,9 +680,10 @@ namespace dnlib.DotNet.Writer {
 			if (!IsReusableLocation(origRva, origSize))
 				return;
 
-			var origEnd = origRva + origSize;
+			// 64 bits: the data can end at 4 GB
+			ulong origEnd = (ulong)origRva + origSize;
 			foreach (var reusedChunk in reusedChunks) {
-				if (origRva < reusedChunk.RVA + reusedChunk.Chunk.GetVirtualSize() && origEnd > reusedChunk.RVA)
+				if ((ulong)origRva < (ulong)reusedChunk.RVA + reusedChunk.Chunk.GetVirtualSize() && origEnd > (ulong)reusedChunk.RVA)
 					return;
 			}
 			if (methodBodies.OverlapsReusedBody(origRva, origSize))

@@ -970,5 +970,41 @@ namespace dnlib.Tests.Writer {
 				Assert.Throws<ModuleWriterException>(() => module.NativeWrite(new MemoryStream(), new(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance }));
 			}
 		}
+
+		// The old metadata ends at 4 GB. It was an OverflowException in a checked build.
+		[Fact]
+		public void MetadataThatEndsAt4GB() {
+			var image = new CreatedModule().Write();
+			using (var module = ModuleDefMD.Load(image)) {
+				var peImage = module.Metadata.PEImage;
+				var optionalHeader = peImage.ImageNTHeaders.OptionalHeader;
+				var section = peImage.ImageSectionHeaders[0];
+				uint size = optionalHeader.SectionAlignment;
+				uint newRva = 0U - size;
+				uint delta = newRva - (uint)section.VirtualAddress;
+				int cor20Header = (int)module.Metadata.ImageCor20Header.StartOffset;
+				uint metadataRva = (uint)module.Metadata.ImageCor20Header.Metadata.VirtualAddress + delta;
+				void Write(long offset, uint value) => LittleEndian.GetBytes(value).CopyTo(image, (int)offset);
+				Array.Resize(ref image, (int)(section.PointerToRawData + size));
+				// Only the first section is used, and it's the last one in memory
+				LittleEndian.GetBytes((ushort)1).CopyTo(image, (int)peImage.ImageNTHeaders.FileHeader.StartOffset + 2);
+				Write((long)section.StartOffset + 8, size);
+				Write((long)section.StartOffset + 12, newRva);
+				Write((long)section.StartOffset + 16, size);
+				for (int i = 0; i < 16; i++) {
+					var directory = optionalHeader.DataDirectories[i];
+					Write((long)directory.StartOffset, i == 14 ? (uint)directory.VirtualAddress + delta : 0);
+					if (i != 14)
+						Write((long)directory.StartOffset + 4, 0);
+				}
+				Write(cor20Header + 8, metadataRva);
+				Write(cor20Header + 12, 0U - metadataRva);
+			}
+
+			using var newModule = ModuleDefMD.Load(image);
+			// The new sections would be past 4 GB
+			var exception = Assert.Throws<ModuleWriterException>(() => newModule.NativeWrite(new MemoryStream(), new(newModule, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance }));
+			Assert.Contains("The image is too big", exception.Message, StringComparison.Ordinal);
+		}
 	}
 }

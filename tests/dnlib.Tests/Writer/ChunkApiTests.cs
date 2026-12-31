@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
@@ -71,6 +72,44 @@ namespace dnlib.Tests.Writer {
 			list.SetOffset((FileOffset)0x200, (RVA)0x2000);
 			Assert.Equal(((uint)length, virtualSize), (list.GetFileLength(), list.GetVirtualSize()));
 			Assert.Equal(data, WriteChunk(list));
+		}
+
+		// No zeros were written (or it was an OverflowException in a checked build)
+		[Fact]
+		public void GapInAChunkListCanHaveMoreThan2GB() {
+			const uint virtualSize = 0x90000003;
+			var list = new ChunkList<IChunk>();
+			list.Add(new DataReaderChunk(ByteArrayDataReaderFactory.CreateReader([1, 2, 3, 4]), virtualSize), 1);
+			list.Add(new ByteArrayChunk([5]), 1);
+			list.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			var stream = new NonZeroStream();
+			list.VerifyWriteTo(new DataWriter(stream));
+			Assert.Equal(virtualSize + 1, stream.Length);
+			Assert.Equal([(0, 1), (1, 2), (2, 3), (3, 4), (virtualSize, 5)], stream.Bytes);
+		}
+
+		// Only keeps the bytes that aren't 0
+		sealed class NonZeroStream : Stream {
+			public readonly List<(long, byte)> Bytes = [];
+			long length;
+
+			public override bool CanRead => false;
+			public override bool CanSeek => true;
+			public override bool CanWrite => true;
+			public override long Length => length;
+			public override long Position { get; set; }
+			public override void Flush() { }
+			public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+			public override void SetLength(long value) => throw new NotSupportedException();
+			public override void Write(byte[] buffer, int offset, int count) {
+				for (int i = 0; i < count; i++) {
+					if (buffer[offset + i] != 0)
+						Bytes.Add((Position + i, buffer[offset + i]));
+				}
+				Position += count;
+				length = Math.Max(length, Position);
+			}
 		}
 
 		// The strings are UTF-8 in the file
