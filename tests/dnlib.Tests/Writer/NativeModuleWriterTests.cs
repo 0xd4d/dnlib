@@ -519,19 +519,6 @@ namespace dnlib.Tests.Writer {
 			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
-		[Theory]
-		// The .NET directory must be one of them
-		[InlineData(14U)]
-		// There's only room for 16
-		[InlineData(17U)]
-		public void InvalidNumberOfDataDirectoriesIsAnError(uint count) {
-			using var module = ModuleDefMD.Load(Image);
-			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-			options.PEHeadersOptions.NumberOfRvaAndSizes = count;
-
-			Assert.Throws<ModuleWriterException>(() => module.NativeWrite(new MemoryStream(), options));
-		}
-
 		// Fixed in 1bdc408a: the writer threw OverflowException. Fixed in this commit: it threw even if the logger
 		// ignores errors. The file gets a valid alignment instead.
 		[Theory]

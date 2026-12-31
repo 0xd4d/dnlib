@@ -1129,17 +1129,6 @@ namespace dnlib.DotNet.Writer {
 
 			// Update PE file header
 			var peOptions = Options.PEHeadersOptions;
-			var numberOfRvaAndSizes = peOptions.NumberOfRvaAndSizes;
-			if (numberOfRvaAndSizes is uint numDirs) {
-				// The data directories must fit in the optional header (else they overlap the section headers),
-				// and the .NET directory (index 14) must be one of them.
-				uint maxDirs = ((uint)peImage.ImageNTHeaders.FileHeader.SizeOfOptionalHeader - (is32BitOptionalHeader ? 0x60U : 0x70U)) / 8;
-				if (numDirs < 15 || numDirs > maxDirs) {
-					Error("Invalid NumberOfRvaAndSizes: {0}. It must be at least 15 and at most {1} (the number of data directories in the optional header).", numDirs, maxDirs);
-					// The logger didn't throw, keep the original value
-					numberOfRvaAndSizes = null;
-				}
-			}
 			writer.Position = fileHeaderOffset;
 			writer.WriteUInt16((ushort)GetMachine());
 			writer.WriteUInt16((ushort)(origSections.Count + sections.Count));
@@ -1183,7 +1172,7 @@ namespace dnlib.DotNet.Writer {
 				WriteUInt32(writer, peOptions.SizeOfHeapReserve);
 				WriteUInt32(writer, peOptions.SizeOfHeapCommit);
 				WriteUInt32(writer, peOptions.LoaderFlags);
-				WriteUInt32(writer, numberOfRvaAndSizes);
+				WriteUInt32(writer, peOptions.NumberOfRvaAndSizes);
 			}
 			else {
 				writer.Position += 2;
@@ -1214,7 +1203,7 @@ namespace dnlib.DotNet.Writer {
 				WriteUInt64(writer, peOptions.SizeOfHeapReserve);
 				WriteUInt64(writer, peOptions.SizeOfHeapCommit);
 				WriteUInt32(writer, peOptions.LoaderFlags);
-				WriteUInt32(writer, numberOfRvaAndSizes);
+				WriteUInt32(writer, peOptions.NumberOfRvaAndSizes);
 			}
 
 			// Keep the original export directory if no export was changed

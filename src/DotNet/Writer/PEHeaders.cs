@@ -157,9 +157,13 @@ namespace dnlib.DotNet.Writer {
 		public uint? LoaderFlags;
 
 		/// <summary>
-		/// IMAGE_OPTIONAL_HEADER.NumberOfRvaAndSizes value. <see cref="ModuleWriter"/> always writes 16 data directories
-		/// and writes this value as is (16 if it's <c>null</c>).
-		/// <see cref="NativeModuleWriter"/> keeps the original value if it's <c>null</c> (the default).
+		/// IMAGE_OPTIONAL_HEADER.NumberOfRvaAndSizes value. Any value is written as is, and there are always 16 data directories.
+		/// If it's <c>null</c>, <see cref="ModuleWriter"/> writes 16 and <see cref="NativeModuleWriter"/> keeps the original value
+		/// (the default).
+		/// <br/>
+		/// <br/>
+		/// The CLR can load a file if it's at most 16, and Mono ignores it. Windows doesn't see the .NET header if it's less than 15:
+		/// it can't start a 64-bit program, and .NET (Core) can't load an AnyCPU assembly on Windows.
 		/// </summary>
 		public uint? NumberOfRvaAndSizes;
 
