@@ -7,7 +7,9 @@ using System.IO;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
+using dnlib.PE;
 using dnlib.TestUtils;
+using dnlib.Tests.IO;
 using Xunit;
 
 namespace dnlib.Tests.Writer {
@@ -407,6 +409,58 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(!changeExtraBytes, field.RVA == GetField(written, "OwnVariable").RVA);
 			Assert.Equal(value, written.ReadDataAt(GetField(written, "OwnVariable").RVA, 10)!);
 			Assert.Equal(GetField(module, "AfterOwnVariable").InitialValue, GetField(written, "AfterOwnVariable").InitialValue);
+		}
+
+		sealed class StopWritingException : Exception {
+		}
+
+		// The old value would be too big for an array: it was an OverflowException or an OutOfMemoryException
+		[Theory]
+		[InlineData(0x7FFFFFC8U)]
+		[InlineData(0xA0000000U)]
+		public void NewValueOfAFieldWithMoreThan2GBOfDataGetsANewRva(uint size) {
+			const uint rva = 0x100000, offset = 0x10000;
+			var created = new CreatedModule();
+			var type = new TypeDefUser("S", created.Module.CorLibTypes.GetTypeRef("System", "ValueType")) {
+				Attributes = TypeAttributes.ExplicitLayout | TypeAttributes.Sealed,
+				ClassLayout = new ClassLayoutUser(1, 4),
+			};
+			created.Module.Types.Add(type);
+			var field = created.AddField("Field", new ValueTypeSig(type));
+			field.Attributes |= FieldAttributes.HasFieldRVA;
+			field.InitialValue = [1, 2, 3, 4];
+			var image = created.Write();
+			using (var module = ModuleDefMD.Load(image)) {
+				var tables = module.TablesStream;
+				LittleEndian.GetBytes(rva).CopyTo(image, (int)tables.FieldRVATable.StartOffset);
+				LittleEndian.GetBytes(size).CopyTo(image, (int)tables.ClassLayoutTable.StartOffset + 2);
+				// One more section that only has the data
+				var peImage = module.Metadata.PEImage;
+				int header = (int)peImage.ImageSectionHeaders[peImage.ImageSectionHeaders.Count - 1].EndOffset;
+				image[(int)peImage.ImageNTHeaders.FileHeader.StartOffset + 2]++;
+				image[header] = (byte)'x';
+				LittleEndian.GetBytes(size).CopyTo(image, header + 8);
+				LittleEndian.GetBytes(rva).CopyTo(image, header + 12);
+				LittleEndian.GetBytes(size).CopyTo(image, header + 16);
+				LittleEndian.GetBytes(offset).CopyTo(image, header + 20);
+				LittleEndian.GetBytes(0xC0000040).CopyTo(image, header + 36);
+			}
+
+			using var hugeModule = ModuleDefMD.Load(new PEImage(new HugeDataReaderFactory(offset + size, 0, (0, image)), ImageLayout.File, verify: true));
+			var hugeField = CreatedModule.GetType(hugeModule).FindField("Field")!;
+			Assert.Equal((rva, size), ((uint)hugeField.RVA, hugeField.GetFieldSize()));
+			hugeField.InitialValue = [5, 6, 7, 8];
+			var options = new NativeModuleWriterOptions(hugeModule, optimizeImageSize: true);
+			int updatedFields = -1;
+			options.WriterEvent += (_, e) => {
+				if (e.Event == ModuleWriterEvent.MDEndCreateTables) {
+					updatedFields = e.Writer.Metadata.UpdatedFieldData.Count;
+					// It would write more than 2 GB
+					throw new StopWritingException();
+				}
+			};
+			Assert.Throws<StopWritingException>(() => hugeModule.NativeWrite(new MemoryStream(), options));
+			Assert.Equal(0, updatedFields);
 		}
 
 		[Theory]

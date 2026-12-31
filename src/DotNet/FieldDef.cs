@@ -1035,10 +1035,10 @@ namespace dnlib.DotNet {
 		byte[]? ReadInitialValue(RVA rva) {
 			if (!GetFieldSize(signature, ModuleDef.GetPointerSize(declaringType2?.Module), out uint size, out uint maxSize))
 				return null;
-			if (size >= int.MaxValue)
+			if (size > Writer.Metadata.MaxByteArrayLength)
 				return null;
 			// Too much data is harmless, but the data is lost if there's too little of it
-			if (maxSize > size && ReaderModule.ReadDataAtOnce(rva, (int)maxSize) is byte[] maxData)
+			if (maxSize > size && maxSize <= Writer.Metadata.MaxByteArrayLength && ReaderModule.ReadDataAtOnce(rva, (int)maxSize) is byte[] maxData)
 				return maxData;
 			var data = ReaderModule.ReadDataAtOnce(rva, (int)size);
 			// The data of a pointer in an AnyCPU module can have 4 bytes at the end of the image: a 32-bit process can read it.

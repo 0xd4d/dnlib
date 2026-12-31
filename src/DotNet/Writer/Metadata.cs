@@ -3351,7 +3351,8 @@ namespace dnlib.DotNet.Writer {
 			if (IsOriginalDataAligned(fieldMD, (uint)rva)) {
 				if (!isNewValue)
 					return true;
-				if (CanUpdateData is not null && fieldMD.TryGetOrigDataLayout(out uint origSize, out _) && fieldMD.FitsInOrigData(value, rva, origSize) &&
+				// If it's too big for an array, the new value is written to a new address
+				if (CanUpdateData is not null && fieldMD.TryGetOrigDataLayout(out uint origSize, out _) && origSize <= MaxByteArrayLength && fieldMD.FitsInOrigData(value, rva, origSize) &&
 					CanUpdateData(rva, origSize) && !IsUsedByAnotherField(fieldMD.ReaderModule, (uint)rva, origSize)) {
 					// The rest of the old value is overwritten with zeros
 					var data = new byte[origSize];
