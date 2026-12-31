@@ -225,6 +225,9 @@ namespace dnlib.DotNet {
 		protected virtual void InitializeExportedTypes() =>
 			Interlocked.CompareExchange(ref exportedTypes, [], null);
 
+		// Only used by ExportedType.FindPreviousRow()
+		internal ExportedTypeIndex? exportedTypeIndex;
+
 		/// <summary>
 		/// Gets/sets the native entry point. Only one of <see cref="NativeEntryPoint"/> and
 		/// <see cref="ManagedEntryPoint"/> can be set. You write to one and the other one gets cleared.

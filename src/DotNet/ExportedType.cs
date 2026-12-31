@@ -103,7 +103,7 @@ namespace dnlib.DotNet {
 		[AllowNull]
 		public UTF8String Name {
 			get => typeName;
-			set => typeName = UTF8String.EmptyIfNull(value);
+			set => TypeName = value;
 		}
 
 		/// <inheritdoc/>
@@ -182,7 +182,7 @@ namespace dnlib.DotNet {
 		[AllowNull]
 		public UTF8String TypeName {
 			get => typeName;
-			set => typeName = UTF8String.EmptyIfNull(value);
+			set => SetName(ref typeName, value);
 		}
 		/// <summary>Type name. Never <c>null</c>: a subclass that writes it must use <see cref="UTF8String.Empty"/> instead of <c>null</c></summary>
 		protected UTF8String typeName = UTF8String.Empty;
@@ -193,10 +193,17 @@ namespace dnlib.DotNet {
 		[AllowNull]
 		public UTF8String TypeNamespace {
 			get => typeNamespace;
-			set => typeNamespace = UTF8String.EmptyIfNull(value);
+			set => SetName(ref typeNamespace, value);
 		}
 		/// <summary>Type namespace. Never <c>null</c>: a subclass that writes it must use <see cref="UTF8String.Empty"/> instead of <c>null</c></summary>
 		protected UTF8String typeNamespace = UTF8String.Empty;
+
+		static void SetName(ref UTF8String name, UTF8String? value) {
+			var oldName = name;
+			name = UTF8String.EmptyIfNull(value);
+			if (!UTF8String.Equals(oldName, name))
+				ExportedTypeIndex.OnNameChanged();
+		}
 
 		/// <summary>
 		/// From column ExportedType.Implementation. It's never <c>null</c>, it's the invalid implementation
@@ -585,9 +592,16 @@ namespace dnlib.DotNet {
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		public TypeDef ResolveThrow() => ResolveOrThrow();
 
-		// Returns the last row before 'index' that could be the type and updates 'index', or returns null. Only the names are
-		// compared, the caller must compare the types.
-		internal static ExportedType? FindPreviousRow(IList<ExportedType> rows, ref int index, UTF8String? name) =>
+		// Returns the last row of the module before 'index' that could be the type and updates 'index', or returns null. Only the
+		// names are compared, the caller must compare the types.
+		internal static ExportedType? FindPreviousRow(ModuleDef module, ref int index, UTF8String? name) {
+			var rows = module.ExportedTypes;
+			if (name is not null && rows is LazyList<ExportedType> list && ExportedTypeIndex.TryFindPreviousRow(ref module.exportedTypeIndex, list, ref index, name, out var row))
+				return row;
+			return FindPreviousRow(rows, ref index, name);
+		}
+
+		static ExportedType? FindPreviousRow(IList<ExportedType> rows, ref int index, UTF8String? name) =>
 			// SigComparer compares the CLR name of a WinMD type
 			LazyListUtils.FindPrevious(rows, ref index, a => name is null || UTF8String.Equals(a.typeName, name) || WinMDHelpers.IsWinMDName(a.typeNamespace, a.typeName));
 

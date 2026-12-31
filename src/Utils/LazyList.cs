@@ -152,6 +152,11 @@ namespace dnlib.Utils {
 			}
 		}
 
+		/// <summary>
+		/// It's another value after an element was added, removed or replaced
+		/// </summary>
+		internal int Version_NoLock => id;
+
 		internal TValue Get_NoLock(int index) {
 			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));

@@ -189,9 +189,8 @@ namespace dnlib.DotNet {
 				if (mod is null)
 					continue;
 				// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
-				var exportedTypes = mod.ExportedTypes;
-				int index = exportedTypes.Count;
-				while (ExportedType.FindPreviousRow(exportedTypes, ref index, name) is ExportedType exportedType) {
+				int index = mod.ExportedTypes.Count;
+				while (ExportedType.FindPreviousRow(mod, ref index, name) is ExportedType exportedType) {
 					if (new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(exportedType, typeRef)) {
 						module = mod;
 						return exportedType;

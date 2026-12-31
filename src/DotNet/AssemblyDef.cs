@@ -697,9 +697,8 @@ namespace dnlib.DotNet {
 			// If more than one row has the name, .NET uses the last one (its type hash table returns the newest entry). It
 			// has only forwarders. .NET Framework uses the first one of a type in another file of the assembly.
 			ExportedType? firstInFile = null;
-			var exportedTypes = manifestModule.ExportedTypes;
-			int index = exportedTypes.Count;
-			while (ExportedType.FindPreviousRow(exportedTypes, ref index, name) is ExportedType exportedType) {
+			int index = manifestModule.ExportedTypes.Count;
+			while (ExportedType.FindPreviousRow(manifestModule, ref index, name) is ExportedType exportedType) {
 				var implementation = GetImplementation(exportedType);
 				// A row without a file or an assembly is ignored
 				if (implementation is not FileDef and not AssemblyRef)
