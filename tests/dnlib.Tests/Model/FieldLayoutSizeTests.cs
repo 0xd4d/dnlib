@@ -158,6 +158,27 @@ public struct OfInlineArray { public int A; public InlineArray B; public InlineA
 
 		static uint? GetSize(TypeSig type) => new FieldDefUser("Field", new FieldSig(type)).GetFieldSize(out uint size) ? size : null;
 
+		// .NET Framework uses auto layout (24 bytes) if a struct has a function pointer, .NET doesn't (18 bytes)
+		[Theory]
+		[InlineData(true, 24)]
+		[InlineData(false, 18)]
+		public void InitialValueHasEnoughDataForDotNetFramework(bool isFunctionPointer, int expectedLength) {
+			var corLib = module.CorLibTypes;
+			new AssemblyDefUser("Test").Modules.Add(module);
+			TypeSig pointer = isFunctionPointer ? new FnPtrSig(MethodSig.CreateStatic(corLib.Void)) : new PtrSig(corLib.Void);
+			var type = AddStruct("Struct", corLib.Byte, pointer, corLib.Double);
+			type.ClassLayout = new ClassLayoutUser(2, 0);
+			byte[] data = [.. Enumerable.Range(1, 24).Select(a => (byte)a)];
+			var field = new FieldDefUser("Field", new FieldSig(new ValueTypeSig(type)), FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.HasFieldRVA) { InitialValue = data };
+			module.GlobalType!.Fields.Add(field);
+			Assert.Equal(18U, field.GetFieldSize());
+
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(data.Take(expectedLength), written.GlobalType!.Fields.Single(a => a.Name == "Field").InitialValue);
+		}
+
 		[Fact]
 		public void SizeIsUnknownIfAFieldIsUnknown() {
 			var corLib = module.CorLibTypes;

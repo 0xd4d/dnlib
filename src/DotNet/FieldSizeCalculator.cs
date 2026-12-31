@@ -108,6 +108,8 @@ namespace dnlib.DotNet {
 			int primitiveSize = type.ElementType.GetPrimitiveSize((int)ptrSize);
 			if (primitiveSize > 0) {
 				layout = Layout.CreatePrimitive((uint)primitiveSize);
+				// .NET Framework uses auto layout if a sequential struct has a function pointer
+				layout.IsFrameworkSequential = type.ElementType != ElementType.FnPtr;
 				return true;
 			}
 
