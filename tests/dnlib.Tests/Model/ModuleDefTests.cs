@@ -85,6 +85,8 @@ namespace dnlib.Tests.Model {
 		[InlineData(Machine.I386, System.Reflection.PortableExecutable.Machine.I386, PEMagic.PE32)]
 		[InlineData(Machine.AMD64, System.Reflection.PortableExecutable.Machine.Amd64, PEMagic.PE32Plus)]
 		[InlineData(Machine.ARM64, System.Reflection.PortableExecutable.Machine.Arm64, PEMagic.PE32Plus)]
+		[InlineData(Machine.ARM64EC, (System.Reflection.PortableExecutable.Machine)0xA641, PEMagic.PE32Plus)]
+		[InlineData(Machine.ARM64X, (System.Reflection.PortableExecutable.Machine)0xA64E, PEMagic.PE32Plus)]
 		[InlineData(Machine.ARMNT, System.Reflection.PortableExecutable.Machine.ArmThumb2, PEMagic.PE32)]
 		public void MachineDecidesTheSizeOfThePEHeader(Machine machine, System.Reflection.PortableExecutable.Machine expectedMachine, PEMagic expectedMagic) {
 			using var module = Load();

@@ -76,7 +76,7 @@ namespace dnlib.Tests.Loading {
 
 		[Theory, MemberData(nameof(AllMachines))]
 		public void ProcessorsWith64BitAddresses(Machine machine) {
-			var processorsWith64Bits = new[] { "IA64", "AMD64", "ARM64", "LOONGARCH64", "RISCV64", "S390X", "POWERPC64" };
+			var processorsWith64Bits = new[] { "IA64", "AMD64", "ARM64", "ARM64EC", "ARM64X", "LOONGARCH64", "RISCV64", "S390X", "POWERPC64" };
 
 			Assert.Equal(processorsWith64Bits.Contains(GetProcessor(machine)), machine.Is64Bit());
 		}

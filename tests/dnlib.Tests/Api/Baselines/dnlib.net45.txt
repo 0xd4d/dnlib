@@ -9030,6 +9030,8 @@ namespace dnlib.PE
         LOONGARCH64 = 25188,
         AMD64 = 34404,
         M32R = 36929,
+        ARM64EC = 42561,
+        ARM64X = 42574,
         ARM64 = 43620,
         CEE = 49390,
         I386_Native_Apple = 18184,

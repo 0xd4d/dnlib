@@ -71,6 +71,10 @@ namespace dnlib.PE {
 		AMD64       = 0x8664,
 		/// <summary>M32R little-endian</summary>
 		M32R        = 0x9041,
+		/// <summary>ARM64 Emulation Compatible</summary>
+		ARM64EC     = 0xA641,
+		/// <summary>Hybrid ARM64 and ARM64EC</summary>
+		ARM64X      = 0xA64E,
 		/// <summary></summary>
 		ARM64       = 0xAA64,
 		/// <summary></summary>
@@ -162,7 +166,8 @@ namespace dnlib.PE {
 		/// <returns></returns>
 		public static bool Is64Bit(this Machine machine) => machine switch {
 			Machine.IA64 or Machine.AMD64 or Machine.AMD64_Native_Apple or Machine.AMD64_Native_FreeBSD or Machine.AMD64_Native_Linux or
-				Machine.AMD64_Native_NetBSD or Machine.AMD64_Native_OpenBSD or Machine.AMD64_Native_Sun or Machine.ARM64 or
+				Machine.AMD64_Native_NetBSD or Machine.AMD64_Native_OpenBSD or Machine.AMD64_Native_Sun or
+				Machine.ARM64EC or Machine.ARM64X or Machine.ARM64 or
 				Machine.ARM64_Native_Apple or Machine.ARM64_Native_FreeBSD or Machine.ARM64_Native_Linux or Machine.ARM64_Native_NetBSD or
 				Machine.ARM64_Native_OpenBSD or Machine.ARM64_Native_Sun or Machine.LOONGARCH64 or Machine.LOONGARCH64_Native_Apple or
 				Machine.LOONGARCH64_Native_FreeBSD or Machine.LOONGARCH64_Native_Linux or Machine.LOONGARCH64_Native_NetBSD or
