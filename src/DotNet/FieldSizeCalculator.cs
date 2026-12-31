@@ -224,8 +224,12 @@ namespace dnlib.DotNet {
 				if (isAuto && hasClassSize)
 					size = Math.Max(size, classSize);
 			}
-			else
+			else {
 				size = GetSequentialOrExplicitSize(fields, isExplicit || isUnion, classSize, packingSize, isFramework: false, out alignment);
+				// The GC needs it, also if the ClassLayout has a size
+				if (hasReferences)
+					size = AlignUp(size, ptrSize);
+			}
 
 			ulong frameworkSize;
 			uint frameworkAlignment;

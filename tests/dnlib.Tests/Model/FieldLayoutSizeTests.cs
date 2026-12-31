@@ -47,6 +47,10 @@ public struct GenericOfGeneric<T> { public T A; public Generic<Generic<T>> B; }
 public struct Reference { public byte A; public string B; public byte C; }
 [StructLayout(LayoutKind.Sequential, Size = 64)] public struct ReferenceSize { public object A; }
 [StructLayout(LayoutKind.Explicit)] public struct ReferenceUnion { [FieldOffset(0)] public string A; [FieldOffset(8)] public byte B; }
+[StructLayout(LayoutKind.Explicit, Size = 1)] public struct ReferenceUnionTooSmall { [FieldOffset(0)] public string A; [FieldOffset(8)] public short B; }
+[StructLayout(LayoutKind.Explicit, Size = 33)] public struct ReferenceUnionSize { [FieldOffset(16)] public object A; }
+[StructLayout(LayoutKind.Explicit, Pack = 1)] public struct PackedReferenceUnion { [FieldOffset(0)] public string A; [FieldOffset(9)] public byte B; }
+public struct OfReferenceUnions { public byte A; public ReferenceUnionSize B; public byte C; }
 public struct OfReferences { public Three A; public Reference B; public int[] C; public Generic<string> D; public Action<int> E; }
 public struct OfCorLibTypes { public byte A; public Guid B; public decimal C; public DateTime D; public DayOfWeek E; public int? F; public IntPtr G; }
 public unsafe struct Pointers { public byte A; public int* B; public UIntPtr C; public byte D; }
@@ -63,7 +67,7 @@ SIZES
 }
 ";
 		// The other ones have the size that all runtimes use
-		static readonly string[] dotNetTypes = ["AutoEmpty", "TooSmallSize", "TooSmallUnion", "AutoPrimitives", "AutoStructs", "AutoOfStruct", "AutoSize", "OfEnums", "OfAuto", "Reference", "ReferenceSize", "ReferenceUnion", "OfReferences", "OfCorLibTypes", "AutoThree"];
+		static readonly string[] dotNetTypes = ["AutoEmpty", "TooSmallSize", "TooSmallUnion", "AutoPrimitives", "AutoStructs", "AutoOfStruct", "AutoSize", "OfEnums", "OfAuto", "Reference", "ReferenceSize", "ReferenceUnion", "ReferenceUnionTooSmall", "ReferenceUnionSize", "PackedReferenceUnion", "OfReferenceUnions", "OfReferences", "OfCorLibTypes", "AutoThree"];
 		static readonly string[] types = [
 			"ByteLong", "LongByte", "Three", "Packed1", "Packed2", "Nested", "NestedPacked", "Union", "PackedUnion",
 			"Generic<int>", "Generic<Three>", "Generic<Generic<long>>", "GenericOfGeneric<short>", "GenericOfGeneric<ByteLong>", "Pointers", "Buffer",
