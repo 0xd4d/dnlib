@@ -45,6 +45,40 @@ namespace dnlib.Tests.Loading {
 			Assert.Equal("mscorlib 4.0.0.0", GetCoreLibrary(module));
 		}
 
+		// The name of a known mscorlib isn't case-sensitive
+		[Fact]
+		public void NameOfTheKnownMscorlibIsNotCaseSensitive() {
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("mscorlib", "9.9.9.9", frameworkToken), Reference("MSCorLib", "2.0.0.0", frameworkToken), Reference("System.Runtime", "10.0.0.0", contractsToken));
+			Assert.Equal("MSCorLib 2.0.0.0", GetCoreLibrary(module));
+		}
+
+		// Fixed in this commit: Load() created the full name of every reference: 113 MB if a 33 KB file has long names
+		[Fact]
+		public void FullNamesOfOtherReferencesAreNotCreated() {
+			var module = new ModuleDefUser("Test.dll");
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			// The culture is only converted to a string if the full name is created
+			var culture = new string('c', 20000);
+			for (int i = 0; i < 500; i++)
+				module.Types.Add(new TypeDefUser("Ns", "Class" + i, new TypeRefUser(module, "System", "Object", new AssemblyRefUser("Lib" + i, new Version(1, 0, 0, 0), frameworkToken, culture))));
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var image = stream.ToArray();
+
+#if NET
+			long before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+			using var written = ModuleDefMD.Load(image);
+#if NET
+			// The UTF-8 cultures are 10 MB. It was 75 MB with the full names.
+			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+			Assert.InRange(allocated, 0, 15 * 1024 * 1024);
+#endif
+			Assert.Equal(500U, written.TablesStream.AssemblyRefTable.Rows);
+			Assert.Equal(culture, written.GetAssemblyRef("Lib499")!.Culture);
+		}
+
 		// A .NET Standard library that also references the facade of .NET: System.Runtime comes first
 		[Fact]
 		public void SystemRuntimeIsPreferredToNetstandardAndMscorlib() {

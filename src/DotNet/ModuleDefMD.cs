@@ -954,6 +954,9 @@ namespace dnlib.DotNet {
 			int currentPriority = int.MinValue;
 			for (uint i = 1; i <= numAsmRefs; i++) {
 				var asmRef = ResolveAssemblyRef(i)!;
+				// All of them are mscorlib. The full name is only created if it's needed.
+				if (!UTF8String.ToSystemStringOrEmpty(asmRef.Name).Equals("mscorlib", StringComparison.OrdinalIgnoreCase))
+					continue;
 				if (!preferredCorLibs.TryGetValue(asmRef.FullName, out int priority))
 					continue;
 				if (priority > currentPriority) {
