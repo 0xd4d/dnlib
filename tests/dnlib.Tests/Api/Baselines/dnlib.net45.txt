@@ -8302,7 +8302,7 @@ namespace dnlib.DotNet.Writer
     }
     public sealed class NativeModuleWriterOptions : dnlib.DotNet.Writer.ModuleWriterOptionsBase
     {
-        public NativeModuleWriterOptions(dnlib.DotNet.ModuleDefMD module, bool optimizeImageSize) { }
+        public NativeModuleWriterOptions(dnlib.DotNet.ModuleDefMD module, bool optimizeImageSize = true) { }
         public bool KeepExtraPEData { get; set; }
         public bool KeepWin32Resources { get; set; }
     }

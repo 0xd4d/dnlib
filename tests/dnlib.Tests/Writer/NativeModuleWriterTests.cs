@@ -549,6 +549,20 @@ namespace dnlib.Tests.Writer {
 			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
+		// The same default as NativeWrite() without options
+		[Fact]
+		public void ImageSizeIsOptimizedByDefault() {
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var optimizedFlags = new NativeModuleWriterOptions(module, optimizeImageSize: true).MetadataOptions.Flags;
+			Assert.NotEqual(optimizedFlags, new NativeModuleWriterOptions(module, optimizeImageSize: false).MetadataOptions.Flags);
+			Assert.Equal(optimizedFlags, new NativeModuleWriterOptions(module).MetadataOptions.Flags);
+
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module));
+			Assert.Equal(NativeWrite(module, optimizeImageSize: true), stream.ToArray());
+			Assert.True(stream.Length < NativeWrite(module, optimizeImageSize: false).Length);
+		}
+
 		// Fixed in this commit: the types got a new order if optimizeImageSize was false, but the methods kept their rids. The file had a
 		// MethodPtr table and Mono couldn't load a nested generic type.
 		[Theory]

@@ -34,12 +34,12 @@ namespace dnlib.DotNet.Writer {
 		/// Constructor
 		/// </summary>
 		/// <param name="module">Module</param>
-		/// <param name="optimizeImageSize">true to optimize the image size so it's as small as possible.
+		/// <param name="optimizeImageSize">true (default) to optimize the image size so it's as small as possible.
 		/// Since the file can contain native methods and other native data, we re-use the
 		/// original file when writing the new file. If <paramref name="optimizeImageSize"/> is true,
 		/// we'll try to re-use the old method body locations in the original file and
 		/// also try to fit the new metadata in the old metadata location.</param>
-		public NativeModuleWriterOptions(ModuleDefMD module, bool optimizeImageSize) : base(module) {
+		public NativeModuleWriterOptions(ModuleDefMD module, bool optimizeImageSize = true) : base(module) {
 			// C++ .NET mixed mode assemblies sometimes/often call Module.ResolveMethod(),
 			// so method metadata tokens must be preserved.
 			MetadataOptions.Flags |= MetadataFlags.PreserveAllMethodRids;
