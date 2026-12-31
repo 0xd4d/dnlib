@@ -417,6 +417,11 @@ namespace dnlib.DotNet.Writer {
 						newSection.HasDataPastRawData = true;
 					}
 				}
+				else if (data.Length != 0 && data.Length < sectionSize && fileAlignment <= 0x10000) {
+					// The file is cut off, eg. it doesn't have the zeros at its end. Windows can load it from disk, but SizeOfRawData
+					// must be aligned.
+					paddingSize = PEInfo.AlignUpWrap(data.Length, fileAlignment) - data.Length;
+				}
 				newSection.VirtualSize = peSection.LoadedVirtualSize;
 				// Eg. a bogus VirtualSize (or SizeOfRawData if VirtualSize is 0): nothing can be added after the section.
 				// The data that the file has is all that the section can have (SizeOfRawData can be bogus too).

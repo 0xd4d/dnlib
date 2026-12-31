@@ -549,6 +549,34 @@ namespace dnlib.Tests.Writer {
 			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
+		// Fixed in this commit: SizeOfRawData was the size of the data that the file has. It wasn't aligned, so the CLR couldn't load the
+		// new file. Windows can load the original file from disk.
+		[Theory, InlineData(false), InlineData(true)]
+		public void SizeOfRawDataIsAlignedIfTheZerosAtTheEndOfTheFileAreMissing(bool optimizeImageSize) {
+			var image = Fixtures.Fixtures.Features.Image;
+			int size = image.Length;
+			while (image[size - 1] == 0)
+				size--;
+			using var original = ModuleDefMD.Load(image);
+			uint fileAlignment = original.Metadata.PEImage.ImageNTHeaders.OptionalHeader.FileAlignment;
+			Assert.NotEqual(0U, (uint)size % fileAlignment);
+			image = [.. image.Take(size)];
+
+			using var module = ModuleDefMD.Load(image);
+			var written = NativeWrite(module, optimizeImageSize);
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { MaxStack = true });
+				var origSections = original.Metadata.PEImage.ImageSectionHeaders;
+				var sections = writtenModule.Metadata.PEImage.ImageSectionHeaders;
+				Assert.Equal(origSections.Select(a => a.SizeOfRawData), sections.Take(origSections.Count).Select(a => a.SizeOfRawData));
+				Assert.All(sections, a => Assert.Equal(0U, a.SizeOfRawData % fileAlignment));
+				Assert.All(sections, a => Assert.True(a.PointerToRawData + a.SizeOfRawData <= (uint)written.Length));
+			}
+			// Mono can't load every type if there's a MethodPtr table
+			if (optimizeImageSize || !TestRuntime.IsMono)
+				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
+
 		// Fixed in this commit: an original section whose raw data is past the end of the file kept its SizeOfRawData,
 		// so its file data overlapped the new sections that were written after it. Its SizeOfRawData is now the size
 		// of the data that the file has, which is all that is written.
