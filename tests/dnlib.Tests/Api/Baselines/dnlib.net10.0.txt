@@ -8427,6 +8427,7 @@ namespace dnlib.DotNet.Writer
         public bool AddMvidSection { get; set; }
         public dnlib.DotNet.Writer.Cor20HeaderOptions Cor20HeaderOptions { get; set; }
         public bool DelaySign { get; set; }
+        public bool FreeMethodBodies { get; set; }
         public System.Func<System.IO.Stream, uint, dnlib.DotNet.Writer.ContentId>? GetPdbContentId { get; set; }
         public bool Is64Bit { get; }
         public bool IsExeFile { get; }

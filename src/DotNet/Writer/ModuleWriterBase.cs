@@ -159,6 +159,7 @@ namespace dnlib.DotNet.Writer {
 		/// the file, eg. add extra metadata, encrypt methods, etc.
 		/// </summary>
 		public event EventHandler2<ModuleWriterEventArgs>? WriterEvent;
+		internal bool HasWriterEventHandler => WriterEvent is not null;
 		internal void RaiseEvent(object sender, ModuleWriterEventArgs e) => WriterEvent?.Invoke(sender, e);
 
 		/// <summary>
@@ -262,6 +263,23 @@ namespace dnlib.DotNet.Writer {
 		/// This is enabled by default and results in smaller files.
 		/// </summary>
 		public bool ShareMethodBodies { get; set; }
+
+		/// <summary>
+		/// <c>true</c> if the writer doesn't keep the method bodies that it reads. It needs all method bodies, but the module
+		/// only keeps those that were used before the module was written. The others are read again when they're needed.
+		/// This is enabled by default: the writer needs less memory.
+		/// <br/>
+		/// <br/>
+		/// Set it to <c>false</c> if you use the method bodies after the module has been disposed, or if you write the same
+		/// module more than once and the speed is more important than the memory usage. Also set it to <c>false</c> if you use
+		/// <see cref="ModuleWriterBase.Metadata"/> after the module was written, eg. to get the token of an instruction's operand: a
+		/// body that is read again can have other operand objects, and the writer doesn't know them.
+		/// <br/>
+		/// <br/>
+		/// It's ignored, and the module keeps all method bodies, if a PDB is written (<see cref="WritePdb"/>) or if there's a
+		/// <see cref="WriterEvent"/> or <see cref="MetadataOptions.MetadataHeapsAdded"/> handler.
+		/// </summary>
+		public bool FreeMethodBodies { get; set; } = true;
 
 		/// <summary>
 		/// <c>true</c> if the PE header CheckSum field should be updated, <c>false</c> if the
@@ -965,6 +983,9 @@ namespace dnlib.DotNet.Writer {
 			else
 				debugKind = DebugMetadataKind.None;
 			metadata = Metadata.Create(module, constants, methodBodies, netResources, TheOptions.MetadataOptions, debugKind);
+			// An event handler can use the bodies and get the tokens of their operands. The operands must be the objects that were written.
+			metadata.FreeMethodBodies = TheOptions.FreeMethodBodies && pdbState is null && !TheOptions.HasWriterEventHandler &&
+				!TheOptions.MetadataOptions.HasUserMetadataHeapsAddedHandler;
 			metadata.Logger = TheOptions.MetadataLogger ?? this;
 			metadata.MetadataEvent += Metadata_MetadataEvent;
 			metadata.ProgressUpdated += Metadata_ProgressUpdated;

@@ -282,6 +282,9 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		public event EventHandler2<MetadataHeapsAddedEventArgs>? MetadataHeapsAdded;
 		internal void RaiseMetadataHeapsAdded(MetadataHeapsAddedEventArgs e) => MetadataHeapsAdded?.Invoke(e.Metadata, e);
+		// true if the user added a handler. The handlers of PreserveHeapOrder() only sort the heaps.
+		internal bool HasUserMetadataHeapsAddedHandler => MetadataHeapsAdded is { } handlers && handlers.GetInvocationList().Length > heapOrderHandlers;
+		int heapOrderHandlers;
 
 		/// <summary>
 		/// Preserves the original order of heaps, and optionally adds all custom heaps to <see cref="CustomHeaps"/>.
@@ -320,6 +323,7 @@ namespace dnlib.DotNet.Writer {
 						nameToOrder[stream.Name] = order;
 					order++;
 				}
+				heapOrderHandlers++;
 				MetadataHeapsAdded += (s, e) => {
 					// A stable sort (List<T>.Sort() isn't): heaps with the same order and name keep their order
 					var sorted = e.Heaps.OrderBy(a => GetOrder(streamToOrder, nameToOrder, a)).ThenBy(a => a.Name, StringComparer.Ordinal).ToArray();
@@ -904,6 +908,12 @@ namespace dnlib.DotNet.Writer {
 		/// if the value can't be written over the old one, see <see cref="UpdatedFieldData"/>.
 		/// </summary>
 		internal bool KeepFieldRVA { get; set; }
+
+		/// <summary>
+		/// <c>true</c> if method bodies that haven't been read yet aren't kept in memory, see
+		/// <see cref="ModuleWriterOptionsBase.FreeMethodBodies"/>. It must be <c>false</c> if a PDB is written, the PDB writer uses the bodies.
+		/// </summary>
+		internal bool FreeMethodBodies { get; set; }
 
 		/// <summary>
 		/// Checks whether new data can be written over the original data at an RVA. Only used if <see cref="KeepFieldRVA"/> is <c>true</c>.
@@ -2376,7 +2386,8 @@ namespace dnlib.DotNet.Writer {
 
 					uint localVarSigTok = 0;
 
-					var cilBody = method.Body;
+					var methodBody = FreeMethodBodies ? method.GetMethodBodyWithoutKeepingIt() : method.MethodBody;
+					var cilBody = methodBody as CilBody;
 					if (cilBody is not null) {
 						writer.Reset(cilBody, keepMaxStack || cilBody.KeepOldMaxStack);
 						writer.IgnoreOrigLocalVarSigTok = cilBody.MetadataBodyModule is { } bodyModule && bodyModule != module;
@@ -2390,13 +2401,12 @@ namespace dnlib.DotNet.Writer {
 						localVarSigTok = writer.LocalVarSigTok;
 					}
 					else {
-						var nativeBody = method.NativeBody;
-						if (nativeBody is not null) {
+						if (methodBody is NativeMethodBody nativeBody) {
 							if (method is MethodDefMD methodMD && methodMD.ReaderModule != module && IsOriginalNativeBody(method, nativeBody))
 								Warning("Method '{0}' (0x{1:X8}) has a native body that's in the file of another module, its RVA is wrong in this file", method, method.MDToken.Raw);
 							methodToNativeBody[method] = nativeBody;
 						}
-						else if (method.MethodBody is not null)
+						else if (methodBody is not null)
 							Error("Unsupported method body");
 					}
 

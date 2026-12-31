@@ -249,6 +249,26 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
+		/// Same as <see cref="MethodBody"/> but if it hasn't been read yet, the method doesn't keep the body. The next call (or
+		/// <see cref="MethodBody"/>) reads it again.
+		/// </summary>
+		internal MethodBody? GetMethodBodyWithoutKeepingIt() {
+			if (methodBody != notLoadedMethodBody || !CanFreeMethodBody)
+				return GetMethodBody();
+			theLock.Enter();
+			try {
+				var body = methodBody;
+				return body == notLoadedMethodBody ? ReadMethodBody_NoLock() : body;
+			}
+			finally {
+				theLock.Exit();
+			}
+		}
+
+		// Reads the body for GetMethodBodyWithoutKeepingIt()
+		private protected virtual MethodBody? ReadMethodBody_NoLock() => GetMethodBody_NoLock();
+
+		/// <summary>
 		/// Frees the method body if it has been loaded. This does nothing if <see cref="CanFreeMethodBody"/>
 		/// returns <c>false</c>.
 		/// </summary>
@@ -1211,6 +1231,9 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override MethodBody? GetMethodBody_NoLock() =>
 			ReaderModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(GetOriginalDeclaringType(), this), customDebugInfos is null, out bodyCustomDebugInfos);
+
+		private protected override MethodBody? ReadMethodBody_NoLock() =>
+			ReaderModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(GetOriginalDeclaringType(), this), false, out _);
 
 		// true if customDebugInfos was created from infos that have instructions or locals of the body, also if they were left out
 		bool infosDependOnBody;
