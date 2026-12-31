@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection.PortableExecutable;
+using System.Threading;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
@@ -13,6 +14,7 @@ using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
+using dnlib.Tests.IO;
 using dnlib.Tests.Writer;
 using Xunit;
 
@@ -701,6 +703,51 @@ public static class Marker {
 			// No other section
 			Assert.Empty(ReadLikeMono(FatBodyWithHandlers(sixNopsAndRet, smallOther)).ExceptionHandlers);
 			Assert.Empty(Read(FatBodyWithHandlers(sixNopsAndRet, Concat(smallOther, small))).ExceptionHandlers);
+		}
+
+		// The size of a section can be 16 MB. The position of the next one wrapped around to the first one: an endless loop, or an
+		// OverflowException in a checked build.
+		[Fact]
+		public void MonoSectionsPast4GBEndTheSearch() {
+			const uint sectionDistance = 0x1000000;
+			var start = FatBodyWithHandlers(sixNopsAndRet, []);
+			byte[] section = [2 | 0x40 | 0x80, 0xFF, 0xFF, 0xFF];
+			var parts = Enumerable.Range(0, 256).Select(a => ((uint)start.Length + (uint)a * sectionDistance, section)).Prepend((0U, start)).ToArray();
+			var reader = new HugeDataReaderFactory(uint.MaxValue, 0, parts).CreateReader();
+			CilBody? body = null;
+			var thread = new Thread(() => body = MethodBodyReader.CreateCilBody(monoModule.Value, reader, null, [], new GenericParamContext(), null, MethodBodyReaderOptions.None)) { IsBackground = true };
+			thread.Start();
+			Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
+			Assert.Equal(7, body!.Instructions.Count);
+			Assert.Empty(body.ExceptionHandlers);
+		}
+
+		// The rest of the method was read from the start of the file (or it was an OverflowException in a checked build)
+		[Theory]
+		[InlineData("code", 0xFFFFFFE0)]
+		[InlineData("sections", 0xFFFFFFF0)]
+		[InlineData("handlers", 0xFFFFFFEC)]
+		public void MethodThatEndsPast4GBIsInvalid(string what, uint offset) {
+			byte[] data = what switch {
+				// The header has 60 bytes
+				"code" => FatHeader(4, headerDwords: 15),
+				"sections" => Concat(FatHeader(2, hasMoreSections: true), [nop, ret]),
+				"handlers" => Concat(FatHeader(4, hasMoreSections: true), [nop, nop, nop, ret, 1, 16, 0]),
+				_ => throw new ArgumentOutOfRangeException(nameof(what)),
+			};
+			// The file starts with a valid section
+			var factory = new HugeDataReaderFactory(uint.MaxValue, 0, (0, SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, 0, 1, 1, 1))), (offset, data));
+			var reader = factory.CreateReader();
+			reader.Position = offset;
+			var body = MethodBodyReader.CreateCilBody(monoModule.Value, reader, null, [], new GenericParamContext(), null, MethodBodyReaderOptions.None);
+			if (what == "code") {
+				// Mono ignores the size of the header
+				Assert.Equal(4, body.Instructions.Count);
+				using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image);
+				body = MethodBodyReader.CreateCilBody(module, reader, null, [], new GenericParamContext(), null, MethodBodyReaderOptions.None);
+			}
+			Assert.Empty(body.Instructions);
+			Assert.Empty(body.ExceptionHandlers);
 		}
 
 		// Mono doesn't check the ranges of a handler, but the module couldn't always be written if they were read

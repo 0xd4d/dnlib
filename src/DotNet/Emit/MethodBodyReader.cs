@@ -478,7 +478,7 @@ namespace dnlib.DotNet.Emit {
 						return false;
 					flags &= 0xFFF7;
 				}
-				reader.Position = reader.Position - 12 + headerSize * 4U;
+				SetPosition(ref reader, (ulong)reader.Position - 12 + headerSize * 4U);
 				headerSize *= 4;
 				break;
 
@@ -557,7 +557,7 @@ namespace dnlib.DotNet.Emit {
 			else {
 				canSaveTotalBodySize = true;
 				ehReader = reader;
-				ehReader.Position = (ehReader.Position + 3) & ~3U;
+				SetPosition(ref ehReader, ((ulong)ehReader.Position + 3) & ~3UL);
 			}
 			if (readLikeMono)
 				SkipToLastMonoHandlerSection(ref ehReader);
@@ -580,21 +580,29 @@ namespace dnlib.DotNet.Emit {
 				totalBodySize = 0;
 		}
 
+		// If the method is at the end of a 4 GB file, a 32-bit position would wrap around to the start of the file
+		static void SetPosition(ref DataReader reader, ulong position) {
+			if (position > reader.Length)
+				throw new InvalidMethodException("The method body ends after the end of the file");
+			reader.Position = (uint)position;
+		}
+
 		// Mono reads all sections. Those whose kind is an odd number have exception handlers, only the last ones are used.
 		// See mono: metadata/metadata.c / parse_section_data()
 		static void SkipToLastMonoHandlerSection(ref DataReader ehReader) {
 			uint result = ehReader.Position;
-			for (uint start = result; start < ehReader.Length;) {
-				ehReader.Position = start;
+			// 64 bits: the size of a section can be 16 MB, and 256 of them would wrap around to the first one (an endless loop)
+			for (ulong start = result; start < ehReader.Length;) {
+				ehReader.Position = (uint)start;
 				byte kind = ehReader.ReadByte();
 				bool isFat = (kind & 0x40) != 0;
 				if ((kind & 1) != 0)
-					result = start;
-				ehReader.Position = start;
+					result = (uint)start;
+				ehReader.Position = (uint)start;
 				uint size = isFat ? ehReader.ReadUInt32() >> 8 : (uint)ehReader.ReadUInt16() >> 8;
 				if ((kind & 0x80) == 0 || size < 4)
 					break;
-				start = (start + (isFat ? size : size - 2) + 3) & ~3U;
+				start = (start + (isFat ? size : size - 2) + 3) & ~3UL;
 			}
 			ehReader.Position = result;
 		}
@@ -627,7 +635,8 @@ namespace dnlib.DotNet.Emit {
 
 		void ReadSmallExceptionHandlers(ref DataReader ehReader) {
 			int num = (int)((uint)ehReader.ReadByte() / 12);
-			ehReader.Position += 2;
+			// Reserved
+			ehReader.ReadUInt16();
 			for (int i = 0; i < num; i++) {
 				var eh = new ExceptionHandler((ExceptionHandlerType)ehReader.ReadUInt16());
 				uint offs = ehReader.ReadUInt16();
