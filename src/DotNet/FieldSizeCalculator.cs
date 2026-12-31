@@ -217,10 +217,11 @@ namespace dnlib.DotNet {
 				isFrameworkSequential &= field.IsFrameworkSequential;
 			}
 
+			bool isKnownLength = TryGetInlineArrayLength(td, out uint length);
 			ulong size;
 			uint alignment;
 			if (isAuto || (!isExplicit && hasReferences && isKnown)) {
-				size = GetAutoSize(fields, hasReferences, out alignment);
+				size = GetAutoSize(fields, hasReferences, length, out alignment);
 				if (isAuto && hasClassSize)
 					size = Math.Max(size, classSize);
 			}
@@ -243,7 +244,7 @@ namespace dnlib.DotNet {
 					frameworkSize = Math.Max(frameworkSize, classSize);
 			}
 
-			if (!TryGetInlineArrayLength(td, out uint length))
+			if (!isKnownLength)
 				size = ulong.MaxValue;
 			else if (size <= int.MaxValue && frameworkSize <= int.MaxValue) {
 				size *= length;
@@ -305,8 +306,9 @@ namespace dnlib.DotNet {
 			return Math.Max(end, 1);
 		}
 
-		// The biggest primitive fields are first and the structs are last
-		ulong GetAutoSize(List<Layout> fields, bool hasReferences, out uint alignment) {
+		// The biggest primitive fields are first and the structs are last. The size is the size of one element if it's an inline array.
+		// See coreclr: vm/methodtablebuilder.cpp / PlaceInstanceFields()
+		ulong GetAutoSize(List<Layout> fields, bool hasReferences, uint inlineArrayLength, out uint alignment) {
 			ulong end = 0;
 			alignment = 1;
 			foreach (var field in fields) {
@@ -321,11 +323,17 @@ namespace dnlib.DotNet {
 					alignment = Math.Max(alignment, field.Alignment);
 				}
 			}
+			end = Math.Max(end, 1);
 			if (end <= ptrSize)
 				alignment = RoundUpToPowerOfTwo(end);
 			else if (hasReferences)
 				alignment = ptrSize;
-			return AlignUp(Math.Max(end, 1), alignment);
+			ulong size = AlignUp(end, alignment);
+			// The runtime only stores the alignment if it isn't the default one, but the default one is calculated later with the size of
+			// all elements. See coreclr: vm/methodtable.cpp / MethodTable::GetFieldAlignmentRequirement()
+			if (alignment == Math.Min(end, ptrSize))
+				alignment = (uint)Math.Min(size * inlineArrayLength, ptrSize);
+			return size;
 		}
 
 		// Each struct (also an enum) starts at a multiple of the pointer size
@@ -341,7 +349,8 @@ namespace dnlib.DotNet {
 			return AlignUp(Math.Max(end, 1), end <= ptrSize ? RoundUpToPowerOfTwo(end) : ptrSize);
 		}
 
-		static ulong AlignUp(ulong value, uint alignment) => (value + alignment - 1) / alignment * alignment;
+		// The same calculation as in the runtime: the alignment of an inline array can be 3, 5, 6 or 7
+		static ulong AlignUp(ulong value, uint alignment) => (value + alignment - 1) & ~(ulong)(alignment - 1);
 
 		// value is at most the pointer size
 		static uint RoundUpToPowerOfTwo(ulong value) {

@@ -80,9 +80,18 @@ public struct Vector256Struct { public byte A; public System.Runtime.Intrinsics.
 public struct Vector512Struct { public byte A; public System.Runtime.Intrinsics.Vector512<int> B; }
 [System.Runtime.CompilerServices.InlineArray(5)] public struct InlineArray { public ByteLong A; }
 [System.Runtime.CompilerServices.InlineArray(3)] public struct InlineArrayOfReferences { public Reference A; }
+[StructLayout(LayoutKind.Auto)] [System.Runtime.CompilerServices.InlineArray(8)] public struct AutoInlineArray8 { public byte A; }
+[StructLayout(LayoutKind.Auto)] [System.Runtime.CompilerServices.InlineArray(5)] public struct AutoInlineArray10 { public short A; }
+[StructLayout(LayoutKind.Auto)] [System.Runtime.CompilerServices.InlineArray(3)] public struct AutoInlineArray3 { public byte A; }
+[StructLayout(LayoutKind.Auto)] [System.Runtime.CompilerServices.InlineArray(3)] public struct AutoInlineArray6 { public short A; }
+public struct OfAutoInlineArray8 { public byte A; public AutoInlineArray8 B; }
+public struct OfAutoInlineArray10 { public byte A; public AutoInlineArray10 B; public int C; }
+// The alignment of the inline array is 3 or 6
+[StructLayout(LayoutKind.Auto)] public struct OfAutoInlineArray3 { public AutoInlineArray3 A; public byte B; }
+[StructLayout(LayoutKind.Auto)] public unsafe struct OfAutoInlineArray6 { public AutoInlineArray6 A; public short B; public void* C; }
 public struct OfInlineArray { public int A; public InlineArray B; public InlineArrayOfReferences C; }
 ";
-		static readonly string[] newTypes = ["UInt128", "Int128Struct", "Vectors", "Vector256Struct", "Vector512Struct", "InlineArray", "InlineArrayOfReferences", "OfInlineArray"];
+		static readonly string[] newTypes = ["UInt128", "Int128Struct", "Vectors", "Vector256Struct", "Vector512Struct", "InlineArray", "InlineArrayOfReferences", "OfInlineArray", "AutoInlineArray8", "AutoInlineArray10", "AutoInlineArray3", "AutoInlineArray6", "OfAutoInlineArray8", "OfAutoInlineArray10", "OfAutoInlineArray3", "OfAutoInlineArray6"];
 
 		static ModuleContext CreateContext() {
 			var context = ModuleDef.CreateModuleContext();
