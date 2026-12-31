@@ -43,6 +43,9 @@ namespace dnlib.DotNet.Writer {
 			// C++ .NET mixed mode assemblies sometimes/often call Module.ResolveMethod(),
 			// so method metadata tokens must be preserved.
 			MetadataOptions.Flags |= MetadataFlags.PreserveAllMethodRids;
+			// The types must also keep their order or the methods of a type don't have consecutive rids. The file then needs a MethodPtr
+			// table, and Mono can't load every type if there's a MethodPtr table.
+			MetadataOptions.Flags |= MetadataFlags.PreserveTypeDefRids;
 
 			// Keep the original value. The base class sets it to 16 but the original headers are reused.
 			PEHeadersOptions.NumberOfRvaAndSizes = null;
@@ -53,7 +56,7 @@ namespace dnlib.DotNet.Writer {
 				// Prevent the #Blob heap from getting bigger. Encoded TypeDefOrRef tokens are stored there (in
 				// typesigs and callingconvsigs) so we must preserve TypeDefOrRef tokens (or the #Blob heap could
 				// grow in size and new MD won't fit in old location)
-				MetadataOptions.Flags |= MetadataFlags.PreserveTypeRefRids | MetadataFlags.PreserveTypeDefRids | MetadataFlags.PreserveTypeSpecRids;
+				MetadataOptions.Flags |= MetadataFlags.PreserveTypeRefRids | MetadataFlags.PreserveTypeSpecRids;
 			}
 		}
 	}

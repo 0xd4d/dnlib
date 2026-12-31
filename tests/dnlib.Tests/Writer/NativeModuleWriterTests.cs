@@ -549,6 +549,54 @@ namespace dnlib.Tests.Writer {
 			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
+		// Fixed in this commit: the types got a new order if optimizeImageSize was false, but the methods kept their rids. The file had a
+		// MethodPtr table and Mono couldn't load a nested generic type.
+		[Theory]
+		[InlineData(false, "")]
+		[InlineData(true, "")]
+		[InlineData(false, "add")]
+		[InlineData(true, "add")]
+		[InlineData(false, "insert")]
+		[InlineData(true, "insert")]
+		[InlineData(false, "nested")]
+		[InlineData(true, "nested")]
+		public void ThereIsNoMethodPtrTableIfTypesAreNotChangedOrAdded(bool optimizeImageSize, string newType) {
+			using var original = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var type = new TypeDefUser("New", "Type", module.CorLibTypes.Object.TypeDefOrRef);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static) { Body = new() };
+			method.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			type.Methods.Add(method);
+			switch (newType) {
+			case "add":
+				module.Types.Add(type);
+				break;
+			case "insert":
+				module.Types.Insert(1, type);
+				break;
+			case "nested":
+				type.Attributes = dnlib.DotNet.TypeAttributes.NestedPublic;
+				module.Find("Features.Outer`1", isReflectionName: true)!.NestedTypes.Add(type);
+				break;
+			}
+
+			var image = NativeWrite(module, optimizeImageSize);
+			using (var written = ModuleDefMD.Load(image)) {
+				var tables = written.TablesStream;
+				Assert.Equal(0U, tables.MethodPtrTable.Rows);
+				Assert.Equal("#~", tables.Name);
+				uint count = newType == "" ? 0U : 1;
+				Assert.Equal(original.TablesStream.TypeDefTable.Rows + count, tables.TypeDefTable.Rows);
+				Assert.Equal(original.TablesStream.MethodTable.Rows + count, tables.MethodTable.Rows);
+				// The original types and methods keep their tokens
+				for (uint rid = 1; rid <= original.TablesStream.TypeDefTable.Rows; rid++)
+					Assert.Equal(original.ResolveTypeDef(rid)!.FullName, written.ResolveTypeDef(rid)!.FullName);
+				for (uint rid = 1; rid <= original.TablesStream.MethodTable.Rows; rid++)
+					Assert.Equal(original.ResolveMethod(rid)!.FullName, written.ResolveMethod(rid)!.FullName);
+			}
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
+		}
+
 		// Fixed in this commit: SizeOfRawData was the size of the data that the file has. It wasn't aligned, so the CLR couldn't load the
 		// new file. Windows can load the original file from disk.
 		[Theory, InlineData(false), InlineData(true)]
@@ -572,9 +620,7 @@ namespace dnlib.Tests.Writer {
 				Assert.All(sections, a => Assert.Equal(0U, a.SizeOfRawData % fileAlignment));
 				Assert.All(sections, a => Assert.True(a.PointerToRawData + a.SizeOfRawData <= (uint)written.Length));
 			}
-			// Mono can't load every type if there's a MethodPtr table
-			if (optimizeImageSize || !TestRuntime.IsMono)
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
 		}
 
 		// Fixed in this commit: an original section whose raw data is past the end of the file kept its SizeOfRawData,
