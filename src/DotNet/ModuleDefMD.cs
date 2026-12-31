@@ -649,6 +649,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal bool IsReadLikeMono { get; }
 
+		private protected override bool IsWebcilMemory64 => Metadata.PEImage is PEImage { IsWebcilMemory64: true };
+
 		/// <summary>
 		/// Constructor
 		/// </summary>

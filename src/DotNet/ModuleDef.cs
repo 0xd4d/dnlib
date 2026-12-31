@@ -1248,10 +1248,10 @@ namespace dnlib.DotNet {
 				return 4;
 
 			// If it's a 32-bit PE header, and ILOnly is cleared, it's always loaded as a
-			// 32-bit process.
+			// 32-bit process. A Webcil file has no PE header, its native code can be 64-bit (wasm64).
 			var flags = unchecked((ComImageFlags)cor20HeaderFlags);
 			if ((flags & ComImageFlags.ILOnly) == 0)
-				return 4;
+				return IsWebcilMemory64 ? 8 : 4;
 
 			// 32-bit Preferred flag is new in .NET Framework 4.5. See CorHdr.h in Windows SDK for more info
 			switch (flags & (ComImageFlags.Bit32Required | ComImageFlags.Bit32Preferred)) {
@@ -1274,6 +1274,9 @@ namespace dnlib.DotNet {
 
 			return defaultPointerSize;
 		}
+
+		// true if it's a Webcil file in a WebAssembly module with a 64-bit memory
+		private protected virtual bool IsWebcilMemory64 => false;
 
 		/// <inheritdoc/>
 		void IListListener<TypeDef>.OnLazyAdd(int index, ref TypeDef value) {

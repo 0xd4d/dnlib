@@ -5,7 +5,7 @@ using dnlib.IO;
 
 namespace dnlib.PE {
 	/// <summary>
-	/// Reads a WebAssembly module (<c>.wasm</c>). Only its data segments are needed.
+	/// Reads a WebAssembly module (<c>.wasm</c>). Only its data segments and the type of its memory are needed.
 	/// </summary>
 	static class WebAssemblyModule {
 		/// <summary>
@@ -13,6 +13,8 @@ namespace dnlib.PE {
 		/// </summary>
 		public const uint Magic = 0x6D736100;
 
+		const byte ImportSectionId = 2;
+		const byte MemorySectionId = 5;
 		const byte DataSectionId = 11;
 
 		/// <summary>
@@ -42,6 +44,93 @@ namespace dnlib.PE {
 				reader.Position += sectionSize;
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// Checks if the addresses of the module's memory (the first one if there's more than one) have 64 bits (memory64). It's
+		/// <c>false</c> if the module has no memory or if it can't be read.
+		/// </summary>
+		/// <param name="reader">Reader of the whole module</param>
+		public static bool HasMemory64(DataReader reader) {
+			try {
+				reader.Position = 0;
+				if (reader.ReadUInt32() != Magic)
+					return false;
+				reader.ReadUInt32();    // Version
+				while (true) {
+					byte id = reader.ReadByte();
+					uint sectionSize = ReadUInt32(ref reader);
+					// The import and memory sections are before it. The rest of the file isn't read, it could be damaged.
+					if (id == DataSectionId || sectionSize > reader.BytesLeft)
+						return false;
+					// It ends where the section ends. If there are many import sections, they can't all read the same data after them.
+					var section = reader.Slice(reader.Position, sectionSize);
+					reader.Position += sectionSize;
+					// An imported memory is before the module's own memories. All tools of .NET import it.
+					if (id == ImportSectionId && TryFindImportedMemory(ref section))
+						return IsMemory64(ref section);
+					if (id == MemorySectionId)
+						return ReadUInt32(ref section) != 0 && IsMemory64(ref section);
+				}
+			}
+			catch (Exception ex) when (ex is DataReaderException or BadImageFormatException) {
+				return false;
+			}
+		}
+
+		// Reads the import section. The position of the reader is then the first memory's limits.
+		static bool TryFindImportedMemory(ref DataReader reader) {
+			for (uint count = ReadUInt32(ref reader); count > 0; count--) {
+				// The names of the module and the import
+				SkipName(ref reader);
+				SkipName(ref reader);
+				byte kind = reader.ReadByte();
+				switch (kind) {
+				case 0: // Function: type index
+					ReadUInt32(ref reader);
+					break;
+
+				case 1: // Table: element type and limits
+					reader.ReadByte();
+					SkipLimits(ref reader);
+					break;
+
+				case 2: // Memory: limits
+					return true;
+
+				case 3: // Global: type and mutability. Not Position += 2: it could wrap around (4 GB file), ReadByte() throws at the end.
+					reader.ReadByte();
+					reader.ReadByte();
+					break;
+
+				case 4: // Tag: attribute and type index
+					reader.ReadByte();
+					ReadUInt32(ref reader);
+					break;
+
+				default:
+					throw new BadImageFormatException($"Invalid WebAssembly import: kind {kind}");
+				}
+			}
+			return false;
+		}
+
+		static void SkipName(ref DataReader reader) {
+			uint size = ReadUInt32(ref reader);
+			if (size > reader.BytesLeft)
+				throw new BadImageFormatException("Invalid WebAssembly name");
+			reader.Position += size;
+		}
+
+		// The first byte of the limits has the flags
+		static bool IsMemory64(ref DataReader reader) => (reader.ReadByte() & 4) != 0;
+
+		// Flags, minimum and an optional maximum
+		static void SkipLimits(ref DataReader reader) {
+			byte flags = reader.ReadByte();
+			ReadLeb128(ref reader, 10);
+			if ((flags & 1) != 0)
+				ReadLeb128(ref reader, 10);
 		}
 
 		/// <summary>

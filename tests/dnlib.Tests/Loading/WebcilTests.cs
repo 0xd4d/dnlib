@@ -1004,6 +1004,120 @@ public static class Program {
 			}
 		}
 
+		// A module with a native int field that has data
+		static byte[] CreateNativeIntFieldImage(bool isILOnly) {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var field = created.AddField("Field", created.Module.CorLibTypes.IntPtr);
+			field.Attributes |= FieldAttributes.HasFieldRVA;
+			field.InitialValue = [1, 2, 3, 4, 5, 6, 7, 8];
+			var image = created.Write();
+			if (!isILOnly) {
+				using var module = ModuleDefMD.Load(image);
+				// ILLibrary and not ILOnly, like in a ReadyToRun file
+				LittleEndian.GetBytes(4).CopyTo(image, (int)module.Metadata.ImageCor20Header.StartOffset + 16);
+			}
+			return image;
+		}
+
+		static void CheckPointerSize(byte[] webcil, int pointerSize) {
+			using var module = ModuleDefMD.Load(webcil);
+			Assert.True(GetPEImage(module).IsWebcil);
+			Assert.Equal(Machine.I386, module.Machine);
+			Assert.Equal(pointerSize, module.GetPointerSize());
+			Assert.Equal(pointerSize, module.GetPointerSize(4));
+			Assert.Equal(pointerSize, module.GetPointerSize(8));
+			var field = dnlib.Tests.Writer.CreatedModule.GetType(module).FindField("Field")!;
+			Assert.Equal((uint)pointerSize, field.GetFieldSize());
+			Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }.Take(pointerSize), field.InitialValue!);
+		}
+
+		// The native code of a ReadyToRun file is 64-bit if the WebAssembly module has a 64-bit memory
+		[Theory]
+		[MemberData(nameof(AllFormatsData))]
+		public void PointerSizeOfAReadyToRunFile(string format) =>
+			CheckPointerSize(Convert(CreateNativeIntFieldImage(isILOnly: false), format), format.EndsWith("-memory64", StringComparison.Ordinal) ? 8 : 4);
+
+		// It's an AnyCPU module: Write() creates a file that can be used by a 32-bit and a 64-bit process
+		[Theory]
+		[MemberData(nameof(AllFormatsData))]
+		public void PointerSizeOfAnILOnlyFileIsNotKnown(string format) {
+			using var module = ModuleDefMD.Load(Convert(CreateNativeIntFieldImage(isILOnly: true), format));
+			Assert.Equal(8, module.GetPointerSize());
+			Assert.Equal(4, module.GetPointerSize(4));
+			Assert.Equal(8, dnlib.Tests.Writer.CreatedModule.GetType(module).FindField("Field")!.InitialValue!.Length);
+		}
+
+		public static TheoryData<string, byte[], int> MemoryTypes => new() {
+			{ "no sections", [], 4 },
+			{ "no imports", CreateSection(2, 0), 4 },
+			{ "memory32", CreateSection(2, 1, 1, (byte)'m', 1, (byte)'n', 2, 0, 1), 4 },
+			{ "memory32 with a maximum", CreateSection(2, 1, 0, 0, 2, 1, 1, 2), 4 },
+			{ "memory64", CreateSection(2, 1, 1, (byte)'m', 1, (byte)'n', 2, 4, 1), 8 },
+			{ "memory64 with a maximum", CreateSection(2, 1, 0, 0, 2, 5, 1, 2), 8 },
+			// Function, table, table with a maximum and a 5 byte minimum, global, tag and memory. All sizes are different.
+			{ "memory64 is the last import", CreateSection(2, 6, 0, 0, 0, 0x85, 1, 0, 0, 1, 0x70, 4, 1, 0, 0, 1, 0x70, 1, 0x80, 0x80, 0x80, 0x80, 1, 0x80, 1, 0, 0, 3, 0x7E, 1, 0, 0, 4, 0, 0x85, 1, 0, 0, 2, 4, 1), 8 },
+			{ "table64 and memory32", CreateSection(2, 2, 0, 0, 1, 0x70, 4, 1, 0, 0, 2, 0, 1), 4 },
+			{ "the first memory is used", CreateSection(2, 2, 0, 0, 2, 0, 1, 0, 0, 2, 4, 1), 4 },
+			{ "own memory64", CreateSection(5, 1, 4, 1), 8 },
+			{ "own memory32", CreateSection(5, 1, 0, 1), 4 },
+			{ "imported table and own memory64", [.. CreateSection(2, 1, 0, 0, 1, 0x70, 0, 1), .. CreateSection(5, 1, 4, 1)], 8 },
+			{ "no own memory", CreateSection(5, 0, 4, 1), 4 },
+			{ "two import sections", [.. CreateSection(2, 1, 0, 0, 3, 0x7F, 0), .. CreateSection(2, 1, 0, 0, 2, 4, 1)], 8 },
+			// Invalid modules can still be read
+			{ "import after the end of its section", [2, 3, 1, 0, 0, 2, 4, 1], 4 },
+			{ "memory after the end of its section", [5, 1, 1, 4, 1, 0], 4 },
+			{ "unknown import", CreateSection(2, 2, 0, 0, 5, 0, 0, 2, 4, 1), 4 },
+			{ "name is too long", CreateSection(2, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 2, 4, 1), 4 },
+			// A function and an import with a name whose size is -8. If the position wrapped around, it would be the position of the
+			// function's kind, and the second import would be read 4294967294 times.
+			{ "endless loop", CreateSection(2, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0, 0, 0, 0, 0, 0xF8, 0xFF, 0xFF, 0xFF, 0x0F), 4 },
+		};
+
+		static byte[] CreateSection(byte id, params byte[] data) => [id, (byte)data.Length, .. data];
+
+		[Theory]
+		[MemberData(nameof(MemoryTypes))]
+		public void TheMemoryTypeIsReadFromTheWebAssemblyModule(string name, byte[] sections, int pointerSize) {
+			Assert.NotNull(name);
+			// It has no memory
+			var webcil = Convert(CreateNativeIntFieldImage(isILOnly: false), "v1-1");
+			CheckPointerSize([.. webcil.Take(8), .. sections, .. webcil.Skip(8)], pointerSize);
+		}
+
+		// The first import of every import section has a name that ends at the start of the same big section, and all its other
+		// imports are in that section
+		[Fact]
+		public void ManyImportSectionsWithTheSameImports() {
+			const int sections = 60000, imports = 250000, sectionSize = 12;
+			var data = new List<byte>();
+			for (int i = 0; i < sections; i++) {
+				// The id, the size, the number of imports and the size of the module's name: the big section has a 6 byte header
+				data.AddRange([2, sectionSize - 2, .. WebcilBuilder.GetLeb128(imports, 5), .. WebcilBuilder.GetLeb128((uint)((sections - i - 1) * sectionSize + 6), 5)]);
+			}
+			// Two empty names and a function
+			data.AddRange([0, .. WebcilBuilder.GetLeb128(imports * 4, 5), .. new byte[imports * 4]]);
+			var webcil = Convert(CreateNativeIntFieldImage(isILOnly: false), "v1-1");
+			webcil = [.. webcil.Take(8), .. data, .. webcil.Skip(8)];
+			// 15,000,000,000 imports if every section can read all of them
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			CheckPointerSize(webcil, 4);
+			Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), stopwatch.Elapsed.ToString());
+		}
+
+		// The import and memory sections are before the data section. What's after it isn't needed.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TheMemoryTypeOfADamagedFileIsRead(bool isImported) {
+			byte[] section = isImported ? CreateSection(2, 1, 0, 0, 2, 4, 1) : CreateSection(5, 1, 4, 1);
+			var webcil = Convert(CreateNativeIntFieldImage(isILOnly: false), "v1-1");
+			// There's a custom section after the data section
+			webcil = [.. webcil.Take(8), .. section, .. webcil.Skip(8)];
+			CheckPointerSize(webcil, 8);
+			CheckPointerSize([.. webcil.Take(webcil.Length - 1)], 8);
+			CheckPointerSize([.. webcil, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], 8);
+		}
+
 		// crossgen2 writes ReadyToRun files in this format. See StrippedILBodiesTests, which does the same with a PE file.
 		[Theory]
 		[InlineData(0x0028U, false)]

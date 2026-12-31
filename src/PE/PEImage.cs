@@ -64,6 +64,9 @@ namespace dnlib.PE {
 		/// </summary>
 		public bool IsWebcil => peInfo.IsWebcil;
 
+		/// <inheritdoc cref="PEInfo.IsWebcilMemory64"/>
+		internal bool IsWebcilMemory64 => peInfo.IsWebcilMemory64;
+
 		/// <inheritdoc cref="PEInfo.WebcilPayloadOffset"/>
 		internal uint WebcilPayloadOffset => peInfo.WebcilPayloadOffset;
 

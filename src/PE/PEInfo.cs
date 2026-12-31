@@ -89,6 +89,7 @@ namespace dnlib.PE {
 			WebcilPayloadOffset = payload.Offset;
 			webcilPayload = payload;
 			InitializeWebcilPayloadLength();
+			IsWebcilMemory64 = WebAssemblyModule.HasMemory64(reader);
 
 			var headerReader = reader.Slice(payload.Offset, payload.Length);
 			webcilHeader = new(ref headerReader);
@@ -129,6 +130,11 @@ namespace dnlib.PE {
 		/// <c>true</c> if it's a Webcil file. The PE headers were created by dnlib.
 		/// </summary>
 		public bool IsWebcil { get; }
+
+		/// <summary>
+		/// <c>true</c> if it's a Webcil file in a WebAssembly module with a 64-bit memory (memory64): a pointer has 8 bytes
+		/// </summary>
+		public bool IsWebcilMemory64 { get; }
 
 		/// <summary>
 		/// File offset of the Webcil payload
