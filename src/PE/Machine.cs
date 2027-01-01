@@ -71,9 +71,9 @@ namespace dnlib.PE {
 		AMD64       = 0x8664,
 		/// <summary>M32R little-endian</summary>
 		M32R        = 0x9041,
-		/// <summary>ARM64 Emulation Compatible</summary>
+		/// <summary>ARM64EC (Emulation Compatible) object files. Linked ARM64EC images normally use <see cref="AMD64"/></summary>
 		ARM64EC     = 0xA641,
-		/// <summary>Hybrid ARM64 and ARM64EC</summary>
+		/// <summary>ARM64X (hybrid ARM64 and ARM64EC). Linked ARM64X images normally use <see cref="ARM64"/></summary>
 		ARM64X      = 0xA64E,
 		/// <summary></summary>
 		ARM64       = 0xAA64,
